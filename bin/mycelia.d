@@ -4,6 +4,7 @@ module bin.mycelia;
 import mycelia : myceliaMain, verbOf, Verb, SOCKET, DOOR_PATH, homeUrlInto, ticketOf, resultUrlInto,
     sessionSaidPathInto, layePressUrlInto;
 static import zbuf;
+import refused : Reply;
 
 // The Keychain, behind Touch ID (touch.c).
 extern (C) int touch_keep(const(ubyte)* held, int n);
@@ -43,19 +44,19 @@ void putStatus(ref zbuf.ZBuf b, int st) {
 // A press, made in the person's session: the node's status on the first line
 // of reply, its body after; 0 and why when it was not asked.
 // The person's session out of the Keychain, once a run: false, with why in
-// reply, when it was not taken out.
-bool takeSession(ref zbuf.ZBuf reply) {
+// `why`, when it was not taken out.
+bool takeSession(ref zbuf.ZBuf why) {
     if (sessionLen > 0) return true;
     int n = 0;
     auto st = touch_take(cast(ubyte*) session.ptr, session.length,
         "mycelia: trust your presses until this Mac restarts\0".ptr, &n);
     if (st != 0 || n <= 0) {
-        reply.put("0\nthe person's session was not taken out of the Keychain: OSStatus ");
-        putStatus(reply, st);
-        reply.put(" ");
-        reply.put(saidOf(st));
+        why.put("OSStatus ");
+        putStatus(why, st);
+        why.put(" ");
+        why.put(saidOf(st));
         // errSecItemNotFound: nothing was ever collected at the door.
-        reply.put(st == -25300 ? " (mycelia connect collects one)" : "");
+        why.put(st == -25300 ? " (mycelia connect collects one)" : "");
         return false;
     }
     sessionLen = n;
@@ -70,10 +71,18 @@ bool takeSession(ref zbuf.ZBuf reply) {
     return true;
 }
 
-int press(const(char)[] path, const(char)[] body_, ref zbuf.ZBuf reply) {
+// What laye answered is answered: laye's answer when it did it, else an Error,
+// laye's or mycelia's (refused.d).
+int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
     import http : httpPostInto;
     import probe : host, laye;
-    if (!takeSession(reply)) return 1;
+    import refused : layeAnswered, notReached, refusedHere;
+    __gshared zbuf.ZBuf why;
+    why.reset();
+    if (!takeSession(why)) {
+        refusedHere(reply, "0", path, "the person's session was not taken out of the Keychain", why.slice());
+        return 1;
+    }
     __gshared zbuf.ZBuf url;
     url.reset();
     // "ag's presses go to laye, through a laye door for mycelia."
@@ -86,14 +95,12 @@ int press(const(char)[] path, const(char)[] body_, ref zbuf.ZBuf reply) {
     }
     __gshared char[65536] answer = void;
     auto r = httpPostInto(url.slice(), body_, session[0 .. sessionLen], answer[], 60);
-    reply.putUint(cast(ulong) r.status);
-    reply.put("\n");
-    if (r.status > 0) reply.put(answer[0 .. r.len]);
-    else {
-        reply.put(url.slice());
-        reply.put(" was not reached: ");
-        reply.put(r.why());
-    }
+    if (r.overran)
+        refusedHere(reply, "0", path, "laye's answer was not kept", "it is longer than the 64 KiB mycelia keeps of one");
+    else if (r.status > 0)
+        layeAnswered(reply, path, r.status, answer[0 .. r.len]);
+    else
+        notReached(reply, path, url.slice(), r.why());
     return 0;
 }
 
@@ -102,15 +109,15 @@ __gshared const(char)[] homeHeld;
 // ag asks to press for the person: the person confirms it here, once, with
 // a finger, and ag is given a secret it keeps in memory alone (mycelia.d
 // keepSecret). What asks and is not confirmed is given nothing.
-int pair(ref zbuf.ZBuf reply) {
+int pair(ref Reply reply) {
     import mycelia : keepSecret;
+    import refused : refusedHere;
     char[256] why = 0;
     auto st = touch_ask("let ag in Claude Code press for you, until mycelia restarts\0".ptr, why.ptr, why.length);
     if (st != 0) {
         size_t w = 0;
         while (why[w] != 0) w++;
-        reply.put("0\nthe person did not confirm pairing ag: ");
-        reply.put(why[0 .. w]);
+        refusedHere(reply, "0", "/pair", "the person did not confirm pairing ag", why[0 .. w]);
         return 1;
     }
     ubyte[32] raw;
@@ -191,7 +198,7 @@ void sessionSaid(const(char)[] words) {
 // which is kept in the Keychain and held. What happened is said beside the
 // row, for mycelia connect, and answered: the node's status on a line, then
 // the words.
-int door(const(char)[] url, ref zbuf.ZBuf reply) {
+int door(const(char)[] url, ref Reply reply) {
     import http : httpGet;
     import probe : host, laye;
     import json : jsonString;

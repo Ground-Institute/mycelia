@@ -107,7 +107,8 @@ async function ask($: EngineInterface, sessionId: string) {
       headers: { 'X-Ag-Secret': secret, 'Content-Type': 'application/json' },
       body: JSON.stringify({ session: sessionId }),
     })
-    if (r.text.startsWith('401\n')) {
+    const [st, ...said] = r.text.split('\n')
+    if (st === '401' && notPaired(failureOf('/collected', st, said.join('\n')))) {
       secret = ''
       const why = await pair($)
       if (why) throw new Error(why)
@@ -147,6 +148,15 @@ async function ask($: EngineInterface, sessionId: string) {
 const SOCKET = '/Users/s.b.vanhouten/.local/state/ug/mycelia.sock'
 let secret = ''
 
+// "maybe make mycelia use like sacred error"
+// 「[Opus 5.5] mycelia not holding the secret ag presented, by mycelia's own code」
+// 「[Opus 5.5] (refused.d NOT_PAIRED). A 401 of laye's that mycelia passed on is not it:」
+// 「[Opus 5.5] taken for it, ag paired again with a finger 47 times in a row (2026-11-28,」
+// 「[Opus 5.5] 21:56).」
+export function notPaired(failure: SacredError): boolean {
+  return failure.source === 'mycelia' && failure.code?.domain === 'mycelia' && failure.code?.reason === 'not-paired'
+}
+
 // The person's finger, once: mycelia asks for it and gives ag its secret.
 // Null when paired, else why not.
 async function pair($: EngineInterface): Promise<string | null> {
@@ -156,7 +166,7 @@ async function pair($: EngineInterface): Promise<string | null> {
     secret = rest.join('\n').trim()
     return null
   }
-  return rest.join('\n') || r.text
+  return asText(failureOf('/pair', status, rest.join('\n')))
 }
 
 // The next time this clock reads HH:MM, as the node takes it: RFC3339 in UTC.
@@ -246,12 +256,12 @@ async function atMycelia($: EngineInterface, d: Press): Promise<{ why: string, a
       body: JSON.stringify(body),
     })
     const [status, ...rest] = r.text.split('\n')
-    if (status === '401') { secret = ''; continue }
     if (status === '200') return null
-    const answered = rest.join('\n')
-    // 「[Fable 5.2] Where ag is where it broke, ag makes the Error.」
-    if (status === '0') return refusedWith(here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: answered }))
-    return refusedWith(failureOf(path, status, answered))
+    // 「[Opus 5.5] What mycelia answers is an Error, its own or laye's passed on (mycelia's」
+    // 「[Opus 5.5] refused.d), whatever the status. Only its own not-paired pairs ag again.」
+    const failure = failureOf(path, status, rest.join('\n'))
+    if (notPaired(failure)) { secret = ''; continue }
+    return refusedWith(failure)
   }
   return refusedWith(here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: 'ag was not paired with your finger' }))
 }

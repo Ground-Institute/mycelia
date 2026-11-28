@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { surfaceLines } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
+import { from } from '../hooks/sacred-error'
 
 // A time on this clock, as laye keeps it: RFC3339.
 const at = (h: number, m: number) => new Date(2026, 10, 14, h, m).toISOString()
@@ -637,4 +638,61 @@ test('an answer that is no Error is ag\'s finding, drawn with the answer whole',
     expect(asText(out)).not.toContain('<title>')
     if (answered) expect(JSON.stringify(out)).toContain(JSON.stringify(answered).slice(1, -1))
   }
+})
+
+// What mycelia answers a press ag makes, as mycelia's refused.d writes it:
+// the status, then the Error whole.
+function myceliaAnswers(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], release: () => string) {
+  on('clock.now', () => ({ value: NOW }))
+  on('fs.write', () => ({ value: {} }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.read', () => ({ value: '' }))
+  on('http.fetch', (_, e) => {
+    const path = e.url.replace('http://mycelia', '')
+    asked.push([path, '', ''])
+    const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
+      : path === '/collected' ? `200\n${ME}\n1000\n${ANSWER}`
+      : release()
+    return { value: { status: 200, ok: true, headers: {}, text } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'sid' }))
+  on('clock.every', () => ({ value: {} }))
+  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : '', stderr: '' } }))
+}
+
+// "maybe make mycelia use like sacred error"
+// laye answered a release 401 through mycelia, and ag took it for mycelia not
+// holding its secret: it paired again, with a finger, 47 times in a row
+// (2026-11-28, 21:56). laye's 401 is laye's, and is drawn as laye said it.
+test('laye\'s 401, passed on by mycelia, is laye\'s refusal, and ag does not pair again for it', async ($, on) => {
+  const asked: Asked[] = []
+  const laye = from('laye').make({ severity: 'error', context: { surface: 'laye' }, title: 'no person is signed in at this laye', why: 'the session mycelia carried has ended' })
+  myceliaAnswers(on, asked, () => `401\n${JSON.stringify(laye)}`)
+  const ui = await mounted($)
+
+  await press(ui, `pill:${IN}`)
+  await press(ui, `now:${IN}`)
+  await press(ui, `now:${IN}`)
+  expect(asked.filter(([path]) => path === '/pair').length).toBe(1)
+  const why = await ui.find({ type: 'Text', text: 'no person is signed in at this laye' })
+  expect(why?.props.color).toBe('red')
+  await ui.unmount()
+})
+
+// mycelia's own not-paired, by its code, is the one answer ag pairs again on.
+test('mycelia not holding ag\'s secret, by its code, pairs ag again once and the press is made', async ($, on) => {
+  const asked: Asked[] = []
+  const notPaired = from('mycelia').make({ severity: 'error', context: { surface: '/api/collected/release' }, title: 'this is no click in ag paired with the person\'s finger', why: 'its secret (64 bytes) is none of the 16 paired', code: { domain: 'mycelia', reason: 'not-paired' } })
+  let releases = 0
+  myceliaAnswers(on, asked, () => (releases++ === 0 ? `401\n${JSON.stringify(notPaired)}` : '200\n{}'))
+  const ui = await mounted($)
+
+  await press(ui, `pill:${IN}`)
+  await press(ui, `now:${IN}`)
+  await press(ui, `now:${IN}`)
+  expect(asked.filter(([path]) => path === '/pair').length).toBe(2)
+  expect(releases).toBe(2)
+  expect(await ui.find({ type: 'Text', text: 'not paired' })).toBeUndefined()
+  await ui.unmount()
 })

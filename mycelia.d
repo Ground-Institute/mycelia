@@ -554,8 +554,9 @@ Request requestOf(const(char)[] asked) {
 // own carries the Keychain. Each writes the answer to say into reply: the
 // node's status on the first line, its body after.
 import zbuf : ZBuf;
-alias Presses = int function(const(char)[] path, const(char)[] body_, ref ZBuf reply);
-alias Doors = int function(const(char)[] url, ref ZBuf reply);
+import refused : Reply, notPaired, refusedHere;
+alias Presses = int function(const(char)[] path, const(char)[] body_, ref Reply reply);
+alias Doors = int function(const(char)[] url, ref Reply reply);
 // What is collected, asked of laye in the person's session and kept where ag
 // reads it; given by the binary that holds the session.
 alias Collects = void function(const(char)[] home, long now);
@@ -645,7 +646,7 @@ bool heldSecret(const(char)[] secret) {
 
 // Asks the person, with a finger, to pair ag; answers "200" and the secret,
 // or "0" and why.
-alias Pairs = int function(ref ZBuf reply);
+alias Pairs = int function(ref Reply reply);
 
 // How many bytes an HTTP request holds in all, once its headers are read; 0
 // while they are not.
@@ -750,19 +751,19 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             auto whole = n >= 5 && asked[0 .. 5] == "POST " ? wholeOf(asked[0 .. n]) : 0;
             if (whole > 0 && n >= whole) break;
         }
-        __gshared ZBuf reply;
+        __gshared Reply reply;
         reply.reset();
         auto req = requestOf(asked[0 .. n]);
         if (req.http) {
             if (req.path == "/pair") {
-                if (pairs is null) reply.put("0\nthis mycelia pairs nothing");
+                if (pairs is null) refusedHere(reply, "0", req.path, "ag was not paired", "this mycelia pairs nothing");
                 else pairs(reply);
             } else if (!heldSecret(req.secret)) {
                 // Said in mycelia's log, so a finger asked again has its cause on record.
                 import core.stdc.stdio : fprintf, stderr;
                 fprintf(stderr, "mycelia: a press on %.*s was refused: its secret (%d bytes) is none of the %d paired\n",
                     cast(int) req.path.length, req.path.ptr, cast(int) req.secret.length, cast(int) pairedCount);
-                reply.put("401\nthis is no click in ag paired with the person's finger");
+                notPaired(reply, req.path, req.secret.length, pairedCount);
             } else if (req.path == AG_COLLECTED) {
                 // Answered whole here: what mycelia keeps is longer than a reply holds.
                 __gshared char[4 << 20] answer = void;
@@ -777,10 +778,10 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 close(c);
                 continue;
             } else if (!pressAllowed(req.path)) {
-                reply.put("0\nmycelia makes in the person's session only what a person does with what is collected, and this asked for ");
-                reply.put(req.path);
+                refusedHere(reply, "0", req.path, "mycelia makes in the person's session only what a person does with what is collected",
+                    req.path);
             } else if (presses is null) {
-                reply.put("0\nthis mycelia holds no person's session");
+                refusedHere(reply, "0", req.path, "this mycelia holds no person's session", "it was started without one");
             } else {
                 presses(req.path, req.body_, reply);
                 pressed = true;
