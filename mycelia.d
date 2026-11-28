@@ -438,6 +438,9 @@ size_t resultUrlInto(const(char)[] host, const(char)[] ticket, char[] dest, bool
 // moment and the words, never the session, which is in the Keychain alone.
 enum SESSION_SAID = ".local/state/ug/session";
 
+// Where mycelia connect asks the running mycelia for its door's address.
+enum HOME_PATH = "/home";
+
 size_t sessionSaidPathInto(const(char)[] home, char[] dest) {
     if (home.length == 0 || home.length + SESSION_SAID.length + 2 > dest.length) return 0;
     size_t o = 0;
@@ -554,8 +557,9 @@ Request requestOf(const(char)[] asked) {
 // own carries the Keychain. Each writes the answer to say into reply: the
 // node's status on the first line, its body after.
 import zbuf : ZBuf;
-alias Presses = int function(const(char)[] path, const(char)[] body_, ref ZBuf reply);
-alias Doors = int function(const(char)[] url, ref ZBuf reply);
+import refused : Reply, notPaired, refusedHere;
+alias Presses = int function(const(char)[] path, const(char)[] body_, ref Reply reply);
+alias Doors = int function(const(char)[] url, ref Reply reply);
 // What is collected, asked of laye in the person's session and kept where ag
 // reads it; given by the binary that holds the session.
 alias Collects = void function(const(char)[] home, long now);
@@ -645,7 +649,7 @@ bool heldSecret(const(char)[] secret) {
 
 // Asks the person, with a finger, to pair ag; answers "200" and the secret,
 // or "0" and why.
-alias Pairs = int function(ref ZBuf reply);
+alias Pairs = int function(ref Reply reply);
 
 // How many bytes an HTTP request holds in all, once its headers are read; 0
 // while they are not.
@@ -750,19 +754,33 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             auto whole = n >= 5 && asked[0 .. 5] == "POST " ? wholeOf(asked[0 .. n]) : 0;
             if (whole > 0 && n >= whole) break;
         }
-        __gshared ZBuf reply;
+        __gshared Reply reply;
         reply.reset();
         auto req = requestOf(asked[0 .. n]);
         if (req.http) {
             if (req.path == "/pair") {
-                if (pairs is null) reply.put("0\nthis mycelia pairs nothing");
+                if (pairs is null) refusedHere(reply, req.path, "ag was not paired", "this mycelia pairs nothing");
                 else pairs(reply);
+            } else if (req.path == HOME_PATH) {
+                // "why isnt it one?"
+                // 「[Opus 5.5] Where this mycelia's door is, by its own LAYE_HOST: mycelia connect」
+                // 「[Opus 5.5] read its shell's, and sent the person to QNTX's door while this」
+                // 「[Opus 5.5] mycelia spent the ticket at laye's (2026-11-28, 22:20: laye 404,」
+                // 「[Opus 5.5] no session is held for this ticket).」
+                import probe : host, laye;
+                __gshared char[512] at = void;
+                auto homeLen = laye() !is null ? homeUrlInto(laye(), at[], true) : homeUrlInto(host(), at[]);
+                if (homeLen == 0) refusedHere(reply, req.path, "no node is named to sign in to", "this mycelia has no LAYE_HOST and no node");
+                else {
+                    reply.put("200\n");
+                    reply.put(at[0 .. homeLen]);
+                }
             } else if (!heldSecret(req.secret)) {
                 // Said in mycelia's log, so a finger asked again has its cause on record.
                 import core.stdc.stdio : fprintf, stderr;
                 fprintf(stderr, "mycelia: a press on %.*s was refused: its secret (%d bytes) is none of the %d paired\n",
                     cast(int) req.path.length, req.path.ptr, cast(int) req.secret.length, cast(int) pairedCount);
-                reply.put("401\nthis is no click in ag paired with the person's finger");
+                notPaired(reply, req.path, req.secret.length, pairedCount);
             } else if (req.path == AG_COLLECTED) {
                 // Answered whole here: what mycelia keeps is longer than a reply holds.
                 __gshared char[4 << 20] answer = void;
@@ -777,10 +795,10 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 close(c);
                 continue;
             } else if (!pressAllowed(req.path)) {
-                reply.put("0\nmycelia makes in the person's session only what a person does with what is collected, and this asked for ");
-                reply.put(req.path);
+                refusedHere(reply, req.path, "mycelia makes in the person's session only what a person does with what is collected",
+                    req.path);
             } else if (presses is null) {
-                reply.put("0\nthis mycelia holds no person's session");
+                refusedHere(reply, req.path, "this mycelia holds no person's session", "it was started without one");
             } else {
                 presses(req.path, req.body_, reply);
                 pressed = true;
