@@ -374,6 +374,10 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     sessionId = await $.session.id()
+    // 「[Opus 5.5] A refusal is the press of the ag that drew it. A reload is another ag,」
+    // 「[Opus 5.5] and what an older one kept was not made through sacred-error: a page」
+    // 「[Opus 5.5] kept at 10:42 stood whole above Cumulus's prompt after two reloads.」
+    await update($, refused, () => null)
     await ask($, sessionId)
     $.clock.every(EVERY_MS, () => ask($, sessionId))
     $.clock.every(1000, () => moved($, sessionId))
