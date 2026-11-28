@@ -86,9 +86,10 @@ export function saidOf(answer: string): Said {
     const kept = JSON.parse(body) as { collected?: Kept[]; error?: string }
     if (kept.error !== undefined) return { ok: false, text: kept.error, lines: [] }
     return { ok: true, text: '', lines: linesOf(did ?? '', kept.collected ?? []) }
-  } catch {
+  } catch (notJson) {
     // What mycelia kept is the node's refusal, in words.
-    return { ok: false, text: `mycelia could not ask the node: ${body}`, lines: [] }
+    // 「[Fable 5.2] Why it did not read as what mycelia keeps is said with it, not dropped.」
+    return { ok: false, text: `mycelia could not ask the node: ${body} (${String(notJson)})`, lines: [] }
   }
 }
 
@@ -129,8 +130,11 @@ async function ask($: EngineInterface, sessionId: string) {
       const f = JSON.parse(r.stdout || '{}') as Partial<Forks>
       branched = { name: f.name ?? '', here: f.here ?? true, forks: f.forks ?? [] }
     }
-  } catch {
+  } catch (err) {
+    // 「[Fable 5.2] The branches not being read is said under the pills, where ag is where it broke.」
     branched = { name: '', here: true, forks: [] }
+    const unread = asText(here.make({ severity: 'warn', context: { surface: 'forks' }, title: 'the branches of this session were not read', why: String(err) }))
+    await update($, refused, () => unread)
   }
   await update($, forks, () => branched)
 }
