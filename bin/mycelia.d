@@ -364,7 +364,6 @@ int handOver(int fd) {
 // browser back to the door, and the mycelia that is running collects the
 // session. This waits for what it says of it.
 int connectMain(const(char)[] home) {
-    import probe : host, laye;
     import mycelia : keptOf;
     import core.stdc.stdio : fwrite, fflush, stdout, fopen, fread, fclose;
     import core.stdc.time : time;
@@ -375,11 +374,42 @@ int connectMain(const(char)[] home) {
 
     auto fd = running(home);
     if (fd < 0) { say("mycelia connect: no mycelia is running, so nobody is at the door to collect the session\n"); return 1; }
-    close(fd);
 
-    __gshared char[512] url = void;
-    auto u = laye() !is null ? homeUrlInto(laye(), url[], true) : homeUrlInto(host(), url[]);
-    if (u == 0) { say("mycelia connect: no node is named to sign in to\n"); return 1; }
+    // The door is the running mycelia's, asked of it: the one that collects
+    // the session says where the person signs in.
+    import core.sys.posix.unistd : read, write;
+    import mycelia : HOME_PATH;
+    enum asking = "POST " ~ HOME_PATH ~ " HTTP/1.1\r\nContent-Length: 0\r\n\r\n";
+    write(fd, asking.ptr, asking.length);
+    __gshared char[8192] got = void;
+    size_t g = 0;
+    while (g < got.length) {
+        auto n = read(fd, &got[g], got.length - g);
+        if (n <= 0) break;
+        g += n;
+    }
+    close(fd);
+    size_t at = 0;
+    while (at + 4 <= g && got[at .. at + 4] != "\r\n\r\n") at++;
+    auto answered = at + 4 <= g ? got[at + 4 .. g] : got[0 .. 0];
+    size_t doorNl = 0;
+    while (doorNl < answered.length && answered[doorNl] != '\n') doorNl++;
+    if (doorNl >= answered.length || answered[0 .. doorNl] != "200") {
+        import refused : here;
+        auto e = here.receive("mycelia's door", doorNl < answered.length ? answered[doorNl + 1 .. $] : answered);
+        say("mycelia connect: the running mycelia did not say where its door is: ");
+        say(e.title);
+        if (e.why.length) { say(": "); say(e.why); }
+        say("\n");
+        e.release();
+        return 1;
+    }
+    __gshared char[512] url = 0;
+    auto door = answered[doorNl + 1 .. $];
+    if (door.length + 1 > url.length) { say("mycelia connect: the running mycelia's door is longer than an address\n"); return 1; }
+    foreach (i, c; door) url[i] = c;
+    url[door.length] = 0;
+    auto u = door.length;
     auto since = cast(long) time(null);
     const(char)*[3] argv = ["/usr/bin/open\0".ptr, &url[0], null];
     int pid;
@@ -414,11 +444,13 @@ int connectMain(const(char)[] home) {
         say(ok ? "mycelia connect: " : "mycelia connect: not connected: ");
         if (ok) say(rest);
         else {
-            // What the door kept is its Error: said here by its title and why.
+            // What the door kept is its Error: said here by its title and why,
+            // and what laye answered in its place when that was no Error.
             import refused : here;
             auto e = here.receive("mycelia's door", rest);
             say(e.title);
             if (e.why.length) { say(": "); say(e.why); }
+            if (e.raw.length) { say("\n  laye answered: "); say(e.raw); }
             e.release();
         }
         say("\n");

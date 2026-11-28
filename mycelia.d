@@ -438,6 +438,9 @@ size_t resultUrlInto(const(char)[] host, const(char)[] ticket, char[] dest, bool
 // moment and the words, never the session, which is in the Keychain alone.
 enum SESSION_SAID = ".local/state/ug/session";
 
+// Where mycelia connect asks the running mycelia for its door's address.
+enum HOME_PATH = "/home";
+
 size_t sessionSaidPathInto(const(char)[] home, char[] dest) {
     if (home.length == 0 || home.length + SESSION_SAID.length + 2 > dest.length) return 0;
     size_t o = 0;
@@ -758,6 +761,20 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             if (req.path == "/pair") {
                 if (pairs is null) refusedHere(reply, req.path, "ag was not paired", "this mycelia pairs nothing");
                 else pairs(reply);
+            } else if (req.path == HOME_PATH) {
+                // "why isnt it one?"
+                // 「[Opus 5.5] Where this mycelia's door is, by its own LAYE_HOST: mycelia connect」
+                // 「[Opus 5.5] read its shell's, and sent the person to QNTX's door while this」
+                // 「[Opus 5.5] mycelia spent the ticket at laye's (2026-11-28, 22:20: laye 404,」
+                // 「[Opus 5.5] no session is held for this ticket).」
+                import probe : host, laye;
+                __gshared char[512] at = void;
+                auto homeLen = laye() !is null ? homeUrlInto(laye(), at[], true) : homeUrlInto(host(), at[]);
+                if (homeLen == 0) refusedHere(reply, req.path, "no node is named to sign in to", "this mycelia has no LAYE_HOST and no node");
+                else {
+                    reply.put("200\n");
+                    reply.put(at[0 .. homeLen]);
+                }
             } else if (!heldSecret(req.secret)) {
                 // Said in mycelia's log, so a finger asked again has its cause on record.
                 import core.stdc.stdio : fprintf, stderr;
