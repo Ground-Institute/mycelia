@@ -23,7 +23,10 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@2.1.332
       - run: claude plugin validate ag
       - run: claude plugin test ag
-      - run: npx --yes -p eslint@9 -p typescript-eslint@8 -p typescript@5 eslint --config ag/eslint.config.mjs ag
+      # 「[Fable 5.2] Installed beside the config that imports it: run from npx's own folder, the config could not find it, and the lint never ran.」
+      - run: npm install --prefix ag --no-save --no-package-lock eslint@9 typescript-eslint@8 typescript@5
+      - run: npx eslint .
+        working-directory: ag
       - name: sacred-error's reader is sacred-error's
         run: |
           rev=$(cat ag/hooks/sacred-error.rev)
