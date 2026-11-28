@@ -128,8 +128,8 @@ function anchor(from: unknown): Anchor | undefined {
 }
 
 /**
- * Read one off the wire. An unknown severity throws rather than defaulting —
- * a failure that arrives mislabelled is worse than one that arrives loudly
+ * 「[Fable 5.2] Read one off the wire. An unknown severity throws rather than defaulting —」
+ * 「[Fable 5.2] a failure that arrives mislabelled is worse than one that arrives loudly」
  * 「[Fable 5.2] broken, and every half refuses the same way.」
  */
 export function decode(payload: unknown): SacredError {
