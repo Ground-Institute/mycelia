@@ -2,15 +2,17 @@ module refused;
 
 // "maybe make mycelia use like sacred error"
 // "or both"
+// "why isnt it one?"
 // "make it so the system cannot lie"
 //
-// What mycelia answers ag when something was not done is an Error, and only
-// one of three: mycelia's own, made where it broke here; laye's, received as
-// laye made it; or, where laye answered with no Error, mycelia's finding with
-// laye's answer whole as its raw. Each passes on with mycelia's one line. ag
-// reads it whole: a 401 that is laye's is not mycelia's not holding ag's
-// secret, which once paired ag again with a finger 47 times in a row
-// (2026-11-28, 21:56).
+// When something mycelia was asked to do was not done, what it says is an
+// Error, and only one of two: laye's, received as laye made it, or, where
+// laye answered with no Error, mycelia's finding with laye's answer whole as
+// its raw, passed on with what mycelia was doing; or mycelia's own, made where
+// it broke here. A press answers ag with it, and a collect keeps it for ag:
+// the same Error either way. ag reads it whole, so a 401 that is laye's is not
+// mycelia's not holding ag's secret, which once paired ag again with a finger
+// 47 times in a row (2026-11-28, 21:56).
 
 import sacred_error : Code, Origin, SacredError, Severity, What;
 import zbuf : ZBufOf;
@@ -35,7 +37,34 @@ size_t clock(char[] into) @nogc nothrow {
     return strftime(into.ptr, into.length, "%Y-%m-%dT%H:%M:%SZ", &t);
 }
 
-// The Error as mycelia answers it: its status, a newline, the Error whole.
+// mycelia's own Error, where it broke here: where, what was not done, and why.
+SacredError ownError(const(char)[] where, const(char)[] title, const(char)[] why, Code code = Code.init) {
+    What what;
+    what.severity = Severity.error;
+    what.context.surface = where;
+    what.title = title;
+    what.why = why;
+    what.code = code;
+    return here.make(what);
+}
+
+// What laye answered when it did not do it: laye's Error, or mycelia's finding
+// with laye's answer whole, passed on with what mycelia was doing, one of
+// bin/mycelia.d's CARRIED and COLLECTED.
+SacredError fromLaye(const(char)[] doing, int status, const(char)[] answered) {
+    import core.stdc.stdio : snprintf;
+    import sacred_error : pass;
+    char[512] hop = 0;
+    auto n = snprintf(hop.ptr, hop.length, "mycelia %.*s laye, which answered %d",
+        cast(int) doing.length, doing.ptr, status);
+    if (n < 0) n = 0;
+    if (n >= hop.length) n = cast(int) hop.length - 1;
+    auto received = here.receive("laye", answered);
+    scope (exit) received.release();
+    return pass(received, hop[0 .. n]);
+}
+
+// The Error as mycelia answers ag: its status, a newline, the Error whole.
 // The Error is given back here.
 void answer(ref Reply reply, const(char)[] status, ref SacredError e) {
     import core.stdc.stdlib : free;
@@ -49,17 +78,12 @@ void answer(ref Reply reply, const(char)[] status, ref SacredError e) {
     e.release();
 }
 
-// mycelia's own Error, where it broke here: what was not done and why.
-void refusedHere(ref Reply reply, const(char)[] status, const(char)[] path, const(char)[] title,
-                 const(char)[] why, Code code = Code.init) {
-    What what;
-    what.severity = Severity.error;
-    what.context.surface = path;
-    what.title = title;
-    what.why = why;
-    what.code = code;
-    auto e = here.make(what);
-    answer(reply, status, e);
+// The Error as it is kept: its JSON, which the caller frees. The Error is
+// given back here.
+char[] kept(ref SacredError e) {
+    auto j = e.json();
+    e.release();
+    return j;
 }
 
 // A press whose secret is none mycelia holds: 401, by its code.
@@ -69,47 +93,12 @@ void notPaired(ref Reply reply, const(char)[] path, size_t bytes, size_t held) {
     auto n = snprintf(why.ptr, why.length, "its secret (%zu bytes) is none of the %zu paired", bytes, held);
     if (n < 0) n = 0;
     if (n >= why.length) n = cast(int) why.length - 1;
-    refusedHere(reply, "401", path, "this is no click in ag paired with the person's finger", why[0 .. n], NOT_PAIRED);
+    auto e = ownError(path, "this is no click in ag paired with the person's finger", why[0 .. n], NOT_PAIRED);
+    answer(reply, "401", e);
 }
 
-// laye not reached at all: mycelia's own, status 0.
-void notReached(ref Reply reply, const(char)[] path, const(char)[] url, const(char)[] why) {
-    import core.stdc.stdlib : free, malloc;
-    import core.stdc.string : memcpy;
-    enum tail = " was not reached";
-    auto title = cast(char*) malloc(url.length + tail.length);
-    if (title is null) {
-        refusedHere(reply, "0", path, "laye was not reached", why);
-        return;
-    }
-    scope (exit) free(title);
-    memcpy(title, url.ptr, url.length);
-    memcpy(title + url.length, tail.ptr, tail.length);
-    refusedHere(reply, "0", path, title[0 .. url.length + tail.length], why);
-}
-
-// What laye answered a press mycelia carried. Done, it is laye's answer as it
-// was. Not done, it is laye's Error, or mycelia's finding with laye's answer
-// whole, passed on with mycelia's line.
-void layeAnswered(ref Reply reply, const(char)[] path, int status, const(char)[] answered) {
-    import core.stdc.stdio : snprintf;
-    import sacred_error : pass;
-    char[16] code = 0;
-    auto cn = snprintf(code.ptr, code.length, "%d", status);
-    if (cn < 0) cn = 0;
-    if (status >= 200 && status < 300) {
-        reply.put(code[0 .. cn]);
-        reply.put("\n");
-        reply.put(answered);
-        return;
-    }
-    char[512] hop = 0;
-    auto hn = snprintf(hop.ptr, hop.length, "mycelia carried %.*s to laye, which answered %d",
-        cast(int) path.length, path.ptr, status);
-    if (hn < 0) hn = 0;
-    if (hn >= hop.length) hn = cast(int) hop.length - 1;
-    auto received = here.receive("laye", answered);
-    scope (exit) received.release();
-    auto passed = pass(received, hop[0 .. hn]);
-    answer(reply, code[0 .. cn], passed);
+// mycelia refusing ag here, before anything was asked of laye: status 0.
+void refusedHere(ref Reply reply, const(char)[] path, const(char)[] title, const(char)[] why) {
+    auto e = ownError(path, title, why);
+    answer(reply, "0", e);
 }

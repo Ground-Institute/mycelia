@@ -696,3 +696,17 @@ test('mycelia not holding ag\'s secret, by its code, pairs ag again once and the
   expect(await ui.find({ type: 'Text', text: 'not paired' })).toBeUndefined()
   await ui.unmount()
 })
+
+// mycelia kept "laye 401" in place of laye's collect, and ag drew
+// "mycelia could not ask the node: laye 401 (SyntaxError: JSON Parse error ...)"
+// (2026-11-28, 22:10). What it keeps now is the Error, drawn as one.
+test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($, on) => {
+  const laye = from('laye').make({ severity: 'error', context: { surface: 'laye' }, title: 'no person is signed in at this laye', why: 'the session mycelia carried has ended' })
+  engine(on, [], JSON.stringify(laye))
+  const ui = await mounted($)
+
+  const why = await ui.find({ type: 'Text', text: 'no person is signed in at this laye' })
+  expect(why?.props.color).toBe('red')
+  expect(await ui.find({ type: 'Text', text: 'JSON Parse error' })).toBeUndefined()
+  await ui.unmount()
+})

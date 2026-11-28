@@ -5,6 +5,7 @@ import mycelia : myceliaMain, verbOf, Verb, SOCKET, DOOR_PATH, homeUrlInto, tick
     sessionSaidPathInto, layePressUrlInto;
 static import zbuf;
 import refused : Reply;
+import sacred_error : SacredError;
 
 // The Keychain, behind Touch ID (touch.c).
 extern (C) int touch_keep(const(ubyte)* held, int n);
@@ -37,7 +38,7 @@ const(char)[] saidOf(int st) {
     return why[0 .. n];
 }
 
-void putStatus(ref zbuf.ZBuf b, int st) {
+void putStatus(B)(ref B b, int st) {
     if (st < 0) { b.put("-"); b.putUint(cast(ulong) -st); } else b.putUint(cast(ulong) st);
 }
 
@@ -71,18 +72,59 @@ bool takeSession(ref zbuf.ZBuf why) {
     return true;
 }
 
+// "why isnt it one?"
+// What mycelia was doing when it asked laye, said in the hop of laye's refusal.
+enum COLLECTED = "collected for the person from";
+enum TICKET = "spent the door's ticket at";
+
+// The one way mycelia asks laye: as the person, in the session the door kept,
+// or, for the door's ticket, as nobody. True with laye's status and answer when
+// laye did it; false with the Error of why not, laye's or mycelia's own
+// (refused.d), and the status to answer with: laye's, or 0 when laye was not
+// asked or did not answer.
+bool atLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson, const(char)[] doing,
+            char[] dest, out int status, out const(char)[] answered, out SacredError failed) {
+    import http : Http, httpGet, httpPostInto;
+    import refused : fromLaye, ownError;
+    __gshared zbuf.ZBuf why;
+    why.reset();
+    if (asThePerson && !takeSession(why)) {
+        failed = ownError(url, "the person's session was not taken out of the Keychain", why.slice());
+        return false;
+    }
+    const(char)[] token = asThePerson ? session[0 .. sessionLen] : null;
+    Http r = post ? httpPostInto(url, body_, token, dest, 60) : httpGet(url, token, dest, 30);
+    if (r.overran) {
+        failed = ownError(url, "laye's answer was not kept", "it is longer than mycelia keeps of one");
+        return false;
+    }
+    if (r.status == 0) {
+        __gshared zbuf.ZBuf title;
+        title.reset();
+        title.put(url);
+        title.put(" was not reached");
+        failed = ownError(url, title.slice(), r.why());
+        return false;
+    }
+    status = r.status;
+    answered = dest[0 .. r.len];
+    if (status >= 200 && status < 300) return true;
+    failed = fromLaye(doing, status, answered);
+    return false;
+}
+
+// A status as mycelia answers it, on its line.
+const(char)[] statusText(int status, ref char[16] into) {
+    import core.stdc.stdio : snprintf;
+    auto n = snprintf(into.ptr, into.length, "%d", status);
+    return into[0 .. n < 0 ? 0 : n];
+}
+
 // What laye answered is answered: laye's answer when it did it, else an Error,
 // laye's or mycelia's (refused.d).
 int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
-    import http : httpPostInto;
     import probe : host, laye;
-    import refused : layeAnswered, notReached, refusedHere;
-    __gshared zbuf.ZBuf why;
-    why.reset();
-    if (!takeSession(why)) {
-        refusedHere(reply, "0", path, "the person's session was not taken out of the Keychain", why.slice());
-        return 1;
-    }
+    import refused : answer;
     __gshared zbuf.ZBuf url;
     url.reset();
     // "ag's presses go to laye, through a laye door for mycelia."
@@ -93,15 +135,24 @@ int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
         url.put(host());
         url.put(path);
     }
-    __gshared char[65536] answer = void;
-    auto r = httpPostInto(url.slice(), body_, session[0 .. sessionLen], answer[], 60);
-    if (r.overran)
-        refusedHere(reply, "0", path, "laye's answer was not kept", "it is longer than the 64 KiB mycelia keeps of one");
-    else if (r.status > 0)
-        layeAnswered(reply, path, r.status, answer[0 .. r.len]);
-    else
-        notReached(reply, path, url.slice(), r.why());
-    return 0;
+    __gshared char[65536] got = void;
+    __gshared zbuf.ZBuf doing;
+    doing.reset();
+    doing.put("carried ");
+    doing.put(path);
+    doing.put(" to");
+    int status;
+    const(char)[] answered;
+    SacredError failed;
+    char[16] st = 0;
+    if (atLaye(true, url.slice(), body_, true, doing.slice(), got[], status, answered, failed)) {
+        reply.put(statusText(status, st));
+        reply.put("\n");
+        reply.put(answered);
+        return 0;
+    }
+    answer(reply, statusText(status, st), failed);
+    return 1;
 }
 
 __gshared const(char)[] homeHeld;
@@ -117,7 +168,7 @@ int pair(ref Reply reply) {
     if (st != 0) {
         size_t w = 0;
         while (why[w] != 0) w++;
-        refusedHere(reply, "0", "/pair", "the person did not confirm pairing ag", why[0 .. w]);
+        refusedHere(reply, "/pair", "the person did not confirm pairing ag", why[0 .. w]);
         return 1;
     }
     ubyte[32] raw;
@@ -149,8 +200,9 @@ __gshared bool takeRefused;
 const(char)[] heldSession() { return session[0 .. sessionLen]; }
 
 void collects(const(char)[] home, long now) {
-    import http : httpGet;
     import probe : laye, BODY_BYTES;
+    import refused : kept, ownError;
+    import core.stdc.stdlib : free;
     import mycelia : keepAt, collectedPathInto, LAYE_COLLECTED;
     import pushed : live;
     // laye says each change as it happens while its watch is held.
@@ -158,31 +210,30 @@ void collects(const(char)[] home, long now) {
     __gshared char[512] path = void;
     auto p = collectedPathInto(home, path[]);
     if (p == 0) return;
-    __gshared zbuf.ZBuf why;
-    why.reset();
-    if (sessionLen == 0) {
-        if (takeRefused || !takeSession(why)) {
-            takeRefused = true;
-            why.reset();
-            why.put("laye: no session of the person's is held; mycelia connect collects one");
-            keepAt(path[0 .. p], now, why.slice());
-            return;
-        }
-    }
     __gshared zbuf.ZBuf url;
     url.reset();
     url.put(laye());
     url.put(LAYE_COLLECTED);
-    __gshared char[BODY_BYTES] answer = void;
-    auto r = httpGet(url.slice(), session[0 .. sessionLen], answer[], 30);
-    if (r.status == 200) {
-        keepAt(path[0 .. p], now, answer[0 .. r.len]);
-        return;
+    SacredError failed;
+    // A session the person did not let out is not asked for again every few
+    // minutes; mycelia connect collects one.
+    if (sessionLen == 0 && takeRefused) {
+        failed = ownError(url.slice(), "laye was not asked for what is collected",
+            "no session of the person's is held; mycelia connect collects one");
+    } else {
+        __gshared char[BODY_BYTES] got = void;
+        int status;
+        const(char)[] answered;
+        if (atLaye(false, url.slice(), null, true, COLLECTED, got[], status, answered, failed)) {
+            keepAt(path[0 .. p], now, answered);
+            return;
+        }
+        if (sessionLen == 0) takeRefused = true;
     }
-    why.put("laye ");
-    if (r.status > 0) why.putUint(cast(ulong) r.status);
-    else why.put(r.why());
-    keepAt(path[0 .. p], now, why.slice());
+    // What was not collected is kept as its Error, which ag reads as one.
+    auto text = kept(failed);
+    keepAt(path[0 .. p], now, text);
+    free(text.ptr);
 }
 
 // What mycelia says of the session, beside the row: the moment, then the words.
@@ -199,10 +250,10 @@ void sessionSaid(const(char)[] words) {
 // row, for mycelia connect, and answered: the node's status on a line, then
 // the words.
 int door(const(char)[] url, ref Reply reply) {
-    import http : httpGet;
     import probe : host, laye;
     import json : jsonString;
-    __gshared zbuf.ZBuf said;
+    // As large as an Error with the node's whole answer in it.
+    __gshared Reply said;
     said.reset();
     scope (exit) {
         sessionSaid(said.slice());
@@ -216,14 +267,27 @@ int door(const(char)[] url, ref Reply reply) {
     }
     __gshared char[1024] at = void;
     auto u = laye() !is null ? resultUrlInto(laye(), ticket, at[], true) : resultUrlInto(host(), ticket, at[]);
-    __gshared char[8192] answer = void;
-    auto r = httpGet(at[0 .. u], null, answer[], 30);
-    auto body_ = answer[0 .. r.len];
-    auto held = r.status == 200 ? jsonString(body_, "session") : null;
+    __gshared char[8192] got = void;
+    int status;
+    const(char)[] body_;
+    SacredError failed;
+    char[16] statusAt = 0;
+    if (!atLaye(false, at[0 .. u], null, false, TICKET, got[], status, body_, failed)) {
+        // What was not done is said as its Error, which mycelia connect reads as one.
+        import refused : kept;
+        import core.stdc.stdlib : free;
+        said.put(statusText(status, statusAt));
+        said.put("\n");
+        auto text = kept(failed);
+        said.put(text);
+        free(text.ptr);
+        return 1;
+    }
+    auto held = jsonString(body_, "session");
     if (held is null || held.length == 0 || held.length > session.length) {
-        said.putUint(cast(ulong) r.status);
+        said.put(statusText(status, statusAt));
         said.put("\nthe node did not hand over the session: ");
-        said.put(r.status > 0 ? body_ : r.why());
+        said.put(body_);
         return 1;
     }
     auto st = touch_keep(cast(const(ubyte)*) held.ptr, cast(int) held.length);
@@ -335,7 +399,8 @@ int connectMain(const(char)[] home) {
         sleep(1);
         auto f = fopen(&path[0], "rb");
         if (f is null) continue;
-        __gshared char[4096] buf = void;
+        // As large as what the door keeps: an Error with the node's whole answer.
+        __gshared char[256 * 1024] buf = void;
         auto n = fread(&buf[0], 1, buf.length, f);
         fclose(f);
         auto kept = keptOf(buf[0 .. n]);
@@ -345,8 +410,17 @@ int connectMain(const(char)[] home) {
         size_t nl = 0;
         while (nl < words.length && words[nl] != '\n') nl++;
         auto ok = words[0 .. nl] == "200";
+        auto rest = nl < words.length ? words[nl + 1 .. $] : words;
         say(ok ? "mycelia connect: " : "mycelia connect: not connected: ");
-        say(nl < words.length ? words[nl + 1 .. $] : words);
+        if (ok) say(rest);
+        else {
+            // What the door kept is its Error: said here by its title and why.
+            import refused : here;
+            auto e = here.receive("mycelia's door", rest);
+            say(e.title);
+            if (e.why.length) { say(": "); say(e.why); }
+            e.release();
+        }
         say("\n");
         return ok ? 0 : 1;
     }

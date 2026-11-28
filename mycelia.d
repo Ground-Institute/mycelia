@@ -756,7 +756,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         auto req = requestOf(asked[0 .. n]);
         if (req.http) {
             if (req.path == "/pair") {
-                if (pairs is null) refusedHere(reply, "0", req.path, "ag was not paired", "this mycelia pairs nothing");
+                if (pairs is null) refusedHere(reply, req.path, "ag was not paired", "this mycelia pairs nothing");
                 else pairs(reply);
             } else if (!heldSecret(req.secret)) {
                 // Said in mycelia's log, so a finger asked again has its cause on record.
@@ -778,10 +778,10 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 close(c);
                 continue;
             } else if (!pressAllowed(req.path)) {
-                refusedHere(reply, "0", req.path, "mycelia makes in the person's session only what a person does with what is collected",
+                refusedHere(reply, req.path, "mycelia makes in the person's session only what a person does with what is collected",
                     req.path);
             } else if (presses is null) {
-                refusedHere(reply, "0", req.path, "this mycelia holds no person's session", "it was started without one");
+                refusedHere(reply, req.path, "this mycelia holds no person's session", "it was started without one");
             } else {
                 presses(req.path, req.body_, reply);
                 pressed = true;

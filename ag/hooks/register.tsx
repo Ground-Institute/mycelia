@@ -84,45 +84,20 @@ export function saidOf(answer: string): Said {
   if (!body) return { ok: true, text: '', lines: [] }
   try {
     const kept = JSON.parse(body) as { collected?: Kept[]; error?: string }
-    if (kept.error !== undefined) return { ok: false, text: kept.error, lines: [] }
-    return { ok: true, text: '', lines: linesOf(did ?? '', kept.collected ?? []) }
-  } catch (notJson) {
-    // What mycelia kept is the node's refusal, in words.
-    // 「[Fable 5.2] Why it did not read as what mycelia keeps is said with it, not dropped.」
-    return { ok: false, text: `mycelia could not ask the node: ${body} (${String(notJson)})`, lines: [] }
+    if (kept.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', kept.collected) }
+    if (typeof kept.error === 'string') return { ok: false, text: kept.error, lines: [] }
+  } catch {
+    // 「[Opus 5.5] Not laye's collect: received below, as whatever is not one is.」
   }
+  // 「[Opus 5.5] What mycelia kept in place of laye's collect is the Error of why it was not」
+  // 「[Opus 5.5] collected (mycelia's refused.d), or, being none, ag's finding with it whole.」
+  return { ok: false, text: asText(pass(here.receive('mycelia /collected', body), 'ag read what mycelia kept')), lines: [] }
 }
 
 // What mycelia holds for the session now, kept for the band.
 async function ask($: EngineInterface, sessionId: string) {
-  let now: Said
-  try {
-    if (!secret) {
-      const why = await pair($)
-      if (why) throw new Error(why)
-    }
-    let r = await $.http.fetch('http://mycelia/collected', {
-      method: 'POST',
-      socketPath: SOCKET,
-      headers: { 'X-Ag-Secret': secret, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session: sessionId }),
-    })
-    const [st, ...said] = r.text.split('\n')
-    if (st === '401' && notPaired(failureOf('/collected', st, said.join('\n')))) {
-      secret = ''
-      const why = await pair($)
-      if (why) throw new Error(why)
-      r = await $.http.fetch('http://mycelia/collected', {
-        method: 'POST',
-        socketPath: SOCKET,
-        headers: { 'X-Ag-Secret': secret, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session: sessionId }),
-      })
-    }
-    now = saidOf(r.text)
-  } catch (err) {
-    now = { ok: false, text: `mycelia was not asked at ${SOCKET}: ${String(err)}`, lines: [] }
-  }
+  const r = await asked($, '/collected', { session: sessionId })
+  const now: Said = 'failure' in r ? { ok: false, text: asText(r.failure), lines: [] } : saidOf(r.answered)
   await update($, said, () => now)
   let branched: Forks = { name: '', here: true, forks: [] }
   try {
@@ -158,15 +133,46 @@ export function notPaired(failure: SacredError): boolean {
 }
 
 // The person's finger, once: mycelia asks for it and gives ag its secret.
-// Null when paired, else why not.
-async function pair($: EngineInterface): Promise<string | null> {
+// Null when paired, else the Error of why not.
+async function pair($: EngineInterface): Promise<SacredError | null> {
   const r = await $.http.fetch('http://mycelia/pair', { method: 'POST', socketPath: SOCKET, body: '' })
   const [status, ...rest] = r.text.split('\n')
   if (status === '200') {
     secret = rest.join('\n').trim()
     return null
   }
-  return asText(failureOf('/pair', status, rest.join('\n')))
+  return failureOf('/pair', status, rest.join('\n'))
+}
+
+// "why isnt it one?"
+// 「[Opus 5.5] The one way ag asks mycelia: with the secret, paired first when ag holds」
+// 「[Opus 5.5] none, and again, once, only on mycelia's own not-paired. mycelia's whole」
+// 「[Opus 5.5] answer when it is done, else the Error of why not: mycelia's, laye's passed」
+// 「[Opus 5.5] on, or ag's own where ag is where it broke.」
+async function asked($: EngineInterface, path: string, body: unknown): Promise<{ answered: string } | { failure: SacredError }> {
+  for (let tries = 0; tries < 2; tries++) {
+    if (!secret) {
+      const unpaired = await pair($)
+      if (unpaired) return { failure: unpaired }
+    }
+    let r
+    try {
+      r = await $.http.fetch(`http://mycelia${path}`, {
+        method: 'POST',
+        socketPath: SOCKET,
+        headers: { 'X-Ag-Secret': secret, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    } catch (err) {
+      return { failure: here.make({ severity: 'error', context: { surface: path }, title: `mycelia was not reached at ${SOCKET}`, why: String(err) }) }
+    }
+    const [status, ...rest] = r.text.split('\n')
+    if (status === '200') return { answered: r.text }
+    const failure = failureOf(path, status, rest.join('\n'))
+    if (notPaired(failure)) { secret = ''; continue }
+    return { failure }
+  }
+  return { failure: here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: 'mycelia held no pairing ag was given, twice' }) }
 }
 
 // The next time this clock reads HH:MM, as the node takes it: RFC3339 in UTC.
@@ -244,26 +250,8 @@ function refusedWith(failure: SacredError): { why: string, answered: string } {
 // mycelia no longer holds (it restarted) is paired again, once.
 async function atMycelia($: EngineInterface, d: Press): Promise<{ why: string, answered: string } | null> {
   const [path, body] = askOf(d)
-  for (let tries = 0; tries < 2; tries++) {
-    if (!secret) {
-      const why = await pair($)
-      if (why) return { why, answered: why }
-    }
-    const r = await $.http.fetch(`http://mycelia${path}`, {
-      method: 'POST',
-      socketPath: SOCKET,
-      headers: { 'X-Ag-Secret': secret, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    const [status, ...rest] = r.text.split('\n')
-    if (status === '200') return null
-    // 「[Opus 5.5] What mycelia answers is an Error, its own or laye's passed on (mycelia's」
-    // 「[Opus 5.5] refused.d), whatever the status. Only its own not-paired pairs ag again.」
-    const failure = failureOf(path, status, rest.join('\n'))
-    if (notPaired(failure)) { secret = ''; continue }
-    return refusedWith(failure)
-  }
-  return refusedWith(here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: 'ag was not paired with your finger' }))
+  const r = await asked($, path, body)
+  return 'failure' in r ? refusedWith(r.failure) : null
 }
 
 // The ground command a press is: what is pressed, on whom, and what it carries.
@@ -275,12 +263,7 @@ function argvOf(d: Press): string[] {
 // is kept for the band, and every press is written down.
 async function press($: EngineInterface, d: Press, sessionId: string) {
   if (d.act !== 'give') {
-    let refusal: { why: string, answered: string } | null
-    try {
-      refusal = await atMycelia($, d)
-    } catch (err) {
-      refusal = refusedWith(here.make({ severity: 'error', context: { surface: 'mycelia' }, title: `mycelia was not reached at ${SOCKET}`, why: String(err) }))
-    }
+    const refusal = await atMycelia($, d)
     await kept($, JSON.stringify({ at: await $.clock.now(), press: d, refused: refusal?.why ?? null, answered: refusal?.answered ?? null }))
     const shown = refusal === null ? null : await errored($, refusal.why, sessionId, refusal.answered)
     const why = refusal?.why ?? null

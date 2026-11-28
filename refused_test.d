@@ -1,31 +1,48 @@
 module refused_test;
 
 // "maybe make mycelia use like sacred error"
-// "or both"
+// "why isnt it one?"
 //
-// What mycelia answers ag when something was not done is an Error: its own,
-// or laye's received and passed on. Built and run: ldc2 -betterC, as mycelia is.
+// When something mycelia was asked to do was not done, what it says is an
+// Error: laye's received and passed on, or its own. A press answers ag with
+// it, a collect keeps it, and both are the same Error. Built and run:
+// ldc2 -betterC, as mycelia is.
 
 import refused;
 import sacred_error : Origin, SacredError, What, Severity;
+import core.stdc.stdlib : free, malloc;
 
 private size_t noClock(char[] into) @nogc nothrow { return 0; }
 
-// The Error in a reply, after its status line.
-private SacredError errorIn(ref Reply reply, const(char)[] status) {
-    auto text = reply.slice();
-    assert(text.length > status.length + 1 && text[0 .. status.length] == status && text[status.length] == '\n');
-    // Received as ag receives it: an Error comes back as it was made, and
-    // anything else is the test's own finding, which the asserts on source see.
+// Read back as ag reads it: an Error comes back as it was made, and anything
+// else is the test's own finding, which the asserts on source see.
+private SacredError readBack(const(char)[] text) {
     Origin test = Origin("test", &noClock);
-    auto e = test.receive("mycelia", text[status.length + 1 .. $]);
+    auto e = test.receive("mycelia", text);
     assert(e.made);
     assert(e.source != "test", e.why);
     return e;
 }
 
+// The Error in a reply to ag, after its status line.
+private SacredError errorIn(ref Reply reply, const(char)[] status) {
+    auto text = reply.slice();
+    assert(text.length > status.length + 1 && text[0 .. status.length] == status && text[status.length] == '\n');
+    return readBack(text[status.length + 1 .. $]);
+}
+
+private SacredError layes(const(char)[] title) {
+    Origin laye = Origin("laye", &noClock);
+    What what;
+    what.severity = Severity.error;
+    what.context.surface = "laye";
+    what.title = title;
+    return laye.make(what);
+}
+
 extern (C) int main() {
     __gshared Reply reply;
+    int passed;
 
     // A secret mycelia does not hold: 401, and an Error ag knows by its code.
     reply.reset();
@@ -36,72 +53,83 @@ extern (C) int main() {
         assert(e.code.domain == "mycelia" && e.code.reason == "not-paired");
         e.release();
     }
+    passed++;
 
     // laye said no with an Error of its own: that Error, and mycelia's one line.
     {
-        Origin laye = Origin("laye", &noClock);
-        What what;
-        what.severity = Severity.error;
-        what.context.surface = "laye";
-        what.title = "no person is signed in at this laye";
-        auto made = laye.make(what);
+        auto made = layes("no person is signed in at this laye");
         auto j = made.json();
-        reply.reset();
-        layeAnswered(reply, "/api/collected/release", 401, j);
-        auto e = errorIn(reply, "401");
+        auto e = fromLaye("carried /api/collected/release to", 401, j);
         assert(e.source == "laye", e.source);
         assert(e.id == made.id);
         assert(e.trace.length == 1 && e.trace[0] == "mycelia carried /api/collected/release to laye, which answered 401", e.trace[0]);
         assert(e.code.reason.length == 0, "laye's 401 is not mycelia's not-paired");
-        import core.stdc.stdlib : free;
+        e.release();
         free(j.ptr);
         made.release();
-        e.release();
     }
+    passed++;
 
     // laye answered with no Error, a page in its place: mycelia's finding, the page whole.
     {
         enum page = "<!DOCTYPE html><title>ground.institute | 502: Bad gateway</title>";
-        reply.reset();
-        layeAnswered(reply, "/api/collected/release", 502, page);
-        auto e = errorIn(reply, "502");
+        auto e = fromLaye("collected for the person from", 502, page);
         assert(e.source == "mycelia", e.source);
         assert(e.raw == page, e.raw);
+        assert(e.trace[0] == "mycelia collected for the person from laye, which answered 502", e.trace[0]);
         e.release();
     }
+    passed++;
 
-    // What laye did is laye's answer, as it was.
-    reply.reset();
-    layeAnswered(reply, "/api/collected/release", 200, `{"released":1}`);
-    assert(reply.slice() == "200\n{\"released\":1}", reply.slice());
+    // A press answers ag with the Error, and a collect keeps the same Error.
+    {
+        auto made = layes("no person is signed in at this laye");
+        auto j = made.json();
+        auto forPress = fromLaye("collected for the person from", 401, j);
+        auto forCollect = fromLaye("collected for the person from", 401, j);
+        reply.reset();
+        answer(reply, "401", forPress);
+        auto keptText = kept(forCollect);
+        auto answered = errorIn(reply, "401");
+        auto keptBack = readBack(keptText);
+        assert(answered.id == keptBack.id && answered.title == keptBack.title && answered.trace[0] == keptBack.trace[0]);
+        answered.release();
+        keptBack.release();
+        free(keptText.ptr);
+        free(j.ptr);
+        made.release();
+    }
+    passed++;
 
-    // laye not reached: mycelia's own Error, status 0.
+    // mycelia refusing ag before laye was asked: its own Error, status 0.
     reply.reset();
-    notReached(reply, "/api/collected/release", "https://laye.ground.institute/laye/collected/release", "Could not resolve host");
+    refusedHere(reply, "/api/collected/release", "this mycelia holds no person's session", "it was started without one");
     {
         auto e = errorIn(reply, "0");
         assert(e.source == "mycelia");
-        assert(e.why == "Could not resolve host", e.why);
+        assert(e.why == "it was started without one", e.why);
         e.release();
     }
+    passed++;
 
-    // An answer of 64 KiB and more is held whole.
+    // An answer of 64 KiB is held whole in a reply.
     {
-        import core.stdc.stdlib : malloc, free;
         import core.stdc.string : memset;
         enum big = 65_536;
         auto raw = (cast(char*) malloc(big))[0 .. big];
         memset(raw.ptr, 'x', raw.length);
+        auto e = fromLaye("carried /api/collected/release to", 502, raw);
         reply.reset();
-        layeAnswered(reply, "/api/collected/release", 502, raw);
+        answer(reply, "502", e);
         assert(!reply.over, "the reply did not hold the Error whole");
-        auto e = errorIn(reply, "502");
-        assert(e.raw.length == big);
-        e.release();
+        auto back = errorIn(reply, "502");
+        assert(back.raw.length == big);
+        back.release();
         free(raw.ptr);
     }
+    passed++;
 
     import core.stdc.stdio : printf;
-    printf("refused: 6 passed\n");
+    printf("refused: %d passed\n", passed);
     return 0;
 }
