@@ -710,3 +710,15 @@ test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($,
   expect(await ui.find({ type: 'Text', text: 'JSON Parse error' })).toBeUndefined()
   await ui.unmount()
 })
+
+// A refusal an older ag kept, a page answered for laye, stood whole above the
+// prompt after every reload: Cumulus's, from 10:42:32 UTC, at 19:06.
+test('a refusal kept by the ag before this one is not drawn after a reload', async ($, on) => {
+  const page = '/api/collected/release answered 502: <!DOCTYPE html>\n<title>ground.institute | 502: Bad gateway</title>'
+  on('state.get', ($, e, next) => (e as { key?: string }).key === 'refused' ? { value: { value: page, version: 1 } } : next(e))
+  engine(on, [], ANSWER)
+  const ui = await mounted($)
+
+  expect(await ui.find({ type: 'Text', text: 'DOCTYPE' })).toBeUndefined()
+  await ui.unmount()
+})
