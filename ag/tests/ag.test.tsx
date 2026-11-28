@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { surfaceLines } from '../hooks/surface'
-import { failureOf } from '../hooks/register'
+import { asText, failureOf } from '../hooks/register'
 
 // A time on this clock, as laye keeps it: RFC3339.
 const at = (h: number, m: number) => new Date(2026, 10, 14, h, m).toISOString()
@@ -390,7 +390,7 @@ test('what the node refuses is said in red under the pills, and the pill stays o
   await press(ui, `now:${IN}`)
   const why = await ui.find({ type: 'Text', text: 'not yours to act on' })
   expect(why?.props.color).toBe('red')
-  expect(why?.text).toBe('what waits for it is not yours to act on')
+  expect(why?.text).toBe('what waits for it is not yours to act on\n  ← ag pressed /api/collected/release and was answered 409')
   expect(await has(ui, '[now]')).toBe(true)
   await ui.unmount()
 })
@@ -416,6 +416,7 @@ test('a refused approve says what the node said, whole: what was not done and wh
     '  ← google:1101 approved it at laye',
     '  ← laye asked QNTX http://127.0.0.1:8770/auth/laye/reach to do it on kapteyn',
     '  ← kapteyn answered 403 Forbidden',
+    '  ← ag pressed /api/collected/release and was answered 409',
   ].join('\n'))
   expect(why?.props.color).toBe('red')
   expect((await pieces(ui)).some(t => t.text.includes('Sentry'))).toBe(false)
@@ -436,10 +437,13 @@ test('a page answered in place of an Error is said to be one; ground gets it who
   await press(ui, `now:${IN}`)
   await press(ui, `now:${IN}`)
   const why = await ui.find({ type: 'Text', text: 'did not answer' })
-  expect(why?.text).toBe('ground.institute did not answer /api/collected/release: 502: Bad gateway, answered in its place')
+  expect(why?.text).toBe("mycelia /api/collected/release did not answer with an Error: JSON Parse error: Unrecognized token '<'\n  ← ag pressed /api/collected/release and was answered 409")
   expect((await pieces(ui)).some(t => t.text.includes('DOCTYPE'))).toBe(false)
   const told = ran.find(r => r[1] === 'errored')
-  expect(told?.[3]).toContain(page)
+  // 「[Fable 5.2] ground gets the Error whole: the page is its raw, every byte.」
+  const whole = JSON.parse(told?.[3]?.split('\n').pop() ?? 'null')
+  expect(whole.raw).toBe(page)
+  expect(whole.source).toBe('ag')
   await ui.unmount()
 })
 
@@ -461,7 +465,7 @@ test('what became of the report is never drawn', async ($, on) => {
   await press(ui, `now:${IN}`)
   await press(ui, `now:${IN}`)
   const why = await ui.find({ type: 'Text', text: 'not yours' })
-  expect(why?.text).toBe('not yours')
+  expect(why?.text).toBe('not yours\n  ← ag pressed /api/collected/release and was answered 409')
   await ui.unmount()
 })
 
@@ -615,10 +619,22 @@ test('a surface is what its messages leave standing, in the order said', async (
   ])
 })
 
-test('an answer is read as sacred-error reads it: an Error whole, anything else by its status', () => {
-  expect(failureOf('/api/collected/release', '403', JSON.stringify({ id: 'e', severity: 'warn', context: { surface: 'collected' }, title: 'not done on kapteyn', why: '403 the route is ROOT\'s', at: '2026-11-28T12:00:00Z' })))
-    .toBe("not done on kapteyn: 403 the route is ROOT's")
-  expect(failureOf('/api/collected/release', '502', '<!DOCTYPE html><title>laye.ground.institute | 502: Bad gateway</title>')).toBe('laye.ground.institute did not answer /api/collected/release: 502: Bad gateway, answered in its place')
-  expect(failureOf('/api/collected/release', '500', 'the store is gone')).toBe('/api/collected/release answered 500: the store is gone')
-  expect(failureOf('/api/collected/release', '500', '')).toBe('/api/collected/release answered 500, with no word of what happened')
+// "each step in the thread should only say their thing, nothing more"
+test('what mycelia answered is received as it was made and passed on with ag\'s line alone', () => {
+  const came = { id: 'e', severity: 'warn', context: { surface: 'reach:grant' }, title: 'the line was refused', why: 'not allowed, path', trace: ['carried the reach line to kapteyn', 'laye asked QNTX'], at: '2026-11-28T12:00:00Z' }
+  const out = failureOf('/api/collected/release', '403', JSON.stringify(came))
+  expect(out.toJSON()).toEqual({ ...came, trace: [...came.trace, 'ag pressed /api/collected/release and was answered 403'] })
+  expect(asText(out)).toBe('the line was refused: not allowed, path\n  ← carried the reach line to kapteyn\n  ← laye asked QNTX\n  ← ag pressed /api/collected/release and was answered 403')
+})
+
+// "make it so the system cannot lie"
+test('an answer that is no Error is ag\'s finding, drawn with the answer whole', () => {
+  for (const answered of ['<!DOCTYPE html><title>laye.ground.institute | 502: Bad gateway</title>', 'the store is gone', '{"id":"ERR-1","error":"refused","timestamp":1}', '']) {
+    const out = failureOf('/api/collected/release', '502', answered)
+    expect(out.title).toBe('mycelia /api/collected/release did not answer with an Error')
+    expect(out.source).toBe('ag')
+    expect(out.raw).toBe(answered)
+    expect(asText(out)).not.toContain('<title>')
+    if (answered) expect(JSON.stringify(out)).toContain(JSON.stringify(answered).slice(1, -1))
+  }
 })

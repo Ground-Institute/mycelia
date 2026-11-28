@@ -4,7 +4,7 @@ import type { Register, EngineInterface } from 'claude-code'
 import type { Forks, Line, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
-import { decode } from './sacred-error'
+import { from, pass, type SacredError } from './sacred-error'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -178,33 +178,26 @@ function askOf(d: Press): [string, Record<string, string | string[]>] {
 }
 
 // "pressing approve, the error message i get back makes sense"
-// 「[Opus 5.5] What a refused press says is the Error the node answered with, read as」
-// 「[Opus 5.5] sacred-error reads it, whole: its title and its why. An answer that is not」
-// 「[Opus 5.5] an Error is said to be one, by its status; its body is kept in the press log」
-// 「[Opus 5.5] and never drawn, as a page answered in place of the node once stood above」
-// 「[Opus 5.5] every prompt.」
-export function failureOf(path: string, status: string, body: string): string {
-  try {
-    const failure = decode(JSON.parse(body))
-    // "it means threaded through"
-    // 「[Opus 5.5] The way it went, hop by hop, under what went wrong.」
-    const said = failure.why ? `${failure.title}: ${failure.why}` : failure.title
-    return [said, ...(failure.trace ?? []).map(hop => `  ← ${hop}`)].join('\n')
-  } catch (notAnError) {
-    void notAnError
-    // 「[Opus 5.5] What answered instead of the node says what happened: a page's own」
-    // 「[Opus 5.5] title names who answered and why (Cloudflare's: '<host> | 502: Bad gateway').」
-    const title = /<title>([^<]*)<\/title>/i.exec(body)?.[1]?.trim()
-    if (title) {
-      const [host, said] = title.split(' | ')
-      return said
-        ? `${host} did not answer ${path}: ${said}, answered in its place`
-        : `${path} was answered by a page in place of the node: ${title}`
-    }
-    const said = body.trim()
-    if (said && !said.startsWith('<')) return `${path} answered ${status}: ${said}`
-    return `${path} answered ${status}, with no word of what happened`
-  }
+// "it means threaded through"
+// "each step in the thread should only say their thing, nothing more"
+// 「[Fable 5.2] ag, as the layer that makes and receives Errors.」
+const here = from('ag')
+
+// 「[Fable 5.2] What a refused press says is the Error mycelia answered with, received as」
+// 「[Fable 5.2] it was made and passed on with ag's one line: what it pressed, and the」
+// 「[Fable 5.2] status that came back. An answer that is not an Error is ag's finding, with」
+// 「[Fable 5.2] the answer whole as its raw. This is every hop: receive, pass, draw.」
+export function failureOf(path: string, status: string, body: string): SacredError {
+  return pass(here.receive(`mycelia ${path}`, body), `ag pressed ${path} and was answered ${status}`)
+}
+
+// 「[Fable 5.2] The Error as text above the prompt: what went wrong and why, and the way」
+// 「[Fable 5.2] it went hop by hop. Its raw is not drawn there, as a page answered in place」
+// 「[Fable 5.2] of the node once stood above every prompt: ground and the press log get the」
+// 「[Fable 5.2] Error whole, raw and all.」
+export function asText(failure: SacredError): string {
+  const said = failure.why ? `${failure.title}: ${failure.why}` : failure.title
+  return [said, ...(failure.trace ?? []).map(hop => `  ← ${hop}`)].join('\n')
 }
 
 // "only the thing that is also shown to a user"
@@ -228,6 +221,11 @@ async function kept($: EngineInterface, line: string) {
   await $.fs.write(PRESSES, lines.slice(-500).join('\n') + '\n')
 }
 
+// 「[Fable 5.2] A refused press as it is kept: drawn for the band, and whole for ground and the press log.」
+function refusedWith(failure: SacredError): { why: string, answered: string } {
+  return { why: asText(failure), answered: JSON.stringify(failure) }
+}
+
 // A press at mycelia: null when the node did it, else why not. A secret
 // mycelia no longer holds (it restarted) is paired again, once.
 async function atMycelia($: EngineInterface, d: Press): Promise<{ why: string, answered: string } | null> {
@@ -247,10 +245,11 @@ async function atMycelia($: EngineInterface, d: Press): Promise<{ why: string, a
     if (status === '401') { secret = ''; continue }
     if (status === '200') return null
     const answered = rest.join('\n')
-    if (status === '0') return { why: `${path} was not asked: ${answered}`, answered }
-    return { why: failureOf(path, status, answered), answered }
+    // 「[Fable 5.2] Where ag is where it broke, ag makes the Error.」
+    if (status === '0') return refusedWith(here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: answered }))
+    return refusedWith(failureOf(path, status, answered))
   }
-  return { why: `${path}: ag was not paired with your finger`, answered: '' }
+  return refusedWith(here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: 'ag was not paired with your finger' }))
 }
 
 // The ground command a press is: what is pressed, on whom, and what it carries.
@@ -266,7 +265,7 @@ async function press($: EngineInterface, d: Press, sessionId: string) {
     try {
       refusal = await atMycelia($, d)
     } catch (err) {
-      refusal = { why: `mycelia was not reached at ${SOCKET}: ${String(err)}`, answered: String(err) }
+      refusal = refusedWith(here.make({ severity: 'error', context: { surface: 'mycelia' }, title: `mycelia was not reached at ${SOCKET}`, why: String(err) }))
     }
     await kept($, JSON.stringify({ at: await $.clock.now(), press: d, refused: refusal?.why ?? null, answered: refusal?.answered ?? null }))
     const shown = refusal === null ? null : await errored($, refusal.why, sessionId, refusal.answered)
