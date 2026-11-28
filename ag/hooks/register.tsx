@@ -82,16 +82,18 @@ export function saidOf(answer: string): Said {
   if (status !== '200') return { ok: false, text: [did, ...rest].filter(Boolean).join('\n') || answer, lines: [] }
   const body = rest.join('\n').trim()
   if (!body) return { ok: true, text: '', lines: [] }
-  try {
-    const kept = JSON.parse(body) as { collected?: Kept[]; error?: string }
-    if (kept.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', kept.collected) }
-    if (typeof kept.error === 'string') return { ok: false, text: kept.error, lines: [] }
-  } catch {
-    // 「[Opus 5.5] Not laye's collect: received below, as whatever is not one is.」
-  }
   // 「[Opus 5.5] What mycelia kept in place of laye's collect is the Error of why it was not」
   // 「[Opus 5.5] collected (mycelia's refused.d), or, being none, ag's finding with it whole.」
-  return { ok: false, text: asText(pass(here.receive('mycelia /collected', body), 'ag read what mycelia kept')), lines: [] }
+  const failed = (hop: string): Said => ({ ok: false, text: asText(pass(here.receive('mycelia /collected', body), hop)), lines: [] })
+  let laye: { collected?: Kept[]; error?: string }
+  try {
+    laye = JSON.parse(body) as { collected?: Kept[]; error?: string }
+  } catch (notJson) {
+    return failed(`ag read what mycelia kept, which is no JSON: ${String(notJson)}`)
+  }
+  if (laye.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', laye.collected) }
+  if (typeof laye.error === 'string') return { ok: false, text: laye.error, lines: [] }
+  return failed('ag read what mycelia kept')
 }
 
 // What mycelia holds for the session now, kept for the band.
