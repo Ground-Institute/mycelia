@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { surfaceLines } from '../hooks/surface'
+import { asText, failureOf } from '../hooks/register'
 
 // A time on this clock, as laye keeps it: RFC3339.
 const at = (h: number, m: number) => new Date(2026, 10, 14, h, m).toISOString()
@@ -34,6 +35,8 @@ const NOW = new Date(2026, 10, 14, 15, 0).getTime()
 function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], kept = KEPT, clocked = false, refuses = '') {
   if (!clocked) on('clock.now', () => ({ value: NOW }))
   on('fs.write', () => ({ value: {} }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.read', () => ({ value: '' }))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://mycelia', '')
     const headers = (e.init?.headers ?? {}) as Record<string, string>
@@ -53,7 +56,8 @@ function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], 
   if (!clocked) on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    return { value: { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : '', stderr: '' } }
+    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    return { value: { exitCode: 0, stdout, stderr: '' } }
   })
 }
 
@@ -372,9 +376,13 @@ test('what is pressed outlives the drawing: drawn anew, the pill is open, its ti
   await again.unmount()
 })
 
+// 「[Opus 5.5] What a node answers a refused press with: sacred-error's Error.」
+const refusal = (title: string, why: string, trace: string[] = []) =>
+  JSON.stringify({ id: 'err-1', severity: 'error', context: { surface: 'collected' }, title, why, trace, at: at(9, 0) })
+
 test('what the node refuses is said in red under the pills, and the pill stays open', async ($, on) => {
   const asked: Asked[] = []
-  engine(on, [], ANSWER, asked, false, 'what waits for it is not yours to act on')
+  engine(on, [], ANSWER, asked, false, refusal('what waits for it is not yours to act on', ''))
   const ui = await mounted($)
 
   await press(ui, `pill:${IN}`)
@@ -382,7 +390,82 @@ test('what the node refuses is said in red under the pills, and the pill stays o
   await press(ui, `now:${IN}`)
   const why = await ui.find({ type: 'Text', text: 'not yours to act on' })
   expect(why?.props.color).toBe('red')
+  expect(why?.text).toBe('what waits for it is not yours to act on\n  ← ag pressed /api/collected/release and was answered 409')
   expect(await has(ui, '[now]')).toBe(true)
+  await ui.unmount()
+})
+
+// "pressing approve, the error message i get back makes sense"
+// 「[Opus 5.5] The node's own words reach the press whole: what was not done, where, and why.」
+test('a refused approve says what the node said, whole: what was not done and why', async ($, on) => {
+  const ran: string[][] = []
+  const asked: Asked[] = []
+  engine(on, ran, ANSWER, asked, false, refusal(
+    "REACH is 'http:vault:list' of SUPER was not done on kapteyn",
+    '403 Forbidden: the vault routes are ROOT\'s in the compiled reach table',
+    ['google:1101 approved it at laye', 'laye asked QNTX http://127.0.0.1:8770/auth/laye/reach to do it on kapteyn', 'kapteyn answered 403 Forbidden'],
+  ))
+  const ui = await mounted($)
+
+  await press(ui, `pill:${IN}`)
+  await press(ui, `now:${IN}`)
+  await press(ui, `now:${IN}`)
+  const why = await ui.find({ type: 'Text', text: 'was not done on kapteyn' })
+  expect(why?.text).toBe([
+    "REACH is 'http:vault:list' of SUPER was not done on kapteyn: 403 Forbidden: the vault routes are ROOT's in the compiled reach table",
+    '  ← google:1101 approved it at laye',
+    '  ← laye asked QNTX http://127.0.0.1:8770/auth/laye/reach to do it on kapteyn',
+    '  ← kapteyn answered 403 Forbidden',
+    '  ← ag pressed /api/collected/release and was answered 409',
+  ].join('\n'))
+  expect(why?.props.color).toBe('red')
+  expect((await pieces(ui)).some(t => t.text.includes('Sentry'))).toBe(false)
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] A 502 laye answered came back as Cloudflare's page, and the whole page stood」
+// 「[Opus 5.5] above the prompt of every session that pressed, for hours.」
+// 「[Opus 5.5] An answer that is not an Error is said to be that, never drawn, and handed to ground whole.」
+test('a page answered in place of an Error is said to be one; ground gets it whole, and it is not drawn', async ($, on) => {
+  const ran: string[][] = []
+  const asked: Asked[] = []
+  const page = '<!DOCTYPE html>\n<html class="no-js" lang="en-US">\n<head>\n<title>ground.institute | 502: Bad gateway</title>\n</head>\n<body><div id="cf-wrapper">Bad gateway</div></body>\n</html>'
+  engine(on, ran, ANSWER, asked, false, page)
+  const ui = await mounted($)
+
+  await press(ui, `pill:${IN}`)
+  await press(ui, `now:${IN}`)
+  await press(ui, `now:${IN}`)
+  const why = await ui.find({ type: 'Text', text: 'did not answer' })
+  expect(why?.text).toBe("mycelia /api/collected/release did not answer with an Error: JSON Parse error: Unrecognized token '<'\n  ← ag pressed /api/collected/release and was answered 409")
+  expect((await pieces(ui)).some(t => t.text.includes('DOCTYPE'))).toBe(false)
+  const told = ran.find(r => r[1] === 'errored')
+  // 「[Fable 5.2] ground gets the Error whole: the page is its raw, every byte.」
+  const whole = JSON.parse(told?.[3]?.split('\n').pop() ?? 'null')
+  expect(whole.raw).toBe(page)
+  expect(whole.source).toBe('ag')
+  await ui.unmount()
+})
+
+// "the user shoudl not care about sentry"
+test('what became of the report is never drawn', async ($, on) => {
+  const asked: Asked[] = []
+  mycelia(on, asked, ANSWER, false, refusal('not yours', ''))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'sid' }))
+  on('clock.every', () => ({ value: {} }))
+  on('process.run', (_, e) => ({
+    // 「[Opus 5.5] A ground without errored: its version, and 0.」
+    value: e.argv[1] === 'errored' ? { exitCode: 0, stdout: 'ground f4fb194 built 2026-11-28T08:07:50Z — Ground Control for Agentic AI\n', stderr: '' }
+      : { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : '', stderr: '' },
+  }))
+  const ui = await mounted($)
+
+  await press(ui, `pill:${IN}`)
+  await press(ui, `now:${IN}`)
+  await press(ui, `now:${IN}`)
+  const why = await ui.find({ type: 'Text', text: 'not yours' })
+  expect(why?.text).toBe('not yours\n  ← ag pressed /api/collected/release and was answered 409')
   await ui.unmount()
 })
 
@@ -534,4 +617,24 @@ test('a surface is what its messages leave standing, in the order said', async (
     'moved on  two',
     '          lines',
   ])
+})
+
+// "each step in the thread should only say their thing, nothing more"
+test('what mycelia answered is received as it was made and passed on with ag\'s line alone', () => {
+  const came = { id: 'e', severity: 'warn', context: { surface: 'reach:grant' }, title: 'the line was refused', why: 'not allowed, path', trace: ['carried the reach line to kapteyn', 'laye asked QNTX'], at: '2026-11-28T12:00:00Z' }
+  const out = failureOf('/api/collected/release', '403', JSON.stringify(came))
+  expect(out.toJSON()).toEqual({ ...came, trace: [...came.trace, 'ag pressed /api/collected/release and was answered 403'] })
+  expect(asText(out)).toBe('the line was refused: not allowed, path\n  ← carried the reach line to kapteyn\n  ← laye asked QNTX\n  ← ag pressed /api/collected/release and was answered 403')
+})
+
+// "make it so the system cannot lie"
+test('an answer that is no Error is ag\'s finding, drawn with the answer whole', () => {
+  for (const answered of ['<!DOCTYPE html><title>laye.ground.institute | 502: Bad gateway</title>', 'the store is gone', '{"id":"ERR-1","error":"refused","timestamp":1}', '']) {
+    const out = failureOf('/api/collected/release', '502', answered)
+    expect(out.title).toBe('mycelia /api/collected/release did not answer with an Error')
+    expect(out.source).toBe('ag')
+    expect(out.raw).toBe(answered)
+    expect(asText(out)).not.toContain('<title>')
+    if (answered) expect(JSON.stringify(out)).toContain(JSON.stringify(answered).slice(1, -1))
+  }
 })

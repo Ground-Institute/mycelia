@@ -4,6 +4,7 @@ import type { Register, EngineInterface } from 'claude-code'
 import type { Forks, Line, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
+import { from, pass, type SacredError } from './sacred-error'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -85,9 +86,10 @@ export function saidOf(answer: string): Said {
     const kept = JSON.parse(body) as { collected?: Kept[]; error?: string }
     if (kept.error !== undefined) return { ok: false, text: kept.error, lines: [] }
     return { ok: true, text: '', lines: linesOf(did ?? '', kept.collected ?? []) }
-  } catch {
+  } catch (notJson) {
     // What mycelia kept is the node's refusal, in words.
-    return { ok: false, text: `mycelia could not ask the node: ${body}`, lines: [] }
+    // 「[Fable 5.2] Why it did not read as what mycelia keeps is said with it, not dropped.」
+    return { ok: false, text: `mycelia could not ask the node: ${body} (${String(notJson)})`, lines: [] }
   }
 }
 
@@ -128,8 +130,11 @@ async function ask($: EngineInterface, sessionId: string) {
       const f = JSON.parse(r.stdout || '{}') as Partial<Forks>
       branched = { name: f.name ?? '', here: f.here ?? true, forks: f.forks ?? [] }
     }
-  } catch {
+  } catch (err) {
+    // 「[Fable 5.2] The branches not being read is said under the pills, where ag is where it broke.」
     branched = { name: '', here: true, forks: [] }
+    const unread = asText(here.make({ severity: 'warn', context: { surface: 'forks' }, title: 'the branches of this session were not read', why: String(err) }))
+    await update($, refused, () => unread)
   }
   await update($, forks, () => branched)
 }
@@ -176,14 +181,63 @@ function askOf(d: Press): [string, Record<string, string | string[]>] {
   return [`/api/collected/${d.act}`, body]
 }
 
+// "pressing approve, the error message i get back makes sense"
+// "it means threaded through"
+// "each step in the thread should only say their thing, nothing more"
+// 「[Fable 5.2] ag, as the layer that makes and receives Errors.」
+const here = from('ag')
+
+// 「[Fable 5.2] What a refused press says is the Error mycelia answered with, received as」
+// 「[Fable 5.2] it was made and passed on with ag's one line: what it pressed, and the」
+// 「[Fable 5.2] status that came back. An answer that is not an Error is ag's finding, with」
+// 「[Fable 5.2] the answer whole as its raw. This is every hop: receive, pass, draw.」
+export function failureOf(path: string, status: string, body: string): SacredError {
+  return pass(here.receive(`mycelia ${path}`, body), `ag pressed ${path} and was answered ${status}`)
+}
+
+// 「[Fable 5.2] The Error as text above the prompt: what went wrong and why, and the way」
+// 「[Fable 5.2] it went hop by hop. Its raw is not drawn there, as a page answered in place」
+// 「[Fable 5.2] of the node once stood above every prompt: ground and the press log get the」
+// 「[Fable 5.2] Error whole, raw and all.」
+export function asText(failure: SacredError): string {
+  const said = failure.why ? `${failure.title}: ${failure.why}` : failure.title
+  return [said, ...(failure.trace ?? []).map(hop => `  ← ${hop}`)].join('\n')
+}
+
+// "only the thing that is also shown to a user"
+// 「[Opus 5.5] The one way something the person did is shown as having errored: shown」
+// 「[Opus 5.5] whole, and handed to ground whole (`ground errored`).」
+async function errored($: EngineInterface, why: string, sessionId: string, answered = ''): Promise<string> {
+  const told = await $.process.run(['ground', 'errored', 'ag', answered && answered !== why ? `${why}\n${answered}` : why], {
+    env: { CLAUDE_CODE_SESSION_ID: sessionId },
+    timeoutMs: 10000,
+  })
+  // 「[Opus 5.5] The person is shown what went wrong and why, never what became of the」
+  // 「[Opus 5.5] report: that is ground's to keep, and said in the press log.」
+  await kept($, JSON.stringify({ at: await $.clock.now(), reported: told.exitCode === 0 && told.stdout.trim() === 'left for Sentry' }))
+  return why
+}
+
+// 「[Opus 5.5] Every press, written down after the ones before it, the last 500 kept.」
+async function kept($: EngineInterface, line: string) {
+  const before = (await $.fs.exists(PRESSES)) ? await $.fs.read(PRESSES) : ''
+  const lines = (before + line + '\n').split('\n').filter(l => l !== '')
+  await $.fs.write(PRESSES, lines.slice(-500).join('\n') + '\n')
+}
+
+// 「[Fable 5.2] A refused press as it is kept: drawn for the band, and whole for ground and the press log.」
+function refusedWith(failure: SacredError): { why: string, answered: string } {
+  return { why: asText(failure), answered: JSON.stringify(failure) }
+}
+
 // A press at mycelia: null when the node did it, else why not. A secret
 // mycelia no longer holds (it restarted) is paired again, once.
-async function atMycelia($: EngineInterface, d: Press): Promise<string | null> {
+async function atMycelia($: EngineInterface, d: Press): Promise<{ why: string, answered: string } | null> {
   const [path, body] = askOf(d)
   for (let tries = 0; tries < 2; tries++) {
     if (!secret) {
       const why = await pair($)
-      if (why) return why
+      if (why) return { why, answered: why }
     }
     const r = await $.http.fetch(`http://mycelia${path}`, {
       method: 'POST',
@@ -194,9 +248,12 @@ async function atMycelia($: EngineInterface, d: Press): Promise<string | null> {
     const [status, ...rest] = r.text.split('\n')
     if (status === '401') { secret = ''; continue }
     if (status === '200') return null
-    return `${path} ${status === '0' ? 'was not asked' : `answered ${status}`}: ${rest.join('\n')}`
+    const answered = rest.join('\n')
+    // 「[Fable 5.2] Where ag is where it broke, ag makes the Error.」
+    if (status === '0') return refusedWith(here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: answered }))
+    return refusedWith(failureOf(path, status, answered))
   }
-  return `${path}: ag was not paired with your finger`
+  return refusedWith(here.make({ severity: 'error', context: { surface: path }, title: `${path} was not asked`, why: 'ag was not paired with your finger' }))
 }
 
 // The ground command a press is: what is pressed, on whom, and what it carries.
@@ -208,21 +265,24 @@ function argvOf(d: Press): string[] {
 // is kept for the band, and every press is written down.
 async function press($: EngineInterface, d: Press, sessionId: string) {
   if (d.act !== 'give') {
-    let why: string | null
+    let refusal: { why: string, answered: string } | null
     try {
-      why = await atMycelia($, d)
+      refusal = await atMycelia($, d)
     } catch (err) {
-      why = `mycelia was not reached at ${SOCKET}: ${String(err)}`
+      refusal = refusedWith(here.make({ severity: 'error', context: { surface: 'mycelia' }, title: `mycelia was not reached at ${SOCKET}`, why: String(err) }))
     }
-    await update($, refused, () => why)
-    await $.fs.write(PRESSES, JSON.stringify({ at: await $.clock.now(), press: d, refused: why }) + '\n')
+    await kept($, JSON.stringify({ at: await $.clock.now(), press: d, refused: refusal?.why ?? null, answered: refusal?.answered ?? null }))
+    const shown = refusal === null ? null : await errored($, refusal.why, sessionId, refusal.answered)
+    const why = refusal?.why ?? null
+    await update($, refused, () => shown)
     return why === null
   }
   const argv = argvOf(d)
   const r = await $.process.run(argv, { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 60000 })
   const why = r.exitCode === 0 ? null : (r.stderr || r.stdout).trim() || `${argv.join(' ')} exited ${r.exitCode}`
-  await update($, refused, () => why)
-  await $.fs.write(PRESSES, JSON.stringify({ at: await $.clock.now(), argv, exitCode: r.exitCode, stderr: r.stderr }) + '\n')
+  await kept($, JSON.stringify({ at: await $.clock.now(), argv, exitCode: r.exitCode, stderr: r.stderr }))
+  const shown = why === null ? null : await errored($, why, sessionId)
+  await update($, refused, () => shown)
   return r.exitCode === 0
 }
 
