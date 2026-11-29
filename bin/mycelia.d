@@ -45,7 +45,7 @@ void putStatus(B)(ref B b, int st) {
 // A press, made in the person's session: the node's status on the first line
 // of reply, its body after; 0 and why when it was not asked.
 // The person's session out of the Keychain, once a run: false, with why in
-// `why`, when it was not taken out.
+// 「[Opus 5.5] `why`, when it was not taken out.」
 bool takeSession(ref zbuf.ZBuf why) {
     if (sessionLen > 0) return true;
     int n = 0;
@@ -73,15 +73,15 @@ bool takeSession(ref zbuf.ZBuf why) {
 }
 
 // "why isnt it one?"
-// What mycelia was doing when it asked laye, said in the hop of laye's refusal.
+// 「[Opus 5.5] What mycelia was doing when it asked laye, said in the hop of laye's refusal.」
 enum COLLECTED = "collected for the person from";
 enum TICKET = "spent the door's ticket at";
 
-// The one way mycelia asks laye: as the person, in the session the door kept,
-// or, for the door's ticket, as nobody. True with laye's status and answer when
-// laye did it; false with the Error of why not, laye's or mycelia's own
-// (refused.d), and the status to answer with: laye's, or 0 when laye was not
-// asked or did not answer.
+// 「[Opus 5.5] The one way mycelia asks laye: as the person, in the session the door kept,」
+// 「[Opus 5.5] or, for the door's ticket, as nobody. True with laye's status and answer when」
+// 「[Opus 5.5] laye did it; false with the Error of why not, laye's or mycelia's own」
+// 「[Opus 5.5] (refused.d), and the status to answer with: laye's, or 0 when laye was not」
+// 「[Opus 5.5] asked or did not answer.」
 bool atLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson, const(char)[] doing,
             char[] dest, out int status, out const(char)[] answered, out SacredError failed) {
     import http : Http, httpGet, httpPostInto;
@@ -113,15 +113,15 @@ bool atLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson,
     return false;
 }
 
-// A status as mycelia answers it, on its line.
+// 「[Opus 5.5] A status as mycelia answers it, on its line.」
 const(char)[] statusText(int status, ref char[16] into) {
     import core.stdc.stdio : snprintf;
     auto n = snprintf(into.ptr, into.length, "%d", status);
     return into[0 .. n < 0 ? 0 : n];
 }
 
-// What laye answered is answered: laye's answer when it did it, else an Error,
-// laye's or mycelia's (refused.d).
+// 「[Opus 5.5] What laye answered is answered: laye's answer when it did it, else an Error,」
+// 「[Opus 5.5] laye's or mycelia's (refused.d).」
 int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
     import probe : host, laye;
     import refused : answer;
@@ -215,8 +215,8 @@ void collects(const(char)[] home, long now) {
     url.put(laye());
     url.put(LAYE_COLLECTED);
     SacredError failed;
-    // A session the person did not let out is not asked for again every few
-    // minutes; mycelia connect collects one.
+    // 「[Opus 5.5] A session the person did not let out is not asked for again every few」
+    // 「[Opus 5.5] minutes; mycelia connect collects one.」
     if (sessionLen == 0 && takeRefused) {
         failed = ownError(url.slice(), "laye was not asked for what is collected",
             "no session of the person's is held; mycelia connect collects one");
@@ -230,7 +230,7 @@ void collects(const(char)[] home, long now) {
         }
         if (sessionLen == 0) takeRefused = true;
     }
-    // What was not collected is kept as its Error, which ag reads as one.
+    // 「[Opus 5.5] What was not collected is kept as its Error, which ag reads as one.」
     auto text = kept(failed);
     keepAt(path[0 .. p], now, text);
     free(text.ptr);
@@ -252,7 +252,7 @@ void sessionSaid(const(char)[] words) {
 int door(const(char)[] url, ref Reply reply) {
     import probe : host, laye;
     import json : jsonString;
-    // As large as an Error with the node's whole answer in it.
+    // 「[Opus 5.5] As large as an Error with the node's whole answer in it.」
     __gshared Reply said;
     said.reset();
     scope (exit) {
@@ -273,7 +273,7 @@ int door(const(char)[] url, ref Reply reply) {
     SacredError failed;
     char[16] statusAt = 0;
     if (!atLaye(false, at[0 .. u], null, false, TICKET, got[], status, body_, failed)) {
-        // What was not done is said as its Error, which mycelia connect reads as one.
+        // 「[Opus 5.5] What was not done is said as its Error, which mycelia connect reads as one.」
         import refused : kept;
         import core.stdc.stdlib : free;
         said.put(statusText(status, statusAt));
@@ -375,8 +375,8 @@ int connectMain(const(char)[] home) {
     auto fd = running(home);
     if (fd < 0) { say("mycelia connect: no mycelia is running, so nobody is at the door to collect the session\n"); return 1; }
 
-    // The door is the running mycelia's, asked of it: the one that collects
-    // the session says where the person signs in.
+    // 「[Opus 5.5] The door is the running mycelia's, asked of it: the one that collects」
+    // 「[Opus 5.5] the session says where the person signs in.」
     import core.sys.posix.unistd : read, write;
     import mycelia : HOME_PATH;
     enum asking = "POST " ~ HOME_PATH ~ " HTTP/1.1\r\nContent-Length: 0\r\n\r\n";
@@ -429,7 +429,7 @@ int connectMain(const(char)[] home) {
         sleep(1);
         auto f = fopen(&path[0], "rb");
         if (f is null) continue;
-        // As large as what the door keeps: an Error with the node's whole answer.
+        // 「[Opus 5.5] As large as what the door keeps: an Error with the node's whole answer.」
         __gshared char[256 * 1024] buf = void;
         auto n = fread(&buf[0], 1, buf.length, f);
         fclose(f);
@@ -444,8 +444,8 @@ int connectMain(const(char)[] home) {
         say(ok ? "mycelia connect: " : "mycelia connect: not connected: ");
         if (ok) say(rest);
         else {
-            // What the door kept is its Error: said here by its title and why,
-            // and what laye answered in its place when that was no Error.
+            // 「[Opus 5.5] What the door kept is its Error: said here by its title and why,」
+            // 「[Opus 5.5] and what laye answered in its place when that was no Error.」
             import refused : here;
             auto e = here.receive("mycelia's door", rest);
             say(e.title);
