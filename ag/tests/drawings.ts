@@ -1,6 +1,6 @@
 //
-// The person's own drawing of an open collection, 2026-11-14T09:11:49Z, session
-// 52cb0f50-ddab-40a8-85a2-e89eafed0ee8, and what they said of it at 09:12:03:
+// 「[Opus 5.5, Fable 5.2] The person's own drawing of an open collection, 2026-11-14T09:11:49Z, session」
+// 「[Opus 5.5, Fable 5.2] 52cb0f50-ddab-40a8-85a2-e89eafed0ee8, and what they said of it at 09:12:03:」
 //
 // "so, being 'clicked-in', only then you see the full:"
 // "❯ +- +- [now]         [edit]              [cancel]"
