@@ -774,8 +774,14 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   on('fs.write', () => ({ value: {} }))
   on('fs.exists', () => ({ value: false }))
   on('fs.read', () => ({ value: '' }))
-  // 「[Opus 5.5] What Provenance said this session is part of: #48 and #47, and no other.」
-  on('state.get', ($, e, next) => (e as { key?: string }).key === 'mine' ? { value: { value: ['Ground-Institute/laye#48', 'Ground-Institute/laye#47'], version: 1 } } : next(e))
+  // 「[Opus 5.5] What Provenance said this session is part of, #48 and #47 and no other,」
+  // 「[Opus 5.5] answered after the session started and cleared what was kept from before.」
+  let answered = false
+  on('state.set', ($, e, next) => {
+    if ((e as { key?: string }).key === 'mine') answered = true
+    return next(e)
+  })
+  on('state.get', ($, e, next) => (e as { key?: string }).key === 'mine' && answered ? { value: { value: ['Ground-Institute/laye#48', 'Ground-Institute/laye#47'], version: 99 } } : next(e))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://mycelia', '')
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64) : path === '/collected' ? `200\n${ME}\n1000\n{"collected":[]}` : '200\n{}'

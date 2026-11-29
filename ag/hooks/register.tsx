@@ -426,6 +426,9 @@ export const register: Register = on => {
     // 「[Opus 5.5] and what an older one kept was not made through sacred-error: a page」
     // 「[Opus 5.5] kept at 10:42 stood whole above Cumulus's prompt after two reloads.」
     await update($, refused, () => null)
+    // 「[Opus 5.5] Which pull requests are this session's is Provenance's to say, and nothing kept」
+    // 「[Opus 5.5] from before says it: a list a removed transcript reading kept stood as [mycelia].」
+    await update($, mine, () => null)
     await ask($, sessionId)
     $.clock.every(EVERY_MS, () => ask($, sessionId))
     await askPulls($, sessionId)
