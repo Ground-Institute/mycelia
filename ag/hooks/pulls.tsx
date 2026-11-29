@@ -99,29 +99,6 @@ export const cancelArgv = (p: Pull): string[] => pr(p, 'merge', '--disable-auto'
 // A pull request by its key, owner/repo#n.
 export const keyOf = (p: { repo: string; number: number }): string => `${p.repo}#${p.number}`
 
-// "relevant to this session"
-// 「[Opus 5.5] The pull requests a text names, by their address on GitHub: what a session」
-// 「[Opus 5.5] opened, pushed to or spoke of is in its transcript as one.」
-export function pullsNamedIn(text: string): string[] {
-  const named = new Set<string>()
-  const lead = 'https://github.com/'
-  const word = (c: string) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '-' || c === '_' || c === '.'
-  for (let at = text.indexOf(lead); at >= 0; at = text.indexOf(lead, at + 1)) {
-    let i = at + lead.length
-    const part = () => { const from = i; while (i < text.length && word(text[i]!)) i++; return text.slice(from, i) }
-    const owner = part()
-    if (text[i] !== '/') continue
-    i++
-    const repo = part()
-    if (text.slice(i, i + 6) !== '/pull/') continue
-    i += 6
-    const from = i
-    while (i < text.length && text[i]! >= '0' && text[i]! <= '9') i++
-    if (owner && repo && i > from) named.add(`${owner}/${repo}#${text.slice(from, i)}`)
-  }
-  return [...named]
-}
-
 // A check as its segment: not started, running, done, failed (elements segments.ts).
 export const SEGMENT: Record<CheckState, string> = { waiting: '░', running: '▒', done: '█', failed: '█' }
 

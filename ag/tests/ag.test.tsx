@@ -772,9 +772,10 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   const ran: string[][] = []
   on('clock.now', () => ({ value: NOW }))
   on('fs.write', () => ({ value: {} }))
-  on('fs.exists', () => ({ value: true }))
-  // 「[Opus 5.5] This session's transcript names #48 and #47, and no other.」
-  on('fs.read', () => ({ value: 'opened https://github.com/Ground-Institute/laye/pull/48 and https://github.com/Ground-Institute/laye/pull/47' }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.read', () => ({ value: '' }))
+  // 「[Opus 5.5] What Provenance said this session is part of: #48 and #47, and no other.」
+  on('state.get', ($, e, next) => (e as { key?: string }).key === 'mine' ? { value: { value: ['Ground-Institute/laye#48', 'Ground-Institute/laye#47'], version: 1 } } : next(e))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://mycelia', '')
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64) : path === '/collected' ? `200\n${ME}\n1000\n{"collected":[]}` : '200\n{}'
@@ -782,7 +783,6 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
-  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } }))
   on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])

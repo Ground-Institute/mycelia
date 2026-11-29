@@ -5,7 +5,7 @@ import type { Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
-import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsNamedIn, pullsOf } from './pulls'
+import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -31,8 +31,9 @@ const view = atom({ plugin: 'ag', key: 'view' } as const, null)
 // 「[Opus 5.5] The person's open pull requests, as GitHub last said them (pulls.tsx).」
 const pulled = atom({ plugin: 'ag', key: 'pulls' } as const, null)
 // "relevant to this session"
-// 「[Opus 5.5] The pull requests this session named, owner/repo#n: read once from its」
-// 「[Opus 5.5] transcript as it starts, then added as its own tool calls name more.」
+// 「[Opus 5.5] The pull requests this session is part of, owner/repo#n, as Provenance」
+// 「[Opus 5.5] answers them (QNTX-Provenance#76, /api/provenance/pulls). Nothing else」
+// 「[Opus 5.5] says which they are: until it answers, there are none.」
 const mine = atom({ plugin: 'ag', key: 'mine' } as const, null)
 // 「[Opus 5.5] How often GitHub is asked again: checks move in minutes, not seconds.」
 const PULLS_EVERY_MS = 120_000
@@ -359,20 +360,6 @@ async function askPulls($: EngineInterface, sessionId: string) {
   await update($, pulled, () => pulls.filter(p => named.has(keyOf(p))))
 }
 
-// 「[Opus 5.5] What this session named so far, from its transcript, once.」
-async function seedMine($: EngineInterface) {
-  const { transcriptPath } = await $.session.info()
-  const text = transcriptPath && (await $.fs.exists(transcriptPath)) ? await $.fs.read(transcriptPath) : ''
-  await update($, mine, () => pullsNamedIn(text))
-}
-
-// 「[Opus 5.5] More this session names, added as it names them.」
-async function addMine($: EngineInterface, text: string) {
-  const more = pullsNamedIn(text)
-  if (more.length === 0) return
-  await update($, mine, held => [...new Set([...(held ?? []), ...more])])
-}
-
 // "When i press Merge Twice i expect it to force through"
 // 「[Opus 5.5] [merge] or [cancel], done by gh as the person, and GitHub asked again.」
 async function onPull($: EngineInterface, what: 'merge' | 'cancel', p: Pull, sessionId: string) {
@@ -441,18 +428,10 @@ export const register: Register = on => {
     await update($, refused, () => null)
     await ask($, sessionId)
     $.clock.every(EVERY_MS, () => ask($, sessionId))
-    await seedMine($)
     await askPulls($, sessionId)
     $.clock.every(PULLS_EVERY_MS, () => askPulls($, sessionId))
     $.clock.every(1000, () => moved($, sessionId))
     return started
-  })
-
-  // 「[Opus 5.5] A pull request this session opens or speaks of joins its pills.」
-  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const done = await next(e)
-    await addMine($, JSON.stringify(done))
-    return done
   })
 
   // A press in the band: the mouse went down on a piece that is one.
