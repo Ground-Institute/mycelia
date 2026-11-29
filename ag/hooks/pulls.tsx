@@ -16,7 +16,7 @@ export const PULLS_QUERY = `query {
   search(query: "is:pr is:open author:@me archived:false", type: ISSUE, first: 100) {
     nodes {
       ... on PullRequest {
-        number title url isDraft
+        number title url isDraft createdAt
         autoMergeRequest { enabledAt }
         repository { nameWithOwner }
         commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 50) { nodes {
@@ -49,7 +49,7 @@ export function checkOf(c: Context): Check {
 
 type Answered = {
   data?: { search?: { nodes?: Array<{
-    number?: number; title?: string; url?: string; isDraft?: boolean
+    number?: number; title?: string; url?: string; isDraft?: boolean; createdAt?: string
     autoMergeRequest?: { enabledAt?: string } | null
     repository?: { nameWithOwner?: string }
     commits?: { nodes?: Array<{ commit?: { statusCheckRollup?: { contexts?: { nodes?: Context[] } } | null } }> }
@@ -69,6 +69,7 @@ export function pullsOf(answer: string): Pull[] {
       title: n.title ?? '',
       url: n.url ?? '',
       draft: n.isDraft ?? false,
+      createdAt: n.createdAt ?? '',
       waiting: Boolean(n.autoMergeRequest),
       checks: contexts.map(checkOf),
     })
@@ -76,8 +77,7 @@ export function pullsOf(answer: string): Pull[] {
   return pulls
 }
 
-// A pill a repository: its pull requests, newest number first; the pills by
-// repository name.
+// A pill a repository; the pills by repository name, the newest pull request first in each.
 export function byRepository(pulls: Pull[]): Array<{ repo: string; pulls: Pull[] }> {
   const held = new Map<string, Pull[]>()
   for (const p of pulls) held.set(p.repo, [...(held.get(p.repo) ?? []), p])
@@ -86,23 +86,43 @@ export function byRepository(pulls: Pull[]): Array<{ repo: string; pulls: Pull[]
     .map(([repo, ps]) => ({ repo, pulls: ps.sort((a, b) => b.number - a.number) }))
 }
 
-// Whether every check on the head is done well: merge now, not when they are.
-export const green = (p: Pull): boolean => p.checks.every(c => c.state === 'done')
+// "When i press Merge Twice i expect it to force through"
+// 「[Opus 5.5] [merge] pressed: merges when the checks pass; pressed again while that」
+// 「[Opus 5.5] waits, forced through.」
+export function mergeArgv(p: Pull): string[] {
+  return p.waiting ? pr(p, 'merge', '--merge', '--admin', '--delete-branch') : pr(p, 'merge', '--merge', '--auto', '--delete-branch')
+}
+
+// 「[Opus 5.5] [cancel] pressed: the merge that waits is cancelled.」
+export const cancelArgv = (p: Pull): string[] => pr(p, 'merge', '--disable-auto')
+
+// A pull request by its key, owner/repo#n.
+export const keyOf = (p: { repo: string; number: number }): string => `${p.repo}#${p.number}`
+
+// "relevant to this session"
+// 「[Opus 5.5] The pull requests a text names, by their address on GitHub: what a session」
+// 「[Opus 5.5] opened, pushed to or spoke of is in its transcript as one.」
+export function pullsNamedIn(text: string): string[] {
+  const named = new Set<string>()
+  const lead = 'https://github.com/'
+  const word = (c: string) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '-' || c === '_' || c === '.'
+  for (let at = text.indexOf(lead); at >= 0; at = text.indexOf(lead, at + 1)) {
+    let i = at + lead.length
+    const part = () => { const from = i; while (i < text.length && word(text[i]!)) i++; return text.slice(from, i) }
+    const owner = part()
+    if (text[i] !== '/') continue
+    i++
+    const repo = part()
+    if (text.slice(i, i + 6) !== '/pull/') continue
+    i += 6
+    const from = i
+    while (i < text.length && text[i]! >= '0' && text[i]! <= '9') i++
+    if (owner && repo && i > from) named.add(`${owner}/${repo}#${text.slice(from, i)}`)
+  }
+  return [...named]
+}
+
+// A check as its segment: not started, running, done, failed (elements segments.ts).
+export const SEGMENT: Record<CheckState, string> = { waiting: '░', running: '▒', done: '█', failed: '█' }
 
 const pr = (p: Pull, ...rest: string[]): string[] => ['gh', 'pr', ...rest.slice(0, 1), String(p.number), '-R', p.repo, ...rest.slice(1)]
-
-// Merge, pressed: now when the checks are green, else when they are; pressed
-// again while it waits, forced through.
-export function mergeArgv(p: Pull): string[] {
-  if (p.waiting) return pr(p, 'merge', '--merge', '--admin', '--delete-branch')
-  return green(p) ? pr(p, 'merge', '--merge', '--delete-branch') : pr(p, 'merge', '--merge', '--auto', '--delete-branch')
-}
-
-// Cancel, pressed: a merge that waits is taken back; with none waiting, the
-// pull request is closed (pressed twice, as the pill arms it).
-export function cancelArgv(p: Pull): string[] {
-  return p.waiting ? pr(p, 'merge', '--disable-auto') : pr(p, 'close')
-}
-
-// A check as one mark: done, failed, running, waiting.
-export const MARK: Record<CheckState, string> = { done: '✓', failed: '✗', running: '●', waiting: '○' }

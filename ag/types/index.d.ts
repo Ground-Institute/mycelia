@@ -23,7 +23,9 @@ export type Moving = { to: string; until: string; at: number; up: boolean; pair:
 
 // What of the pills is pressed: the one open, the press armed and when, the
 // time each collection is moved to and not yet held at, the pill edited.
-export type View = { open?: string; armed?: { id: string; at: number }; moving?: Record<string, Moving>; editing?: string; drawn?: number }
+export type View = { open?: string; armed?: { id: string; at: number }; moving?: Record<string, Moving>; editing?: string; drawn?: number
+  // 「[Opus 5.5] The pull request whose checks are listed, by its key.」
+  checks?: string }
 
 // What `ground collected json` last said for this session: the lines it
 // holds, or, when it is no answer of the node's, what went wrong (ok false).
@@ -46,6 +48,8 @@ export type Pull = {
   title: string
   url: string
   draft: boolean
+  // When it was opened, RFC3339: the most recent first.
+  createdAt: string
   // A merge asked for, waiting on the checks (GitHub's auto-merge).
   waiting: boolean
   checks: Check[]
@@ -53,6 +57,6 @@ export type Pull = {
 
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null }
+    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null }
   }
 }

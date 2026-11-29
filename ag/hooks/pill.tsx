@@ -1,5 +1,5 @@
 import type { Fork, Line, Pull, View } from '../types'
-import { byRepository, MARK } from './pulls'
+import { byRepository, keyOf, SEGMENT } from './pulls'
 import { surfaceLines } from './surface'
 
 // "IN ELEMENTS THERE IS THE CHAT"
@@ -36,7 +36,9 @@ export type Given = {
   named: (act: 'take' | 'give' | 'open', session: string) => unknown
   // The person's open pull requests, and a press on one (pulls.tsx).
   pulls: Pull[]
-  pull: (what: 'merge' | 'cancel' | 'open', p: Pull) => unknown
+  // [merge], [cancel], or open: the pull request on GitHub.
+  pull: (what: 'merge' | 'cancel', p: Pull) => unknown
+  open: (p: Pull) => unknown
 }
 
 // How long an armed press waits for its second (elements ARMED_FOR_MS).
@@ -183,36 +185,41 @@ export function pills(given: Given): Drawn {
     rows.push(row)
   }
 
-  // "repo pills with pr per repo in it"
-  // 「[Opus 5.5] A pill a repository, how many of the person's pull requests it holds.」
+  // "repo pills with pr per repo in it, with buttons the way Rubidium has thought it out"
+  // 「[Opus 5.5] A pill a repository, in ag's own form: [laye].」
   const repos = byRepository(given.pulls)
   if (repos.length > 0) {
     const row: Piece[] = []
     for (const r of repos) {
       const key = `repo:${r.repo}`
       const open = view.open === key
-      row.push(once(`pill:${key}`, `⑃ ${r.repo} ${r.pulls.length}`, () => set(open ? {} : { open: key }), { bold: open, inverse: open }))
+      row.push(once(`pill:${key}`, `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, () => set(open ? {} : { open: key }), { bold: open, inverse: open }))
       row.push(gap())
     }
     rows.push(row)
   }
-  // "its checks, a way to open it anyways to inspect, and Merge, or Cancel"
-  // 「[Opus 5.5] Open, a row a pull request: Merge, Cancel, open, its number and title, and」
-  // 「[Opus 5.5] a mark a check. A merge that waits is drawn green, and pressed forces it.」
+  // "I want the button that makes me be ablet ot merge on pressign twice and the cancel"
+  // 「[Opus 5.5] Open, a row a pull request: [merge] [cancel], its checks a segment each, its」
+  // 「[Opus 5.5] number and title. The checks pressed list them; pressed again, it opens.」
   for (const r of repos.filter(r => `repo:${r.repo}` === view.open)) {
     for (const p of r.pulls) {
-      const merge = p.waiting
-        ? once(`merge:${p.repo}#${p.number}`, '[MERGE]', () => given.pull('merge', p), { color: YES, bold: true })
-        : once(`merge:${p.repo}#${p.number}`, '[merge]', () => given.pull('merge', p))
-      const cancel = p.waiting
-        ? once(`cancel:${p.repo}#${p.number}`, '[cancel]', () => given.pull('cancel', p))
-        : twice(`cancel:${p.repo}#${p.number}`, '[cancel]', '[CLOSE]', NO, () => given.pull('cancel', p))
-      const marks: Piece[] = p.checks.map(c => ({ text: MARK[c.state], color: c.state === 'done' ? YES : c.state === 'failed' ? NO : c.state === 'running' ? 'yellow' : undefined }))
+      const key = keyOf(p)
+      const listed = view.checks === key
+      const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? 'white' : 'gray' })
       rows.push([
-        gap(2), merge, gap(), cancel, gap(), once(`open:${p.repo}#${p.number}`, '[open]', () => given.pull('open', p)), gap(2),
-        ...marks, gap(), { text: `#${p.number}`, bold: true }, gap(), ...(p.draft ? [{ text: 'draft ', dim: true }] : []),
+        gap(2),
+        once(`merge:${key}`, '[merge]', () => given.pull('merge', p)),
+        gap(),
+        once(`cancel:${key}`, '[cancel]', () => given.pull('cancel', p)),
+        gap(2),
+        once(`checks:${key}`, `[${p.checks.map(c => SEGMENT[c.state]).join('')}]`, () => (listed ? given.open(p) : set({ ...view, checks: key }))),
+        gap(),
+        // "clicking on the #48 here should open the pr itself in the browser in case i do want to see it as a diff"
+        once(`number:${key}`, `#${p.number}`, () => given.open(p)),
+        gap(),
         { text: p.title, rest: true },
       ])
+      if (listed) rows.push([gap(4), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
     }
   }
 

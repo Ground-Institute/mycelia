@@ -55,6 +55,7 @@ function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], 
   mycelia(on, asked, answer, clocked, refuses)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   if (!clocked) on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
@@ -458,6 +459,7 @@ test('what became of the report is never drawn', async ($, on) => {
   mycelia(on, asked, ANSWER, false, refusal('not yours', ''))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => ({
     // 「[Opus 5.5] A ground without errored: its version, and 0.」
@@ -506,6 +508,7 @@ test('a session that branched from this one stands as a row, and a press gives i
   const ran: string[][] = []
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
@@ -539,6 +542,7 @@ test('a branch running in another window is given the name on a press, and how t
   const ran: string[][] = []
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
   mycelia(on, [], '{"collected":[]}')
   on('process.run', (_, e) => {
@@ -661,6 +665,7 @@ function myceliaAnswers(on: Parameters<Parameters<typeof test>[1]>[1], asked: As
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : '', stderr: '' } }))
 }
@@ -752,25 +757,24 @@ test('GitHub\'s answer is read as pull requests, checks and a waiting merge with
   expect(running.waiting).toBe(true)
 })
 
-test('Merge merges now when the checks are green, else when they are; pressed while it waits, it forces through', () => {
+test('[merge] merges when the checks pass; pressed again while that waits, it forces through', () => {
   const [green, waiting] = pullsOf(TWO_PULLS)
-  expect(mergeArgv(green)).toEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--delete-branch'])
-  expect(mergeArgv({ ...waiting, waiting: false })).toEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
+  expect(mergeArgv(green)).toEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
   expect(mergeArgv(waiting)).toEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
 })
 
-test('Cancel takes back a merge that waits, and with none waiting closes the pull request', () => {
-  const [green, waiting] = pullsOf(TWO_PULLS)
+test('[cancel] cancels the merge that waits', () => {
+  const [, waiting] = pullsOf(TWO_PULLS)
   expect(cancelArgv(waiting)).toEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--disable-auto'])
-  expect(cancelArgv(green)).toEqual(['gh', 'pr', 'close', '48', '-R', 'Ground-Institute/laye'])
 })
 
-test('a repository is one pill; open, a row a pull request with its checks, Merge, Cancel and open, pressed through gh', async ($, on) => {
+test('a repository this session has a pull request in is a pill; open, a row each: [merge] [cancel], its checks, its number and title', async ($, on) => {
   const ran: string[][] = []
   on('clock.now', () => ({ value: NOW }))
   on('fs.write', () => ({ value: {} }))
-  on('fs.exists', () => ({ value: false }))
-  on('fs.read', () => ({ value: '' }))
+  on('fs.exists', () => ({ value: true }))
+  // 「[Opus 5.5] This session's transcript names #48 and #47, and no other.」
+  on('fs.read', () => ({ value: 'opened https://github.com/Ground-Institute/laye/pull/48 and https://github.com/Ground-Institute/laye/pull/47' }))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://mycelia', '')
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64) : path === '/collected' ? `200\n${ME}\n1000\n{"collected":[]}` : '200\n{}'
@@ -778,25 +782,35 @@ test('a repository is one pill; open, a row a pull request with its checks, Merg
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } }))
   on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[0] === 'gh' && e.argv[1] === 'api' ? TWO_PULLS : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    const other = '{"number":9,"title":"not this session","url":"https://github.com/teranos/QNTX/pull/9","isDraft":false,"autoMergeRequest":null,"repository":{"nameWithOwner":"teranos/QNTX"},"commits":{"nodes":[]}}'
+    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[0] === 'gh' && e.argv[1] === 'api' ? (() => { const all = JSON.parse(TWO_PULLS); all.data.search.nodes.push(JSON.parse(other)); return JSON.stringify(all) })() : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
   const ui = await mounted($)
 
-  expect(await has(ui, '⑃ Ground-Institute/laye 2')).toBe(true)
+  expect(await has(ui, '[laye]')).toBe(true)
+  expect(await has(ui, '[QNTX]')).toBe(false)
   await press(ui, 'pill:repo:Ground-Institute/laye')
-  expect(await has(ui, '#48')).toBe(true)
-  expect(await has(ui, '#47')).toBe(true)
-  expect(await worn(ui, '[MERGE]')).toEqual([undefined, 'green'])
+  expect(await has(ui, '[merge]')).toBe(true)
+  expect(await has(ui, '[cancel]')).toBe(true)
+  expect(await has(ui, '[██]')).toBe(true)
 
   await press(ui, 'merge:Ground-Institute/laye#48')
-  expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--delete-branch'])
+  expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
   await press(ui, 'merge:Ground-Institute/laye#47')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
-  await press(ui, 'open:Ground-Institute/laye#48')
+  await press(ui, 'cancel:Ground-Institute/laye#47')
+  expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--disable-auto'])
+  await press(ui, 'checks:Ground-Institute/laye#48')
+  expect(await has(ui, ' checks   ')).toBe(true)
+  await press(ui, 'checks:Ground-Institute/laye#48')
   expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
+  // "clicking on the #48 here should open the pr itself in the browser"
+  await press(ui, 'number:Ground-Institute/laye#47')
+  expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/47'])
   await ui.unmount()
 })
