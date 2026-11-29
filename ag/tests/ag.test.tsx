@@ -537,7 +537,8 @@ test('an approval is the thing itself: approve twice approves it, deny twice den
   engine(on, [], kept, asked)
   const ui = await mounted($)
 
-  expect(await rowOf(ui, '[approve]', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")).toBe("[approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")
+  // 「[Fable 5.2] The one that came last stands on top; the one already there keeps its line, next to the pills.」
+  expect(await rowOf(ui, '[approve]', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")).toBe("[approve] [deny]  admit the key of ramen[approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")
   await press(ui, 'approve:r1')
   expect((await pieces(ui)).find(t => t.text === '[APPROVE]')?.props.color).toBe('green')
   expect(asked.some(a => a[0] === '/api/collected/release')).toBe(false)

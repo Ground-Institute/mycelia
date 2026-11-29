@@ -54,7 +54,7 @@ export const DRAWINGS = {
   'a repository open, under the one row': `
   [merge] [cancel]  [██] #48 A wake in the person's night rolls over to their 08:00
   [MERGE] [cancel]  [▒█] #47 What is done to a Live Activity is told to Provenance
-    [ready] [cancel]  [] #46 a draft
+  [ready] [cancel]  []   #46 a draft
 15:40<-[Shiitake] [laye]
 `,
   'something to approve, and pills: the row stays last, next to the prompt': `

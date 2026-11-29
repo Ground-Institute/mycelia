@@ -185,7 +185,10 @@ export function pills(given: Given): Drawn {
   // "SESSION CANT REACH, IT NEEDS REACH LINE(S), IT GETS IN FRONT OF MY VIA AG OR LIVE ACTIVITY AS SOMETHING TO APPROVE,"
   // An approval is the thing itself, with its two presses beside it:
   //   [approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
-  for (const line of given.lines.filter(l => l.way === 'approve')) {
+  // 「[Fable 5.2] The newest on top: one that arrives stands over those already there, and」
+  // 「[Fable 5.2] theirs stay on the lines they were on.」
+  const arrived = (l: Line) => Date.parse(l.at ?? '') || 0
+  for (const line of given.lines.filter(l => l.way === 'approve').sort((a, b) => arrived(b) - arrived(a))) {
     rows.push([
       twice(`approve:${line.id}`, '[approve]', '[APPROVE]', YES, () => act({ act: 'release', to: line.to, collection: line.collection, id: line.id })),
       gap(),
@@ -297,7 +300,9 @@ export function pills(given: Given): Drawn {
       // "and visually: that checks look green, and a failed check red"
       const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? YES : 'gray' })
       rows.push([
-        gap(2 + 2 * depth),
+        // 「[Fable 5.2] The presses of every pull request in the same columns: one that stands on」
+        // 「[Fable 5.2] another is set in after them, at its number, and its presses stay put.」
+        gap(2),
         // "because you cant merghe a draft"
         p.draft
           ? once(`ready:${key}`, '[ready]', () => given.pull('ready', p))
@@ -314,13 +319,13 @@ export function pills(given: Given): Drawn {
         gap(2),
         // 「[Opus 5.5] The strip a piece a segment, each in its colour, the whole of it one press.」
         ...[{ text: '[' }, ...p.checks.map(c => ({ text: SEGMENT[c.state], ...segment(c) })), { text: ']' }].map(piece => once(`checks:${key}`, piece.text, () => (listed ? given.open(p) : set({ ...view, checks: key })), piece)),
-        gap(),
+        gap(1 + 2 * depth),
         // "clicking on the #48 here should open the pr itself in the browser in case i do want to see it as a diff"
         once(`number:${key}`, `#${p.number}`, () => given.open(p)),
         gap(),
         { text: p.title, rest: true },
       ])
-      if (listed) rows.push([gap(4 + 2 * depth), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
+      if (listed) rows.push([gap(4), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
     }
     return rows
   }
