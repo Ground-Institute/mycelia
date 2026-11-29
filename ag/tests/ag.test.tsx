@@ -101,14 +101,20 @@ const worn = async (ui: Ui, text: string, nth = 0) => {
 // "IN ELEMENTS THERE IS THE CHAT"
 // "IT HAS PILLS"
 // "WHY CANT IT BE LIKE THAT"
-// "17:35<-[Rowan] 18:32->[Keeper] 11-29.12:24->[Window] 11-29.13:45<-Noah[vfxstreet]"
+// 「[Opus 5.5] Every collection a surface of ag's own agent for them: a key a component of it.」
+const C = (collection: string, id: string) => `a2ui:ag:collected:collection:${collection}:${id}`
+const PILLS = async (ui: Ui) => {
+  const all = (await pieces(ui)).map(t => t.text)
+  return all.slice(0, all.lastIndexOf(' ') + 1).join('')
+}
+
 test('what waits stands as a line of pills above the prompt: when, which way, who', async ($, on) => {
   const ran: string[][] = []
   const asked: Asked[] = []
   engine(on, ran, ANSWER, asked)
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
+  expect(await PILLS(ui)).toBe('[15:40<-Shiitake] [16:00->Shiitake] ')
   // Asked of mycelia, by the session's own id; ground is asked only for the forks.
   expect(asked).toContainEqual(['/collected', SECRET, '{"session":"sid"}'])
   // 「[Opus 5.5] ground is asked only for the forks, and gh only for the open pull requests.」
@@ -116,7 +122,6 @@ test('what waits stands as a line of pills above the prompt: when, which way, wh
   await ui.unmount()
 })
 
-// "the fact that we dont do full collections per session anyore"
 test('the pills are one line, the soonest first, a day not today before its time; each pair is its own pill with its own time', async ($, on) => {
   const asked: Asked[] = []
   const tomorrow = new Date(2026, 10, 15, 12, 24).toISOString()
@@ -135,17 +140,16 @@ test('the pills are one line, the soonest first, a day not today before its time
   engine(on, [], kept, asked)
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe('17:35<-[Rowan] 18:10<-[vfxstreet] 11-15.12:24->[Window] ')
+  expect(await PILLS(ui)).toBe('[17:35<-Rowan] [18:10<-vfxstreet] [11-15.12:24->Window] ')
   // What Rowan said is released by itself, by its own collection.
-  await press(ui, 'pill:c-rowan')
-  await press(ui, 'now:c-rowan')
-  await press(ui, 'now:c-rowan')
+  await press(ui, C('c-rowan', 'root'))
+  await press(ui, C('c-rowan', 'now'))
+  await press(ui, C('c-rowan', 'now'))
   expect(asked).toContainEqual(['/api/collected/release', SECRET, `{"to":"${ME}","collection":"c-rowan"}`])
   await ui.unmount()
 })
 
-// "yeah, because i actually do see myself using it like that as well, a way to schedule something into the future for itself."
-// What a session says to its own name comes in: it is one pill, and one row.
+// What a session says to its own name comes in: it is one pill.
 test('what a session says to itself is drawn once, as what comes in', async ($, on) => {
   const kept = JSON.stringify({ collected: [
     { id: 'c-self', from: 'Mycelia', from_did: ME, to: 'Mycelia', did: ME, due: at(17, 24), waiting: [
@@ -156,140 +160,88 @@ test('what a session says to itself is drawn once, as what comes in', async ($, 
   engine(on, [], kept)
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe('17:24<-[Mycelia] ')
-  await press(ui, 'pill:c-self')
-  const said = (await pieces(ui)).map(t => t.text).filter(t => t === 'Which do I do first?' || t === 'the build on k is red')
-  expect(said).toEqual(['Which do I do first?', 'the build on k is red'])
-  expect(await rowOf(ui, '  ', 'Which do I do first?')).toBe('  17:24 <-- Mycelia: Which do I do first?')
+  expect(await PILLS(ui)).toBe('[17:24<-Mycelia] ')
+  await press(ui, C('c-self', 'root'))
+  expect(await rowOf(ui, '17:24', 'Mycelia: Which do I do first?')).toBe('17:24  [<--]  Mycelia: Which do I do first?')
+  expect(await has(ui, 'Mycelia: the build on k is red')).toBe(true)
   await ui.unmount()
 })
 
-// "+- +- [now]         [edit]              [delete] [esc]"
-// "  16:25 <-- Shiitake: Some text of Shiitake to us."
 // "like i said, you cant just pull thinngs from under me. it cost me energy to learn, and i expect it to hold"
-test('an open pill holds what the person knows, to the character; esc and the pill itself put it to rest', async ($, on) => {
+// 「[Opus 5.5] Drawn from elements' catalog as it is, as the person chose (2026-11-29).」
+test('an open pill holds its presses and its messages; the pill itself puts it to rest', async ($, on) => {
   engine(on, [])
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  expect(await rowOf(ui, '+', '[esc]')).toBe('+- +- [now]         [edit]              [delete] [esc]')
-  expect(await rowOf(ui, '  ', 'hello')).toBe('  15:40 <-- Shiitake: hello')
-  // "cancel should get us out of the clicked-in,"
-  await press(ui, `esc:${IN}`)
-  expect(await has(ui, '[now]')).toBe(false)
-  await press(ui, `pill:${IN}`)
-  await press(ui, `pill:${IN}`)
+  await press(ui, C(IN, 'root'))
+  expect(await rowOf(ui, '[-1h]', '[esc]')).toBe('[-1h]  [+1h]  [-5m]  [+5m]  [now]  [delete]  [esc]')
+  expect(await rowOf(ui, '15:40', 'Shiitake: hello')).toBe('15:40  [<--]  Shiitake: hello')
+  await press(ui, C(IN, 'root'))
   expect(await has(ui, '[now]')).toBe(false)
   // What this session said goes the other way.
-  await press(ui, `pill:${OUT}`)
-  expect(await rowOf(ui, '  ', 'Mycelia here')).toBe('  16:00 --> Shiitake: Mycelia here')
+  await press(ui, C(OUT, 'root'))
+  expect(await has(ui, '[-->]')).toBe(true)
+  expect(await has(ui, 'Shiitake: Mycelia here')).toBe(true)
   await ui.unmount()
 })
 
 // "when i click it seems to select chars and copy them"
 // "and not having my mouse click be the expected action as before"
-test('a press is the mouse going down, where it always was: + and -, now at 6, edit at 20, delete at 40, esc at 49', async ($, on) => {
-  const asked: Asked[] = []
-  engine(on, [], ANSWER, asked, true)
-  const clock = mock.clock(on, { now: NOW })
+test('a press is the mouse going down: the pill opens as it goes down, and moving and letting go do nothing more', async ($, on) => {
+  engine(on, [])
   const ui = await mounted($)
-  const down = (x: number, y: number) => ui.pointer({ type: 'down', x, y, button: 'left' }, { in: 'pills' })
-
-  // The pill opens as the mouse goes down; moving and letting go do nothing more.
-  await down(3, 0)
+  await ui.pointer({ type: 'down', x: 3, y: 0, button: 'left' }, { in: 'pills' })
   await ui.pointer({ type: 'move', x: 5, y: 0, button: 'left' }, { in: 'pills' })
   await ui.pointer({ type: 'up', x: 5, y: 0, button: 'left' }, { in: 'pills' })
   expect(await has(ui, '[now]')).toBe(true)
-  // The row under the line of pills, at the columns it always had.
-  await down(0, 1)
-  expect(await has(ui, '16:40')).toBe(true)
-  await down(1, 1)
-  expect(await has(ui, '15:40')).toBe(true)
-  await down(3, 1)
-  expect(await has(ui, '15:45')).toBe(true)
-  await down(4, 1)
-  expect(await has(ui, '15:40')).toBe(true)
-  // Between the two +- nothing is pressed.
-  await down(2, 1)
-  expect(await has(ui, '15:40')).toBe(true)
-  await down(6, 1)
-  expect(await has(ui, '[NOW]')).toBe(true)
-  await down(20, 1)
-  expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeDefined()
-  await down(20, 1)
-  expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
-  await down(40, 1)
-  expect(await has(ui, '[DELETE]')).toBe(true)
-  // The arrow of the message, after its time: once is XXXX.
-  await down(8, 2)
-  expect(await has(ui, 'XXXX')).toBe(true)
-  await down(49, 1)
-  expect(await has(ui, '[now]')).toBe(false)
-  await clock.advance(60000)
-  expect(asked.some(a => a[0].startsWith('/api/collected/'))).toBe(false)
   await ui.unmount()
 })
 
 // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
-test('edit puts what a message says in the engine\'s own field; Enter saves it and sends nothing', async ($, on) => {
+test('edit puts what a message says in the engine\'s own field; save sends it, and nothing else', async ($, on) => {
   const asked: Asked[] = []
   engine(on, [], ANSWER, asked)
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `edit:${IN}`)
-  const field = await ui.find({ type: 'Input', key: `says:${HELLO}` })
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'edit'))
+  await press(ui, C(IN, `field-${HELLO}`))
+  const field = await ui.find({ type: 'Input', key: C(IN, `field-${HELLO}`) })
   expect(field?.props.value).toBe('hello')
-  await ui.input({ key: `says:${HELLO}`, text: 'hello, edited' })
+  await ui.input({ key: C(IN, `field-${HELLO}`), text: 'hello, edited' })
+  expect(asked.some(a => a[0] === '/api/collected/edit')).toBe(false)
+  await press(ui, C(IN, `save-${HELLO}`))
   expect(asked).toContainEqual(['/api/collected/edit', SECRET, `{"to":"did:key:z6MkMe","collection":"c-in","id":"${HELLO}","says":"hello, edited"}`])
   expect(asked.some(a => a[0] === '/api/collected/release')).toBe(false)
-  // Saved, the field is gone and the pill is still open.
-  expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
-  expect(await has(ui, '[now]')).toBe(true)
   await ui.unmount()
 })
 
-// "bg red when minus, bg green when plus, for like a sec"
-// "and then for a full 30 sec, it stays bg white with text black"
 // "another click resets timer, timer finishes means, you commit to this new time"
-// "its the +- its bg that was supposed to change color, but the invert on the time, you may keep"
 // "decrease the wait to 20s"
-test('+- waits for the last press: the +- pressed is green or red a second, white twenty, then the hold is asked once', async ($, on) => {
+test('a time moved waits for the last press, then the hold is asked once', async ($, on) => {
   const asked: Asked[] = []
   engine(on, [], ANSWER, asked, true)
   const clock = mock.clock(on, { now: NOW })
   const ui = await mounted($)
   const holds = () => asked.filter(a => a[0] === '/api/collected/hold')
 
-  await press(ui, `pill:${IN}`)
-  // + on the hours: that +- green, the time inverted, nothing asked.
-  await press(ui, `h+:${IN}`)
-  expect(await worn(ui, '+', 0)).toEqual(['green', 'white'])
-  expect(await worn(ui, '-', 0)).toEqual(['green', 'white'])
-  expect(await worn(ui, '+', 1)).toEqual([undefined, undefined])
-  expect(await worn(ui, '16:40')).toEqual(['white', 'black'])
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'h+'))
+  expect(await has(ui, '[16:40<-Shiitake]')).toBe(true)
   expect(holds().length).toBe(0)
-  // A second on, that +- waits white with black text.
-  await clock.advance(1000)
-  expect(await worn(ui, '+', 0)).toEqual(['white', 'black'])
-  // - on the minutes fifteen seconds in: that +- red, and the wait starts over.
-  await clock.advance(15000)
-  await press(ui, `m-:${IN}`)
-  expect(await worn(ui, '+', 1)).toEqual(['red', 'white'])
-  expect(await worn(ui, '+', 0)).toEqual([undefined, undefined])
-  expect(await worn(ui, '16:35')).toEqual(['white', 'black'])
+  await clock.advance(16000)
+  await press(ui, C(IN, 'm-'))
+  expect(await has(ui, '[16:35<-Shiitake]')).toBe(true)
   await clock.advance(19000)
   expect(holds().length).toBe(0)
   await clock.advance(3000)
   expect(holds().map(a => a[2])).toEqual([`{"to":"did:key:z6MkMe","collection":"c-in","until":"${at(16, 35).replace('.000Z', 'Z')}"}`])
-  expect(await worn(ui, '+', 1)).toEqual([undefined, undefined])
   await clock.advance(60000)
   expect(holds().length).toBe(1)
   await ui.unmount()
 })
 
 // "or having a collection wait for days"
-// "why wont i see 26, when i go two days into the future?"
 // "if i put it all the way until the next day, right now, that isnt clearly indicated. with like mm-dd"
 test('a time is moved on for days and says its day, and is held where it was moved to', async ($, on) => {
   const asked: Asked[] = []
@@ -297,9 +249,9 @@ test('a time is moved on for days and says its day, and is held where it was mov
   const clock = mock.clock(on, { now: NOW })
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  for (let i = 0; i < 49; i++) await press(ui, `h+:${IN}`)
-  expect(await has(ui, '11-16.16:40')).toBe(true)
+  await press(ui, C(IN, 'root'))
+  for (let i = 0; i < 49; i++) await press(ui, C(IN, 'h+'))
+  expect(await has(ui, '[11-16.16:40<-Shiitake]')).toBe(true)
   await clock.advance(22000)
   expect(asked.filter(a => a[0] === '/api/collected/hold').map(a => a[2])).toEqual([`{"to":"did:key:z6MkMe","collection":"c-in","until":"${new Date(2026, 10, 16, 16, 40).toISOString().replace('.000Z', 'Z')}"}`])
   await ui.unmount()
@@ -311,42 +263,41 @@ test('esc leaves a moved time where it was: nothing is held', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `h+:${IN}`)
-  await press(ui, `esc:${IN}`)
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'h+'))
+  await press(ui, C(IN, 'esc'))
+  expect(await has(ui, '[15:40<-Shiitake]')).toBe(true)
   await clock.advance(60000)
   expect(asked.some(a => a[0] === '/api/collected/hold')).toBe(false)
   await ui.unmount()
 })
 
-// "[now], this means to me kind fo same thing as [delete] two stage, press once, you get [NOW] green, and press another time, it actually get's released"
 // "and there should be a more explicit abort, that is two stage abort"
-// "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
-test('now, delete and the arrow take two presses: [NOW] green, [DELETE] red, XXXX red', async ($, on) => {
+test('now, delete and the arrow take two presses: [NOW] green, [DELETE] red, the arrow red', async ($, on) => {
   const asked: Asked[] = []
   engine(on, [], ANSWER, asked)
   const ui = await mounted($)
   const piece = async (text: string) => (await pieces(ui)).find(t => t.text === text)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'now'))
   expect([(await piece('[NOW]'))?.props.color, (await piece('[NOW]'))?.props.bold]).toEqual(['green', true])
   expect(asked.some(a => a[0] === '/api/collected/release')).toBe(false)
   // Arming another lets the first go.
-  await press(ui, `delete:${IN}`)
+  await press(ui, C(IN, 'delete'))
   expect((await piece('[DELETE]'))?.props.color).toBe('red')
   expect(await has(ui, '[now]')).toBe(true)
   expect(asked.some(a => a[0] === '/api/collected/cancel')).toBe(false)
-  // The arrow: once is XXXX, twice deletes that one message.
-  await press(ui, `arrow:${HELLO}`)
-  expect((await piece('XXXX'))?.props.color).toBe('red')
-  await press(ui, `arrow:${HELLO}`)
+  // The arrow: once arms it red, twice cancels that one message.
+  await press(ui, C(IN, `arrow-${HELLO}`))
+  expect((await piece('[<--]'))?.props.color).toBe('red')
+  await press(ui, C(IN, `arrow-${HELLO}`))
   expect(asked).toContainEqual(['/api/collected/cancel', SECRET, `{"to":"did:key:z6MkMe","collection":"c-in","id":"${HELLO}"}`])
-  await press(ui, `now:${IN}`)
-  await press(ui, `now:${IN}`)
+  await press(ui, C(IN, 'now'))
+  await press(ui, C(IN, 'now'))
   expect(asked).toContainEqual(['/api/collected/release', SECRET, '{"to":"did:key:z6MkMe","collection":"c-in"}'])
-  await press(ui, `delete:${IN}`)
-  await press(ui, `delete:${IN}`)
+  await press(ui, C(IN, 'delete'))
+  await press(ui, C(IN, 'delete'))
   expect(asked).toContainEqual(['/api/collected/cancel', SECRET, '{"to":"did:key:z6MkMe","collection":"c-in"}'])
   await ui.unmount()
 })
@@ -357,13 +308,13 @@ test('an armed press waits five seconds for its second: after that, a press arms
   const clock = mock.clock(on, { now: NOW })
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'now'))
   await clock.advance(6000)
-  await press(ui, `now:${IN}`)
+  await press(ui, C(IN, 'now'))
   expect(asked.some(a => a[0] === '/api/collected/release')).toBe(false)
   await clock.advance(1000)
-  await press(ui, `now:${IN}`)
+  await press(ui, C(IN, 'now'))
   expect(asked).toContainEqual(['/api/collected/release', SECRET, '{"to":"did:key:z6MkMe","collection":"c-in"}'])
   await ui.unmount()
 })
@@ -374,12 +325,13 @@ test('what is pressed outlives the drawing: drawn anew, the pill is open, its ti
   engine(on, [], ANSWER, asked, true)
   const clock = mock.clock(on, { now: NOW })
   const first = await mounted($)
-  await press(first, `pill:${IN}`)
-  await press(first, `h+:${IN}`)
+  await press(first, C(IN, 'root'))
+  await press(first, C(IN, 'h+'))
   await first.unmount()
 
   const again = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await worn(again, '16:40')).toEqual(['white', 'black'])
+  expect(await has(again, '[16:40<-Shiitake]')).toBe(true)
+  expect(await has(again, '[now]')).toBe(true)
   await clock.advance(22000)
   expect(asked.filter(a => a[0] === '/api/collected/hold').length).toBe(1)
   await again.unmount()
@@ -389,17 +341,16 @@ test('what is pressed outlives the drawing: drawn anew, the pill is open, its ti
 const refusal = (title: string, why: string, trace: string[] = []) =>
   JSON.stringify({ id: 'err-1', severity: 'error', context: { surface: 'collected' }, title, why, trace, at: at(9, 0) })
 
-test('what the node refuses is said in red under the pills, and the pill stays open', async ($, on) => {
+test('what the node refuses is said under the pills, and the pill stays open', async ($, on) => {
   const asked: Asked[] = []
   engine(on, [], ANSWER, asked, false, refusal('what waits for it is not yours to act on', ''))
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
-  await press(ui, `now:${IN}`)
-  const why = await ui.find({ type: 'Text', text: 'not yours to act on' })
-  expect(why?.props.color).toBe('red')
-  expect(why?.text).toBe('what waits for it is not yours to act on\n  ← ag pressed /api/collected/release and was answered 409')
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'now'))
+  await press(ui, C(IN, 'now'))
+  expect(await has(ui, 'what waits for it is not yours to act on')).toBe(true)
+  expect(await has(ui, '  ← ag pressed /api/collected/release and was answered 409')).toBe(true)
   expect(await has(ui, '[now]')).toBe(true)
   await ui.unmount()
 })
@@ -416,19 +367,19 @@ test('a refused approve says what the node said, whole: what was not done and wh
   ))
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
-  await press(ui, `now:${IN}`)
-  const why = await ui.find({ type: 'Text', text: 'was not done on kapteyn' })
-  expect(why?.text).toBe([
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'now'))
+  await press(ui, C(IN, 'now'))
+  const said = (await pieces(ui)).map(t => t.text)
+  const from = said.indexOf("REACH is 'http:vault:list' of SUPER was not done on kapteyn: 403 Forbidden: the vault routes are ROOT's in the compiled reach table")
+  expect(said.slice(from, from + 5)).toEqual([
     "REACH is 'http:vault:list' of SUPER was not done on kapteyn: 403 Forbidden: the vault routes are ROOT's in the compiled reach table",
     '  ← google:1101 approved it at laye',
     '  ← laye asked QNTX http://127.0.0.1:8770/auth/laye/reach to do it on kapteyn',
     '  ← kapteyn answered 403 Forbidden',
     '  ← ag pressed /api/collected/release and was answered 409',
-  ].join('\n'))
-  expect(why?.props.color).toBe('red')
-  expect((await pieces(ui)).some(t => t.text.includes('Sentry'))).toBe(false)
+  ])
+  expect(said.some(t => t.includes('Sentry'))).toBe(false)
   await ui.unmount()
 })
 
@@ -442,11 +393,10 @@ test('a page answered in place of an Error is said to be one; ground gets it who
   engine(on, ran, ANSWER, asked, false, page)
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
-  await press(ui, `now:${IN}`)
-  const why = await ui.find({ type: 'Text', text: 'did not answer' })
-  expect(why?.text).toBe("mycelia /api/collected/release did not answer with an Error: JSON Parse error: Unrecognized token '<'\n  ← ag pressed /api/collected/release and was answered 409")
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'now'))
+  await press(ui, C(IN, 'now'))
+  expect(await has(ui, "mycelia /api/collected/release did not answer with an Error: JSON Parse error: Unrecognized token '<'")).toBe(true)
   expect((await pieces(ui)).some(t => t.text.includes('DOCTYPE'))).toBe(false)
   const told = ran.find(r => r[1] === 'errored')
   // 「[Fable 5.2] ground gets the Error whole: the page is its raw, every byte.」
@@ -471,16 +421,17 @@ test('what became of the report is never drawn', async ($, on) => {
   }))
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
-  await press(ui, `now:${IN}`)
-  const why = await ui.find({ type: 'Text', text: 'not yours' })
-  expect(why?.text).toBe('not yours\n  ← ag pressed /api/collected/release and was answered 409')
+  await press(ui, C(IN, 'root'))
+  await press(ui, C(IN, 'now'))
+  await press(ui, C(IN, 'now'))
+  expect(await has(ui, 'not yours')).toBe(true)
+  expect((await pieces(ui)).some(t => t.text.includes('ground f4fb194'))).toBe(false)
   await ui.unmount()
 })
 
 // "SESSION CANT REACH, IT NEEDS REACH LINE(S), IT GETS IN FRONT OF MY VIA AG OR LIVE ACTIVITY AS SOMETHING TO APPROVE,"
 // "AND WITHOUT CHANCE FOR USER ERROR"
+// 「[Opus 5.5] What waits on the person is one pill holding an Approval each (elements' catalog).」
 test('an approval is the thing itself: approve twice approves it, deny twice denies it, by its own id', async ($, on) => {
   const asked: Asked[] = []
   const kept = JSON.stringify({ collected: [
@@ -491,15 +442,18 @@ test('an approval is the thing itself: approve twice approves it, deny twice den
   ] })
   engine(on, [], kept, asked)
   const ui = await mounted($)
+  const A = (id: string) => `a2ui:ag:approvals:approvals:${id}`
 
-  expect(await rowOf(ui, '[approve]', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")).toBe("[approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")
-  await press(ui, 'approve:r1')
+  expect(await has(ui, '[2 to approve]')).toBe(true)
+  await press(ui, A('root'))
+  expect(await rowOf(ui, '[approve]', " REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")).toBe("[approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")
+  await press(ui, A('a-r1:approve'))
   expect((await pieces(ui)).find(t => t.text === '[APPROVE]')?.props.color).toBe('green')
   expect(asked.some(a => a[0] === '/api/collected/release')).toBe(false)
-  await press(ui, 'approve:r1')
+  await press(ui, A('a-r1:approve'))
   expect(asked).toContainEqual(['/api/collected/release', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"r1"}'])
-  await press(ui, 'deny:k1')
-  await press(ui, 'deny:k1')
+  await press(ui, A('a-k1:deny'))
+  await press(ui, A('a-k1:deny'))
   expect(asked).toContainEqual(['/api/collected/cancel', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"k1"}'])
   await ui.unmount()
 })
@@ -528,8 +482,7 @@ test('a session that branched from this one stands as a row, and a press gives i
   })
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe('⑂ Mycelia stays with  ● this session   ○ mycelia on k')
-  expect((await pieces(ui)).find(t => t.text === '● this session')?.props.bold).toBe(true)
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('⑂ Mycelia stays with  ● this session  [○ mycelia on k]')
   // On the filled one: nothing moves.
   await ui.pointer({ type: 'down', x: 25, y: 0, button: 'left' }, { in: 'pills' })
   expect(ran.some(argv => argv[1] === 'forks' && argv[2] === 'give')).toBe(false)
@@ -559,7 +512,7 @@ test('a branch running in another window is given the name on a press, and how t
   const ui = await mounted($)
   await ui.pointer({ type: 'down', x: 42, y: 0, button: 'left' }, { in: 'pills' })
   expect(ran).toContainEqual(['ground', 'forks', 'give', BRANCH])
-  expect((await ui.find({ type: 'Text', text: "the name is that session's now" }))?.text).toContain('claude attach fa8a1589')
+  expect((await pieces(ui)).some(t => t.text.includes("the name is that session's now") && t.text.includes('claude attach fa8a1589'))).toBe(true)
   await ui.unmount()
 })
 
@@ -575,21 +528,19 @@ test('nothing waiting draws nothing', async ($, on) => {
 })
 
 // "Getting A2UI pieces to show up in another session from this one"
-// 「[Opus 5.5] What a message says beside its words, as A2UI, stands under it in the open」
-// 「[Opus 5.5] pill: text and layout first, as nothing pressed on it goes back yet.」
-test('the surface a message says stands under it in the open pill', async ($, on) => {
+// 「[Opus 5.5] What another session said as A2UI stands as its own surface in the band.」
+test('the surface a message says stands in the band as its own', async ($, on) => {
   const surface = [{
     version: '1.0',
     createSurface: {
       surfaceId: 'which-first',
       catalogId: 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
       components: [
-        { id: 'root', component: 'Column', children: ['asks', 'pair', 'choice'] },
+        { id: 'root', component: 'Column', children: ['asks', 'pair'] },
         { id: 'asks', component: 'Text', text: 'Which do I do first?' },
         { id: 'pair', component: 'Row', children: ['one', 'other'] },
         { id: 'one', component: 'Text', text: { '@path': '/first' } },
         { id: 'other', component: 'Text', text: 'or the person' },
-        { id: 'choice', component: 'ChoicePicker', options: [], value: { '@path': '/chosen' } },
       ],
       dataModel: { first: 'the split' },
     },
@@ -602,13 +553,9 @@ test('the surface a message says stands under it in the open pill', async ($, on
   engine(on, [], kept)
   const ui = await mounted($)
 
-  // 「[Opus 5.5] At rest, nothing of the surface is drawn.」
-  expect(await has(ui, '    the split  or the person')).toBe(false)
-  await press(ui, 'pill:c-a2ui')
   const texts = (await pieces(ui)).map(t => t.text)
-  const under = texts.slice(texts.indexOf('Which do I do first?') + 1).join('')
-  expect(under).toContain('    Which do I do first?')
-  expect(under).toContain('    the split  or the person')
+  expect(texts).toContain('Which do I do first?')
+  expect(texts.join('')).toContain('the split  or the person')
   await ui.unmount()
 })
 
@@ -635,8 +582,8 @@ test('a Button stands pressable, and what it does is resolved where it stands', 
     { id: 'see-t', component: 'Text', text: 'open' },
   ] } }])
   expect(s.lines).toEqual(['[approve devkq]  [open]'])
-  await s.does['a2ui:ask:see']()
-  await s.does['a2ui:ask:yes']()
+  await s.does['a2ui:Wren:ask:see']()
+  await s.does['a2ui:Wren:ask:yes']()
   expect(s.sent[0]).toEqual({ from: 'Wren', openUrl: 'https://dev.k.sbvh.nl/auth/device' })
   expect(s.sent[1]).toEqual({ from: 'Wren', says: 'approved devkq', message: { version: '1.0', action: { name: 'approve', userMessage: 'approved devkq', surfaceId: 'ask', sourceComponentId: 'yes', timestamp: '1970-01-01T00:00:00.000Z', context: { code: 'RWFQ-VCVF', node: 'devkq' } } } })
 })
@@ -654,9 +601,9 @@ test('a Pill holding an Approval stands as a pill, and its option steps as press
       value: { '@path': '/decided' }, action: { event: { name: 'decided', context: { decided: { '@path': '/decided' } } } } },
   ] } }]
   expect(alone(said).lines).toEqual(['[laye#51] '])
-  const open = alone(said, { 'a2ui:pr:root': true })
+  const open = alone(said, { 'a2ui:Wren:pr:root': true })
   expect(open.lines[1]).toBe('  [merge] [cancel] [██] #51 Merge laye#51')
-  await open.does['a2ui:pr:a:merge']()
+  await open.does['a2ui:Wren:pr:a:merge']()
   expect(open.sent[0]).toMatchObject({ from: 'Wren', says: 'decided', message: { action: { name: 'decided', context: { decided: { option: 'merge', says: 'merge when main CI passes', settles: 'when-ready' } } } } })
 })
 
@@ -675,9 +622,8 @@ test('a Button pressed in the open pill sends its action back to who said the su
   ] })
   engine(on, ran, kept)
   const ui = await mounted($)
-  await press(ui, 'pill:c-ask')
   expect(await has(ui, '[approve devkq]')).toBe(true)
-  await press(ui, 'a2ui:ask:root')
+  await press(ui, 'a2ui:Wren:ask:root')
   const said = ran.find(a => a[0] === 'ground' && a[1] === 'say')
   expect(said).toEqual(['ground', 'say', 'Wren', '--a2ui', '/Users/s.b.vanhouten/.local/state/ug/ag-action.json', 'approved devkq'])
   const action = JSON.parse(written.get('/Users/s.b.vanhouten/.local/state/ug/ag-action.json') ?? '{}')
@@ -774,12 +720,11 @@ test('laye\'s 401, passed on by mycelia, is laye\'s refusal, and ag does not pai
   myceliaAnswers(on, asked, () => `401\n${JSON.stringify(laye)}`)
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
-  await press(ui, `now:${IN}`)
+  await press(ui, 'a2ui:ag:collected:collection:c-in:root')
+  await press(ui, 'a2ui:ag:collected:collection:c-in:now')
+  await press(ui, 'a2ui:ag:collected:collection:c-in:now')
   expect(asked.filter(([path]) => path === '/pair').length).toBe(1)
-  const why = await ui.find({ type: 'Text', text: 'no person is signed in at this laye' })
-  expect(why?.props.color).toBe('red')
+  expect((await pieces(ui)).some(t => t.text.startsWith('no person is signed in at this laye'))).toBe(true)
   await ui.unmount()
 })
 
@@ -791,9 +736,9 @@ test('mycelia not holding ag\'s secret, by its code, pairs ag again once and the
   myceliaAnswers(on, asked, () => (releases++ === 0 ? `401\n${JSON.stringify(notPaired)}` : '200\n{}'))
   const ui = await mounted($)
 
-  await press(ui, `pill:${IN}`)
-  await press(ui, `now:${IN}`)
-  await press(ui, `now:${IN}`)
+  await press(ui, 'a2ui:ag:collected:collection:c-in:root')
+  await press(ui, 'a2ui:ag:collected:collection:c-in:now')
+  await press(ui, 'a2ui:ag:collected:collection:c-in:now')
   expect(asked.filter(([path]) => path === '/pair').length).toBe(2)
   expect(releases).toBe(2)
   expect(await ui.find({ type: 'Text', text: 'not paired' })).toBeUndefined()
@@ -808,8 +753,7 @@ test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($,
   engine(on, [], JSON.stringify(laye))
   const ui = await mounted($)
 
-  const why = await ui.find({ type: 'Text', text: 'no person is signed in at this laye' })
-  expect(why?.props.color).toBe('red')
+  expect((await pieces(ui)).some(t => t.text.startsWith('no person is signed in at this laye'))).toBe(true)
   expect(await ui.find({ type: 'Text', text: 'JSON Parse error' })).toBeUndefined()
   await ui.unmount()
 })
@@ -901,24 +845,24 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   // 「[Opus 5.5] repository, an Approval a pull request.」
   expect(await has(ui, '[laye]')).toBe(true)
   expect(await has(ui, '[QNTX]')).toBe(false)
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:root')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:root')
   expect(await has(ui, '[merge]')).toBe(true)
   expect(await has(ui, '[cancel]')).toBe(true)
   expect(await has(ui, '[██]')).toBe(true)
 
   // "if a PR is a Draft, the button that needs to be pressed first should be called [ready] and it should undraft it."
   expect(await has(ui, '[ready]')).toBe(true)
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-46:ready')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-46:ready')
   expect(ran).toContainEqual(['gh', 'pr', 'ready', '46', '-R', 'Ground-Institute/laye'])
 
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-48:merge')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-48:merge')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
   // "and merge should be green after press 1"
   expect(await worn(ui, '[MERGE]', 0)).toEqual([undefined, 'green'])
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-48:merge')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-48:merge')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
   // 「[Opus 5.5] #47's merge already waits: its first press forces it through.」
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:merge')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-47:merge')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
   // 「[Opus 5.5] #46 stands on #47's branch: moved onto main before #47 is merged and its branch goes.」
   const moved = ran.findIndex(a => a.join(' ') === 'gh pr edit 46 -R Ground-Institute/laye --base main')
@@ -926,17 +870,17 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   expect(moved).toBeGreaterThan(-1)
   expect(moved).toBeLessThan(merged)
   // "yes, cancel you need to press on twice"
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:cancel')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-47:cancel')
   expect(ran.some(argv => argv[2] === 'close')).toBe(false)
   expect(await worn(ui, '[CANCEL]')).toEqual([undefined, 'red'])
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:cancel')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-47:cancel')
   expect(ran).toContainEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
   // 「[Opus 5.5] Its checks stand under it by name; the strip of them opens it.」
   expect(await has(ui, ' checks  ')).toBe(true)
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-48:link')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-48:link')
   expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
   // "clicking on the #48 here should open the pr itself in the browser"
-  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:label')
+  await press(ui, 'a2ui:ag:pulls:pulls:Ground-Institute/laye:pr-47:label')
   expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/47'])
   await ui.unmount()
 })

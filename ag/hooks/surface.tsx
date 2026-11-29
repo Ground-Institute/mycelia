@@ -78,22 +78,23 @@ export function surfacesOf(said: Array<{ from: string; a2ui: unknown[] }>): { su
       if (!isObject(m)) return refuse(from, '', `/${i}`, 'an A2UI message is a JSON object')
       if (isObject(m.createSurface) && typeof m.createSurface.surfaceId === 'string') {
         const id = m.createSurface.surfaceId
-        if (surfaces.has(id)) return refuse(from, id, `/${i}/createSurface/surfaceId`, `${id} is created already, and was not deleted`)
+        if (surfaces.has(`${from}\n${id}`)) return refuse(from, id, `/${i}/createSurface/surfaceId`, `${id} is created already, and was not deleted`)
         const catalogId = typeof m.createSurface.catalogId === 'string' ? m.createSurface.catalogId : BASIC
         if (catalogId !== BASIC && catalogId !== ELEMENTS) return refuse(from, id, `/${i}/createSurface/catalogId`, `ag draws A2UI's basic catalog and elements', not ${catalogId}`)
         const s: Surface = { id, from, catalogId, components: new Map(), data: m.createSurface.dataModel ?? {} }
         components(s, m.createSurface.components)
-        surfaces.set(id, s)
+        // 「[Opus 5.5] A surface is its sayer's: two sessions may each name one 'main'.」
+        surfaces.set(`${from}\n${id}`, s)
         return
       }
       for (const kind of ['updateComponents', 'updateDataModel', 'deleteSurface']) {
         const body = m[kind]
         if (!isObject(body) || typeof body.surfaceId !== 'string') continue
-        const s = surfaces.get(body.surfaceId)
+        const s = surfaces.get(`${from}\n${body.surfaceId}`)
         if (!s) return refuse(from, body.surfaceId, `/${i}/${kind}/surfaceId`, `${kind} for ${body.surfaceId}, which was never created`)
         if (kind === 'updateComponents') components(s, body.components)
         else if (kind === 'updateDataModel') s.data = put(s.data, typeof body.path === 'string' ? body.path : undefined, body.value)
-        else surfaces.delete(s.id)
+        else surfaces.delete(`${from}\n${s.id}`)
         return
       }
       // 「[Opus 5.5] A function the agent calls: done on the surface's data, or said why not.」
@@ -102,7 +103,7 @@ export function surfacesOf(said: Array<{ from: string; a2ui: unknown[] }>): { su
         const name = String(call.callFunction['@call'])
         if (name === 'openUrl') return failed(from, call.functionCallId, 'USER_ACTIVATION_REQUIRED', 'openUrl is done only at a press of the person')
         if (!DONE.has(name)) return failed(from, call.functionCallId, 'FUNCTION_NOT_FOUND', `ag does not do ${name}`)
-        const s = typeof call.surfaceId === 'string' ? surfaces.get(call.surfaceId) : undefined
+        const s = typeof call.surfaceId === 'string' ? surfaces.get(`${from}\n${call.surfaceId}`) : undefined
         const value = evaluated(call.callFunction, s?.data ?? {}, '')
         return void answers.push({ from, message: { version: '1.0', rendererFunctionResponse: { functionCallId: call.functionCallId, value: value ?? null } } })
       }
@@ -328,7 +329,7 @@ export function drawn(
       if (!c) return plain([`[no component ${id} on ${s.id}]`])
       if (seen.has(id)) return plain([`[${id} holds itself]`])
       const inner = new Set(seen).add(id)
-      const key = `a2ui:${s.id}:${id}${at$}`
+      const key = `a2ui:${s.from}:${s.id}:${id}${at$}`
       const child = (k: unknown) => one(String(k), inner, scope, at$)
       // 「[Opus 5.5] Children by id, or a template drawn for each item of a list in the data.」
       const kids = (): Lines[] => {
