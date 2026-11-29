@@ -420,6 +420,8 @@ async function openPull($: EngineInterface, p: Pull, sessionId: string) {
   await update($, refused, () => shown)
 }
 
+// 「[Fable 5.2] The band's width as the engine last said it.」
+let bandWidth = 0
 async function drawn($: EngineInterface, sessionId: string) {
   const now = await read($, said)
   const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
@@ -434,6 +436,7 @@ async function drawn($: EngineInterface, sessionId: string) {
     name: branched.name,
     here: branched.here,
     view: pressed,
+    width: bandWidth,
     now: await $.clock.now(),
     clock: () => $.clock.now(),
     set: pressedNow => update($, view, () => pressedNow),
@@ -497,15 +500,29 @@ export const register: Register = on => {
     const { Box, Text, Client, Input } = $.ui.resolve(e)
     // 「[Opus 5.5] What was not collected is said, and the pull requests stand beside it.」
     if (now !== null && !now.ok && pulls.length === 0) return <Box><Text color="red">{now.text}</Text></Box>
+    bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const band = await drawn($, sessionId)
     return (
       <Box flexDirection="column">
-        <Client key="pills" module="./band.tsx" props={{ rows: band.rows }} />
-        {band.fields.map(field => (
-          <Input key={field.key} label={field.label} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
-        ))}
+        {/* 「[Fable 5.2] What went wrong stands over the band: its last row, the pills, stays next to the prompt.」 */}
         {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
         {why === null ? null : <Text color="red">{why}</Text>}
+        {/* 「[Fable 5.2] Edited, a collection is two columns: who, the time and its +- on the left, the words in their fields on the right, over the row of pills.」 */}
+        {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}
+        {/* 「[Fable 5.2] The field stands directly in its row, beside the left column: inside a box of its own the engine draws its words as one cut line once the cursor is in it (seen in a terminal, 2026-11-29).」 */}
+        {band.fields.map((field, i) => {
+          const last = i === band.fields.length - 1
+          const paired = band.left.length === band.fields.length
+          return (
+            <Box key={`edited${i}`} flexDirection="row">
+              <Box flexShrink={0}>
+                <Client key={last ? 'pills' : `left${i}`} module="./band.tsx" props={{ rows: paired ? [band.left[i]] : last ? band.left : [] }} />
+              </Box>
+              <Input key={field.key} label={field.label || undefined} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
+            </Box>
+          )
+        })}
+        <Client key={band.fields.length > 0 ? 'row' : 'pills'} module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
       </Box>
     )
   })

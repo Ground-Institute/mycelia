@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { surfaceLines } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
+import { unwrapped, wrapped } from '../hooks/pill'
 import { from } from '../hooks/sacred-error'
 import { pullsOf, mergeArgv, cancelArgv, byRepository } from '../hooks/pulls'
 
@@ -158,7 +159,7 @@ test('what a session says to itself is drawn once, as what comes in', async ($, 
   await press(ui, 'pill:c-self')
   const said = (await pieces(ui)).map(t => t.text).filter(t => t === 'Which do I do first?' || t === 'the build on k is red')
   expect(said).toEqual(['Which do I do first?', 'the build on k is red'])
-  expect(await rowOf(ui, '17:24', 'Which do I do first?')).toBe('17:24 <-- Mycelia: Which do I do first?')
+  expect(await rowOf(ui, '17:24', 'Which do I do first?')).toBe('17:24  <-- Mycelia: Which do I do first?')
   await ui.unmount()
 })
 
@@ -172,7 +173,7 @@ test('an open pill holds what the person knows, to the character; esc and the pi
   await press(ui, `pill:${IN}`)
   expect(await rowOf(ui, '+', '[esc]')).toBe('+- +- [now]         [edit]              [delete] [esc]')
   // 「[Fable 5.2] Both rows two in, as the person drew them: each +- directly over its part of the time.」
-  expect(await rowOf(ui, '  ', 'hello')).toBe('  +- +- [now]         [edit]              [delete] [esc]  15:40 <-- Shiitake: hello')
+  expect(await rowOf(ui, '  ', '[esc]')).toBe('  15:40  <-- Shiitake: hello  +- +- [now]         [edit]              [delete] [esc]')
   // "cancel should get us out of the clicked-in,"
   await press(ui, `esc:${IN}`)
   expect(await has(ui, '[now]')).toBe(false)
@@ -181,7 +182,7 @@ test('an open pill holds what the person knows, to the character; esc and the pi
   expect(await has(ui, '[now]')).toBe(false)
   // What this session said goes the other way.
   await press(ui, `pill:${OUT}`)
-  expect(await rowOf(ui, '16:00', 'Mycelia here')).toBe('16:00 --> Shiitake: Mycelia here')
+  expect(await rowOf(ui, '16:00', 'Mycelia here')).toBe('16:00  --> Shiitake: Mycelia here')
   await ui.unmount()
 })
 
@@ -216,7 +217,7 @@ test('the +- keep their place over the time under them when the time has its day
   all = await texts()
   const from = all.indexOf('+')
   expect(all.slice(from, from + 11).join('')).toBe('+- +- +- +-')
-  expect(all.join('')).toContain('  11-15.08:00 --> Keeper: for Keeper')
+  expect(all.join('')).toContain('  11-15.08:00  --> Keeper: for Keeper')
   // 「[Fable 5.2] Pressed where they stand, each over its part of 11-15.08:00 two in: hours at」
   // 「[Fable 5.2] 8, day at 5, month at 2, minutes at 11.」
   const down = (x: number) => ui.pointer({ type: 'down', x, y: 1, button: 'left' }, { in: 'pills' })
@@ -238,14 +239,14 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   engine(on, [], ANSWER, asked, true)
   const clock = mock.clock(on, { now: NOW })
   const ui = await mounted($)
-  const down = (x: number, y: number) => ui.pointer({ type: 'down', x, y, button: 'left' }, { in: 'pills' })
+  const down = (x: number, y: number) => ui.pointer({ type: 'down', x, y, button: 'left', in: 'pills' })
 
   // The pill opens as the mouse goes down; moving and letting go do nothing more.
   await down(3, 0)
   await ui.pointer({ type: 'move', x: 5, y: 0, button: 'left' }, { in: 'pills' })
   await ui.pointer({ type: 'up', x: 5, y: 0, button: 'left' }, { in: 'pills' })
   expect(await has(ui, '[now]')).toBe(true)
-  // The row under the line of pills, at the columns it always had.
+  // 「[Fable 5.2] The +- row is the line over the row of pills, under the message.」
   await down(2, 1)
   expect(await has(ui, '16:40')).toBe(true)
   await down(3, 1)
@@ -261,17 +262,45 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   expect(await has(ui, '[NOW]')).toBe(true)
   await down(22, 1)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeDefined()
-  await down(22, 1)
+  // 「[Fable 5.2] Edited, the presses are where they were, under the time; [edit] wears what an open pill wears.」
+  // 「[Fable 5.2] The presses are a row of their own under the two columns, in the columns they had.」
+  expect((await ui.findAll({ in: 'row', type: 'Text' })).find(t => t.text === '[edit]')?.props.inverse).toBe(true)
+  await ui.pointer({ type: 'down', x: 22, y: 0, button: 'left', in: 'row' })
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
   await down(42, 1)
   expect(await has(ui, '[DELETE]')).toBe(true)
-  // The arrow of the message, after its time: once is XXXX.
-  await down(8, 2)
+  // The arrow of the message, two after its time, on the line over the +-: once is XXXX.
+  await down(9, 0)
   expect(await has(ui, 'XXXX')).toBe(true)
   await down(51, 1)
   expect(await has(ui, '[now]')).toBe(false)
   await clock.advance(60000)
   expect(asked.some(a => a[0].startsWith('/api/collected/'))).toBe(false)
+  await ui.unmount()
+})
+
+// "i try to edit, the text is gone"
+// 「[Fable 5.2] A long message is handed to the field in lines it shows whole, and saved as it was.」
+test('a long message is edited whole, in lines, and saved with its words as they were', async ($, on) => {
+  const long = 'Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so each ask waits on them.\nSecond paragraph.'
+  expect(unwrapped(wrapped(long, 40))).toBe(long)
+  expect(wrapped(long, 40).split('\n').every(l => l.length <= 40)).toBe(true)
+  const asked: Asked[] = []
+  const kept = JSON.stringify({ collected: [
+    { id: 'c-in', from: 'Shiitake', from_did: 'did:key:z6MkOther', to: 'Mycelia', did: ME, due: at(15, 40), waiting: [
+      { id: 'l1', from: 'Shiitake', says: long, at: at(9, 40), from_did: 'did:key:z6MkOther' },
+    ] },
+  ] })
+  engine(on, [], kept, asked)
+  const ui = await mounted($)
+  await press(ui, 'pill:c-in')
+  await press(ui, 'edit:c-in')
+  const field = await ui.find({ type: 'Input', key: 'says:l1' })
+  const shown = String(field?.props.value)
+  expect(shown.split('\n').length).toBeGreaterThan(2)
+  expect(field?.props.rows).toBe(shown.split('\n').length)
+  await ui.input({ key: 'says:l1', text: shown })
+  expect(asked.find(a => a[0] === '/api/collected/edit')?.[2]).toBe(JSON.stringify({ to: ME, collection: 'c-in', id: 'l1', says: long }))
   await ui.unmount()
 })
 
@@ -537,7 +566,8 @@ test('an approval is the thing itself: approve twice approves it, deny twice den
   engine(on, [], kept, asked)
   const ui = await mounted($)
 
-  expect(await rowOf(ui, '[approve]', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")).toBe("[approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")
+  // 「[Fable 5.2] The one that came last stands on top; the one already there keeps its line, next to the pills.」
+  expect(await rowOf(ui, '[approve]', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")).toBe("[approve] [deny]  admit the key of ramen[approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen")
   await press(ui, 'approve:r1')
   expect((await pieces(ui)).find(t => t.text === '[APPROVE]')?.props.color).toBe('green')
   expect(asked.some(a => a[0] === '/api/collected/release')).toBe(false)
@@ -863,7 +893,7 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   // 「[Opus 5.5] A click on a segment of the strip, where it is drawn, is the strip's press:」
   // 「[Opus 5.5] row 1 is #48's, and its strip starts at column 20.」
   expect(await rowOf(ui, '  ', '#48')).toBe('  [merge] [cancel]  [██] #48')
-  await ui.pointer({ type: 'down', x: 22, y: 1, button: 'left' }, { in: 'pills' })
+  await ui.pointer({ type: 'down', x: 22, y: 0, button: 'left' }, { in: 'pills' })
   expect(await has(ui, ' checks   ')).toBe(true)
   await press(ui, 'checks:Ground-Institute/laye#48')
 

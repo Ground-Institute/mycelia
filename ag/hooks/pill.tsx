@@ -27,6 +27,8 @@ export type Given = {
   name: string
   here: boolean
   view: View
+  // 「[Fable 5.2] The band's width in cells, where the engine has said it.」
+  width?: number
   now: number // this clock when drawn, in milliseconds
   clock: () => Promise<number> // this clock when pressed
   set: (view: View) => unknown
@@ -110,29 +112,60 @@ export type Piece = {
   dim?: boolean
   inverse?: boolean
   rest?: boolean // what a message says: the rest of its row, each line of it a row of the screen
+  // 「[Fable 5.2] What is drawn directly under this piece, from its own column on: one thing with it.」
+  under?: Piece[]
+  // 「[Fable 5.2] What follows on that same line, after what it holds under it.」
+  beside?: Piece[]
 }
 
 // A message being edited, in the engine's own field.
+// 「[Fable 5.2] `lead` is what stands before it on its line: a message edited keeps its time,」
+// 「[Fable 5.2] arrow and who, and its words become the field in the place they were read in.」
 export type Field = { key: string; label: string; value: string; rows: number; save: (says: string) => unknown }
 
-// 「[Fable 5.2] What only one function may make. A value of one of these types exists only」
-// 「[Fable 5.2] because that function made it, so what needs one cannot be built without it:」
-// 「[Fable 5.2] the compiler refuses.」
 declare const made: unique symbol
 type Made<T, K extends string> = T & { readonly [made]: K }
-// 「[Fable 5.2] The +- over each part of a time, and that time, made together by timed().」
-type Nudges = Made<Piece[], 'the +- over a time'>
-type Time = Made<Piece, 'a time under its +-'>
+// "the time and its controsl, you never saw them as one thing"
+// "the plus and minus"
+// "be part of the thing they communicate to control"
+// 「[Fable 5.2] A time and its +- are one piece. The time is the piece; its +- are what it holds」
+// 「[Fable 5.2] under it, drawn by band.tsx on the next line from the time's own column, so」
+// 「[Fable 5.2] nothing is ever between them. A + says exactly '+', a - exactly '-', and there is」
+// 「[Fable 5.2] a pair for each part the time shows: two, or four when its day is shown. A time」
+// 「[Fable 5.2] without them, or with anything else in their place, does not compile.」
+type Plus = Piece & { text: '+' }
+type Minus = Piece & { text: '-' }
+type Nudge = [Plus, Minus, { text: ' ' }]
+type Nudges = [...Nudge, ...Nudge] | [...Nudge, ...Nudge, ...Nudge, ...Nudge]
+// "time  -->"
+// " +-  [now]"
+// "are always one unit in my view"
+// "invariant, this will never change"
+// 「[Fable 5.2] Under the time its +-, and after them [now], which so stands under the arrow」
+// 「[Fable 5.2] that follows the time: the four are one piece.」
+type Now = Piece & { text: '[now]' | '[NOW]' }
+type Time = Piece & { under: [...Nudges, Now] }
+// 「[Fable 5.2] A message of a collection: two in, then its time. The last one's time is the」
+// 「[Fable 5.2] Time, with the +- under it; one before it says the time, as it did.」
+type Message = [{ text: '  ' }, Time | { text: string }, ...Piece[]]
 // 「[Fable 5.2] The one row of pills, made by pillRow().」
 type PillRow = Made<Piece[], 'the one row of pills'>
-// 「[Fable 5.2] What an open collection holds: its +- lead the row of its presses, and each」
-// 「[Fable 5.2] message stands under them with the time first. None is built without Nudges and Time.」
-type Held = { nudges: Nudges; presses: Piece[]; lines: Array<{ time: Time; rest: Piece[]; under: Piece[][] }> }
-// 「[Fable 5.2] The band: what stands above the pills, the one row, what the open pill holds.」
+// 「[Fable 5.2] What an open collection holds: its messages, the last with the Time; and, for」
+// 「[Fable 5.2] each, what stands under it.」
+type Held = { before: Array<{ row: Message; under: Piece[][] }>; last: { row: [{ text: '  ' }, Time, ...Piece[]]; under: Piece[][] } }
+// "the pills bar should just stay at one row position"
+// "it has to be in one position, closest tot he normal prompt input area"
+// 「[Fable 5.2] The band: the one row of pills is its last row, next to the prompt, where it」
+// 「[Fable 5.2] stays. What the open pill holds stands over it, and over that what waits to」
+// 「[Fable 5.2] be approved and the forks: whatever comes and goes does so above the row.」
 type Band = { above: Piece[][]; row: PillRow | null; held: Piece[][] }
 
 // What is drawn: the rows, what each press does, and the fields under them.
-export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[] }
+// "so why isnt it a col left and a col right, so the elements are separable,"
+// 「[Fable 5.2] Being edited, a collection is two columns: `left`, its messages without their」
+// 「[Fable 5.2] words (who, the time and its +-), and beside them the fields with the words.」
+// 「[Fable 5.2] `over` is how many of `rows` stand over them; the rest stand under.」
+export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[]; over: number; left: Piece[][] }
 
 export function pills(given: Given): Drawn {
   const { view, now, set, act } = given
@@ -151,7 +184,7 @@ export function pills(given: Given): Drawn {
   // "[now], this means to me kind fo same thing as [delete] two stage, press once, you get [NOW] green, and press another time, it actually get's released"
   // The first press arms it; the second does it. Armed is asked of the clock
   // at the press, not at the drawing.
-  const twice = (key: string, rested: string, armedText: string, means: string, did: () => unknown, bold = true): Piece => {
+  const twice = <R extends string, A extends string>(key: string, rested: R, armedText: A, means: string, did: () => unknown, bold = true): Piece & { text: R | A } => {
     does[key] = async () => {
       const at = await given.clock()
       const live = view.armed?.id === key && at - view.armed.at <= ARMED_FOR_MS
@@ -181,7 +214,10 @@ export function pills(given: Given): Drawn {
   // "SESSION CANT REACH, IT NEEDS REACH LINE(S), IT GETS IN FRONT OF MY VIA AG OR LIVE ACTIVITY AS SOMETHING TO APPROVE,"
   // An approval is the thing itself, with its two presses beside it:
   //   [approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
-  for (const line of given.lines.filter(l => l.way === 'approve')) {
+  // 「[Fable 5.2] The newest on top: one that arrives stands over those already there, and」
+  // 「[Fable 5.2] theirs stay on the lines they were on.」
+  const arrived = (l: Line) => Date.parse(l.at ?? '') || 0
+  for (const line of given.lines.filter(l => l.way === 'approve').sort((a, b) => arrived(b) - arrived(a))) {
     rows.push([
       twice(`approve:${line.id}`, '[approve]', '[APPROVE]', YES, () => act({ act: 'release', to: line.to, collection: line.collection, id: line.id })),
       gap(),
@@ -192,6 +228,8 @@ export function pills(given: Given): Drawn {
   }
 
   const repos = byRepository(given.pulls)
+  // 「[Fable 5.2] The presses of the collection being edited, as a row of their own.」
+  let pressesUnder: Piece[] | null = null
 
   // What the open pill holds, under the line of pills, as the person knows it.
   const collectionHeld = (p: Pill): Held => {
@@ -203,8 +241,13 @@ export function pills(given: Given): Drawn {
       return flashing ? { backgroundColor: moving.up ? YES : NO, color: 'white' } : { backgroundColor: 'white', color: 'black' }
     }
     const at = moving?.until ?? p.at
-    const nudge = (pair: number, up: boolean, minutes: number): Piece =>
-      once(`${'hmdM'[pair]}${up ? '+' : '-'}:${p.key}`, up ? '+' : '-', () => at && given.move(p.key, p.to, pair === 3 ? monthed(at, up ? 1 : -1) : moved(at, minutes), up, pair), lit(pair))
+    const nudge = <S extends '+' | '-'>(pair: number, sign: S, minutes: number): Piece & { text: S } => {
+      const up = sign === '+'
+      does[`${'hmdM'[pair]}${sign}:${p.key}`] = () => at && given.move(p.key, p.to, pair === 3 ? monthed(at, up ? 1 : -1) : moved(at, minutes), up, pair)
+      return { ...lit(pair), text: sign, key: `${'hmdM'[pair]}${sign}:${p.key}` }
+    }
+    // 「[Fable 5.2] The +- over one part of the time: up, down, and the space after.」
+    const over = (pair: number, minutes: number): Nudge => [nudge(pair, '+', minutes), nudge(pair, '-', -minutes), { text: ' ' }]
     // "so, being 'clicked-in', only then you see the full:"
     // "❯ +- +- [now]         [edit]              [cancel]"
     // "  16:25 <-- Shiitake: Some text of Shiitake to us."
@@ -215,55 +258,80 @@ export function pills(given: Given): Drawn {
     // 「[Fable 5.2] month, day, hours, minutes, standing to the line under them as the two of a」
     // 「[Fable 5.2] time of today always did.」
     // 「[Fable 5.2] The time and the +- over it, made here together and nowhere else.」
-    const timed = (): { nudges: Nudges; time: Time } => {
-      const when = whenOf(at, now)
-      const over: Piece[] = [
-        ...(when.length > 5 ? [nudge(3, true, 0), nudge(3, false, 0), gap(), nudge(2, true, 1440), nudge(2, false, -1440), gap()] : []),
-        nudge(0, true, 60), nudge(0, false, -60), gap(), nudge(1, true, 5), nudge(1, false, -5), gap(),
-      ]
-      return { nudges: over as Nudges, time: { text: when, ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) } as Time }
+    const when = whenOf(at, now)
+    const nudges: Nudges = when.length > 5
+      ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
+      : [...over(0, 60), ...over(1, 5)]
+    const editing = view.editing === p.key
+    const nowPress: Now = twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key }))
+    const presses: Piece[] = [
+      gap(9),
+      // "why do the highting ui hint for the pil but not for the edit"
+      // "arent they like the same thing"
+      // 「[Fable 5.2] Open, [edit] wears what an open pill wears.」
+      once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: editing ? undefined : p.key }), editing ? { bold: true, inverse: true } : {}),
+      gap(14),
+      twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
+      gap(),
+      // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
+      once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
+    ]
+    // "why is it a 50% col, why cant you retain the space we have before"
+    // 「[Fable 5.2] At rest [edit], [delete] and [esc] follow on the line of the +- and [now].」
+    // 「[Fable 5.2] Edited, the left column is no wider than who and the time, so the words start」
+    // 「[Fable 5.2] where they did: those three are then a row of their own under the columns,」
+    // 「[Fable 5.2] in the columns they had.」
+    if (editing) pressesUnder = [{ text: ' '.repeat(2 + nudges.reduce((n, piece) => n + piece.text.length, 0) + nowPress.text.length) }, ...presses]
+    const time: Time = {
+      text: when,
+      ...(moving ? { backgroundColor: 'white', color: 'black' } : {}),
+      under: [...nudges, nowPress],
+      ...(editing ? {} : { beside: presses }),
     }
-    const { nudges, time } = timed()
-    return {
-      nudges,
-      presses: [
-        twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
-        gap(9),
-        once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key })),
-        gap(14),
-        twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
-        gap(),
-        // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
-        once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
-      ],
-      lines: p.lines.map(line => {
-        // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
-        // Edited in the engine's own field, holding what it says: Enter saves
-        // what this one says, and sends nothing.
-        if (view.editing === p.key)
-          fields.push({
-            key: `says:${line.id}`,
-            label: line.who,
-            value: line.says,
-            rows: Math.min(8, Math.max(2, line.says.split('\n').length)),
-            save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
-          })
-        return {
-          time,
+    const message = (line: Line, cell: Time | { text: string }): { row: Message; under: Piece[][] } => {
+      // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
+      // "i dont want one line edit, i want to see the whole thing when editing"
+      // 「[Fable 5.2] Edited, its words are the field beside it, as many lines as they take.」
+      if (editing) {
+        // "i try to edit, the text is gone"
+        // 「[Fable 5.2] The engine's field shows a line as a line and wraps nothing: one long line」
+        // 「[Fable 5.2] stood cut at its end, over empty rows. The words are handed to it broken」
+        // 「[Fable 5.2] into lines of the column's width, and joined again as they are saved.」
+        // 「[Fable 5.2] Less the engine's own words beside a focused field (⏎ save · \\⏎ newline), 22 cells.」
+        const shown = wrapped(line.says, (given.width ?? 0) - (2 + when.length + 2 + 4 + line.who.length + 2) - 22)
+        fields.push({
+          key: `says:${line.id}`,
+          label: '',
+          value: shown,
+          rows: Math.min(12, Math.max(2, shown.split('\n').length)),
+          save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says: unwrapped(says) }),
+        })
+      }
+      return {
+        row: [
+          { text: '  ' },
+          cell,
+          // "the --> misses a space leftside"
+          // "the - should not overlap with the [, it should be over the n of [now] now the ["
+          // 「[Fable 5.2] Two before the arrow: its --> then stands over the now of [now], inside the brackets.」
+          gap(2),
           // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
-          // "but the invert on the time, you may keep"
-          rest: [
-            gap(),
-            twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
-            { text: line.who, bold: true },
-            { text: ': ' },
-            { text: line.says, dim: true, rest: true },
-          ],
-          // "Getting A2UI pieces to show up in another session from this one"
-          // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
-          under: line.a2ui?.length ? surfaceLines(line.a2ui).map(text => [{ text: `    ${text}` }]) : [],
-        }
-      }),
+          twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
+          { text: line.who, bold: true },
+          { text: ': ' },
+          // 「[Fable 5.2] On one line, cut at the band's edge; edited, they are in the field.」
+          ...(editing ? [] : [{ text: line.says, dim: true, rest: true }]),
+        ],
+        // "Getting A2UI pieces to show up in another session from this one"
+        // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
+        under: line.a2ui?.length ? surfaceLines(line.a2ui).map(text => [{ text: `    ${text}` }]) : [],
+      }
+    }
+    const lastLine = p.lines[p.lines.length - 1]
+    const { row, under } = message(lastLine, time)
+    return {
+      before: p.lines.slice(0, -1).map(line => message(line, { text: when, ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) })),
+      last: { row: [{ text: '  ' }, time, ...row.slice(2)], under },
     }
   }
 
@@ -272,10 +340,11 @@ export function pills(given: Given): Drawn {
   // 「[Fable 5.2] directly over its part of the time. Their "not with  ❯" took the glyph away;」
   // 「[Fable 5.2] the build took its two columns with it, and the +- stood two left of the」
   // 「[Fable 5.2] time until now. It takes a Held, and so its Nudges and Times.」
-  const heldRows = (h: Held): Piece[][] => [
-    [gap(2), ...h.nudges, ...h.presses],
-    ...h.lines.flatMap(l => [[gap(2), l.time, ...l.rest], ...l.under]),
-  ]
+  // "i want controls to just not jump aways from me, i want them to stay where i remember them per mode."
+  // 「[Fable 5.2] The row of the +- and the presses is the last of what a collection holds,」
+  // 「[Fable 5.2] directly over the row of pills: however many messages stand over it, it is」
+  // 「[Fable 5.2] on the same line of the screen, under the time they belong to.」
+  const heldRows = (h: Held): Piece[][] => [...h.before, h.last].flatMap(m => [m.row, ...m.under])
 
   // "I want the button that makes me be ablet ot merge on pressign twice and the cancel"
   // 「[Opus 5.5] Open, a row a pull request: [merge] [cancel], its checks a segment each, its」
@@ -288,7 +357,9 @@ export function pills(given: Given): Drawn {
       // "and visually: that checks look green, and a failed check red"
       const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? YES : 'gray' })
       rows.push([
-        gap(2 + 2 * depth),
+        // 「[Fable 5.2] The presses of every pull request in the same columns: one that stands on」
+        // 「[Fable 5.2] another is set in after them, at its number, and its presses stay put.」
+        gap(2),
         // "because you cant merghe a draft"
         p.draft
           ? once(`ready:${key}`, '[ready]', () => given.pull('ready', p))
@@ -305,13 +376,13 @@ export function pills(given: Given): Drawn {
         gap(2),
         // 「[Opus 5.5] The strip a piece a segment, each in its colour, the whole of it one press.」
         ...[{ text: '[' }, ...p.checks.map(c => ({ text: SEGMENT[c.state], ...segment(c) })), { text: ']' }].map(piece => once(`checks:${key}`, piece.text, () => (listed ? given.open(p) : set({ ...view, checks: key })), piece)),
-        gap(),
+        gap(1 + 2 * depth),
         // "clicking on the #48 here should open the pr itself in the browser in case i do want to see it as a diff"
         once(`number:${key}`, `#${p.number}`, () => given.open(p)),
         gap(),
         { text: p.title, rest: true },
       ])
-      if (listed) rows.push([gap(4 + 2 * depth), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
+      if (listed) rows.push([gap(4), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
     }
     return rows
   }
@@ -340,7 +411,9 @@ export function pills(given: Given): Drawn {
     ]),
   }
 
-  return { rows: [...band.above, ...(band.row ? [band.row] : []), ...band.held], does, fields }
+  // 「[Fable 5.2] Edited, what the open collection holds is the left column, and not a row of the band.」
+  const edited = fields.length > 0
+  return { rows: [...band.above, ...(edited ? (pressesUnder ? [pressesUnder] : []) : band.held), ...(band.row ? [band.row] : [])], does, fields, over: edited ? band.above.length : 0, left: edited ? band.held : [] }
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
@@ -351,6 +424,29 @@ function monthed(at: string, months: number): string {
   const t = new Date(at)
   t.setMonth(t.getMonth() + months)
   return t.toISOString().replace('.000Z', 'Z')
+}
+
+// 「[Fable 5.2] Words broken into lines of a room's width at spaces, for the engine's field. A」
+// 「[Fable 5.2] line break the words had themselves is shown as an empty line. With no room」
+// 「[Fable 5.2] known, as they are.」
+export function wrapped(text: string, room: number): string {
+  if (room < 20) return text
+  return text.split('\n').map(para => {
+    const lines: string[] = []
+    let line = ''
+    for (let word of para.split(' ')) {
+      if (line && line.length + 1 + word.length > room) { lines.push(line); line = '' }
+      while (word.length > room) { lines.push(word.slice(0, room)); word = word.slice(room) }
+      line = line ? `${line} ${word}` : word
+    }
+    return [...lines, line].join('\n')
+  }).join('\n\n')
+}
+
+// 「[Fable 5.2] The words as they are kept: the lines of a paragraph joined by a space, an」
+// 「[Fable 5.2] empty line a line break. What wrapped() broke is whole again.」
+export function unwrapped(text: string): string {
+  return text.split('\n\n').map(para => para.split('\n').join(' ')).join('\n')
 }
 
 // What moves, less the one of this collection.
