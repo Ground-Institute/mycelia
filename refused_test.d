@@ -3,10 +3,10 @@ module refused_test;
 // "maybe make mycelia use like sacred error"
 // "why isnt it one?"
 //
-// When something mycelia was asked to do was not done, what it says is an
-// Error: laye's received and passed on, or its own. A press answers ag with
-// it, a collect keeps it, and both are the same Error. Built and run:
-// ldc2 -betterC, as mycelia is.
+// 「[Opus 5.5] When something mycelia was asked to do was not done, what it says is an」
+// 「[Opus 5.5] Error: laye's received and passed on, or its own. A press answers ag with」
+// 「[Opus 5.5] it, a collect keeps it, and both are the same Error. Built and run:」
+// 「[Opus 5.5] ldc2 -betterC, as mycelia is.」
 
 import refused;
 import sacred_error : Origin, SacredError, What, Severity;
@@ -14,8 +14,8 @@ import core.stdc.stdlib : free, malloc;
 
 private size_t noClock(char[] into) @nogc nothrow { return 0; }
 
-// Read back as ag reads it: an Error comes back as it was made, and anything
-// else is the test's own finding, which the asserts on source see.
+// 「[Opus 5.5] Read back as ag reads it: an Error comes back as it was made, and anything」
+// 「[Opus 5.5] else is the test's own finding, which the asserts on source see.」
 private SacredError readBack(const(char)[] text) {
     Origin test = Origin("test", &noClock);
     auto e = test.receive("mycelia", text);
@@ -24,7 +24,7 @@ private SacredError readBack(const(char)[] text) {
     return e;
 }
 
-// The Error in a reply to ag, after its status line.
+// 「[Opus 5.5] The Error in a reply to ag, after its status line.」
 private SacredError errorIn(ref Reply reply, const(char)[] status) {
     auto text = reply.slice();
     assert(text.length > status.length + 1 && text[0 .. status.length] == status && text[status.length] == '\n');
@@ -44,7 +44,7 @@ extern (C) int main() {
     __gshared Reply reply;
     int passed;
 
-    // A secret mycelia does not hold: 401, and an Error ag knows by its code.
+    // 「[Opus 5.5] A secret mycelia does not hold: 401, and an Error ag knows by its code.」
     reply.reset();
     notPaired(reply, "/api/collected/release", 64, 16);
     {
@@ -55,7 +55,7 @@ extern (C) int main() {
     }
     passed++;
 
-    // laye said no with an Error of its own: that Error, and mycelia's one line.
+    // 「[Opus 5.5] laye said no with an Error of its own: that Error, and mycelia's one line.」
     {
         auto made = layes("no person is signed in at this laye");
         auto j = made.json();
@@ -70,7 +70,7 @@ extern (C) int main() {
     }
     passed++;
 
-    // laye answered with no Error, a page in its place: mycelia's finding, the page whole.
+    // 「[Opus 5.5] laye answered with no Error, a page in its place: mycelia's finding, the page whole.」
     {
         enum page = "<!DOCTYPE html><title>ground.institute | 502: Bad gateway</title>";
         auto e = fromLaye("collected for the person from", 502, page);
@@ -81,7 +81,7 @@ extern (C) int main() {
     }
     passed++;
 
-    // A press answers ag with the Error, and a collect keeps the same Error.
+    // 「[Opus 5.5] A press answers ag with the Error, and a collect keeps the same Error.」
     {
         auto made = layes("no person is signed in at this laye");
         auto j = made.json();
@@ -101,7 +101,7 @@ extern (C) int main() {
     }
     passed++;
 
-    // mycelia refusing ag before laye was asked: its own Error, status 0.
+    // 「[Opus 5.5] mycelia refusing ag before laye was asked: its own Error, status 0.」
     reply.reset();
     refusedHere(reply, "/api/collected/release", "this mycelia holds no person's session", "it was started without one");
     {
@@ -112,7 +112,7 @@ extern (C) int main() {
     }
     passed++;
 
-    // An answer of 64 KiB is held whole in a reply.
+    // 「[Opus 5.5] An answer of 64 KiB is held whole in a reply.」
     {
         import core.stdc.string : memset;
         enum big = 65_536;
