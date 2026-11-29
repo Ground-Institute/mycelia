@@ -185,6 +185,66 @@ export function pills(given: Given): Drawn {
     rows.push(row)
   }
 
+  // What the open pill holds, under the line of pills, as the person knows it.
+  for (const p of all.filter(p => p.key === view.open)) {
+    const moving = view.moving?.[p.key]
+    const flashing = moving !== undefined && now - moving.at < FLASH_MS
+    // "its the +- its bg that was supposed to change color"
+    const lit = (pair: number): Partial<Piece> => {
+      if (!moving || moving.pair !== pair) return {}
+      return flashing ? { backgroundColor: moving.up ? YES : NO, color: 'white' } : { backgroundColor: 'white', color: 'black' }
+    }
+    const at = moving?.until ?? p.at
+    const nudge = (pair: number, up: boolean, minutes: number): Piece =>
+      once(`${pair === 0 ? 'h' : 'm'}${up ? '+' : '-'}:${p.key}`, up ? '+' : '-', () => at && given.move(p.key, p.to, moved(at, minutes), up, pair), lit(pair))
+    // "the + used to align with the 08"
+    // 「[Opus 5.5] The first +- under the open pill's hours, the second under its minutes:」
+    // 「[Opus 5.5] the pills before it, each and its gap, then MM-DD. when the day is not today.」
+    const before = all.slice(0, all.indexOf(p)).reduce((n, q) => n + titleOf(q, now).length + 1, 0)
+    const day = whenOf(p.at, now).length - 5
+    rows.push([
+      ...(before + day > 0 ? [gap(before + day)] : []),
+      nudge(0, true, 60), nudge(0, false, -60), gap(), nudge(1, true, 5), nudge(1, false, -5), gap(),
+      twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
+      gap(9),
+      once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key })),
+      gap(14),
+      twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
+      gap(),
+      // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
+      once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
+    ])
+    for (const line of p.lines) {
+      // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
+      // "but the invert on the time, you may keep"
+      rows.push([
+        gap(2),
+        { text: whenOf(at, now), ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) },
+        gap(),
+        twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
+        { text: line.who, bold: true },
+        { text: ': ' },
+        { text: line.says, dim: true, rest: true },
+      ])
+      // "Getting A2UI pieces to show up in another session from this one"
+      // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
+      if (line.a2ui?.length) for (const text of surfaceLines(line.a2ui)) rows.push([{ text: `    ${text}` }])
+      // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
+      // Edited in the engine's own field, holding what it says: Enter saves
+      // what this one says, and sends nothing.
+      if (view.editing === p.key)
+        fields.push({
+          key: `says:${line.id}`,
+          label: line.who,
+          value: line.says,
+          rows: Math.min(8, Math.max(2, line.says.split('\n').length)),
+          save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
+        })
+    }
+  }
+
+  // 「[Opus 5.5] The repositories after what a collection holds: drawn between, they stood」
+  // 「[Opus 5.5] between a pill and what it opened (2026-11-29, 20:35).」
   // "repo pills with pr per repo in it, with buttons the way Rubidium has thought it out"
   // 「[Opus 5.5] A pill a repository, in ag's own form: [laye].」
   const repos = byRepository(given.pulls)
@@ -232,58 +292,6 @@ export function pills(given: Given): Drawn {
         { text: p.title, rest: true },
       ])
       if (listed) rows.push([gap(4 + 2 * depth), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
-    }
-  }
-
-  // What the open pill holds, under the line of pills, as the person knows it.
-  for (const p of all.filter(p => p.key === view.open)) {
-    const moving = view.moving?.[p.key]
-    const flashing = moving !== undefined && now - moving.at < FLASH_MS
-    // "its the +- its bg that was supposed to change color"
-    const lit = (pair: number): Partial<Piece> => {
-      if (!moving || moving.pair !== pair) return {}
-      return flashing ? { backgroundColor: moving.up ? YES : NO, color: 'white' } : { backgroundColor: 'white', color: 'black' }
-    }
-    const at = moving?.until ?? p.at
-    const nudge = (pair: number, up: boolean, minutes: number): Piece =>
-      once(`${pair === 0 ? 'h' : 'm'}${up ? '+' : '-'}:${p.key}`, up ? '+' : '-', () => at && given.move(p.key, p.to, moved(at, minutes), up, pair), lit(pair))
-    rows.push([
-      nudge(0, true, 60), nudge(0, false, -60), gap(), nudge(1, true, 5), nudge(1, false, -5), gap(),
-      twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
-      gap(9),
-      once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key })),
-      gap(14),
-      twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
-      gap(),
-      // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
-      once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
-    ])
-    for (const line of p.lines) {
-      // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
-      // "but the invert on the time, you may keep"
-      rows.push([
-        gap(2),
-        { text: whenOf(at, now), ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) },
-        gap(),
-        twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
-        { text: line.who, bold: true },
-        { text: ': ' },
-        { text: line.says, dim: true, rest: true },
-      ])
-      // "Getting A2UI pieces to show up in another session from this one"
-      // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
-      if (line.a2ui?.length) for (const text of surfaceLines(line.a2ui)) rows.push([{ text: `    ${text}` }])
-      // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
-      // Edited in the engine's own field, holding what it says: Enter saves
-      // what this one says, and sends nothing.
-      if (view.editing === p.key)
-        fields.push({
-          key: `says:${line.id}`,
-          label: line.who,
-          value: line.says,
-          rows: Math.min(8, Math.max(2, line.says.split('\n').length)),
-          save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
-        })
     }
   }
 

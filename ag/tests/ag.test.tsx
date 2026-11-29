@@ -184,6 +184,39 @@ test('an open pill holds what the person knows, to the character; esc and the pi
   await ui.unmount()
 })
 
+// "the + used to align with the 08"
+// 「[Opus 5.5] The first +- stands under the open pill's hours, the second under its minutes:」
+// 「[Opus 5.5] with a pill before it, and with a day before its time.」
+test('the +- stand under the open pill\'s hours and minutes, wherever the pill is', async ($, on) => {
+  const tomorrow = new Date(2026, 10, 15, 8, 0).toISOString()
+  const kept = JSON.stringify({ collected: [
+    { id: 'c-in', from: 'Shiitake', from_did: 'did:key:z6MkOther', to: 'Mycelia', did: ME, due: at(15, 40), waiting: [
+      { id: 'i1', from: 'Shiitake', says: 'hello', at: at(9, 40), from_did: 'did:key:z6MkOther' },
+    ] },
+    { id: 'c-keeper', from: 'Mycelia', from_did: ME, to: 'Keeper', did: 'did:key:z6MkKeeper', due: tomorrow, waiting: [
+      { id: 'k1', from: 'Mycelia', says: 'for Keeper', at: at(10, 0), from_did: ME },
+    ] },
+  ] })
+  engine(on, [], kept)
+  const ui = await mounted($)
+  const texts = async () => (await pieces(ui)).map(t => t.text)
+  const line = (await texts()).join('')
+  expect(line.startsWith('15:40<-[Shiitake] 11-15.08:00->[Keeper] ')).toBe(true)
+
+  // 「[Opus 5.5] The second pill: its hours are 18 + 6 columns in, after the first pill and MM-DD.」
+  await press(ui, 'pill:c-keeper')
+  let all = await texts()
+  expect(all[all.indexOf('+') - 1]).toBe(' '.repeat(24))
+  expect('15:40<-[Shiitake] 11-15.08:00->[Keeper] '.slice(24, 26)).toBe('08')
+
+  // 「[Opus 5.5] The first pill, today's: under its hours, at the left edge.」
+  await press(ui, 'pill:c-in')
+  all = await texts()
+  expect(all[all.indexOf('+') - 1]).toBe(' ')
+  expect(all.slice(all.indexOf('+'), all.indexOf('+') + 5).join('')).toBe('+- +-')
+  await ui.unmount()
+})
+
 // "when i click it seems to select chars and copy them"
 // "and not having my mouse click be the expected action as before"
 test('a press is the mouse going down, where it always was: + and -, now at 6, edit at 20, delete at 40, esc at 49', async ($, on) => {
