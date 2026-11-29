@@ -261,9 +261,9 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   expect(await has(ui, '[NOW]')).toBe(true)
   await down(22, 1)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeDefined()
-  // 「[Fable 5.2] The field stands over the row of the presses, which is now the first row drawn under it; [edit] wears what an open pill wears.」
+  // 「[Fable 5.2] Edited, the presses are where they were, under the time; [edit] wears what an open pill wears.」
   expect((await pieces(ui)).find(t => t.text === '[edit]')?.props.inverse).toBe(true)
-  await down(22, 0)
+  await down(22, 1)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
   await down(42, 1)
   expect(await has(ui, '[DELETE]')).toBe(true)

@@ -17,7 +17,17 @@ import type { Piece } from './pill'
 export type Rows = { rows: Piece[][] }
 
 // How many rows of the screen a row takes: what a message says is a row a line.
-const tall = (row: Piece[]) => Math.max(1, ...row.filter(p => p.rest).map(p => p.text.split('\n').length))
+// 「[Fable 5.2] A piece that holds something under it makes its row two lines.」
+const tall = (row: Piece[]) => Math.max(row.some(p => p.under) ? 2 : 1, ...row.filter(p => p.rest).map(p => p.text.split('\n').length))
+// 「[Fable 5.2] The column a piece starts in, and the piece that holds something under it.」
+function holder(row: Piece[]): { x: number; piece: Piece } | undefined {
+  let x = 0
+  for (const piece of row) {
+    if (piece.under) return { x, piece }
+    x += piece.text.length
+  }
+  return undefined
+}
 
 // The press at column x, row y of the band, if one is drawn there.
 export function pressedAt(rows: Piece[][], x: number, y: number): string | undefined {
@@ -25,6 +35,16 @@ export function pressedAt(rows: Piece[][], x: number, y: number): string | undef
   for (const row of rows) {
     const height = tall(row)
     if (y >= top && y < top + height) {
+      // 「[Fable 5.2] On the line under it: what a piece holds, from that piece's own column.」
+      const held = holder(row)
+      if (y === top + 1 && held) {
+        let at = held.x
+        for (const piece of held.piece.under ?? []) {
+          if (x >= at && x < at + piece.text.length) return piece.key
+          at += piece.text.length
+        }
+        return undefined
+      }
       // A press is on its row's first line.
       if (y !== top) return undefined
       let left = 0
@@ -59,18 +79,33 @@ const Band: ClientModule<Rows> = (props, surface) => {
 
   return (
     <Box flexDirection="column">
-      {props.rows.map((row, at) => (
-        <Box key={`row${at}`} flexDirection="row">
-          <Box flexShrink={0} flexDirection="row">
-            {row.filter(p => !p.rest).map((p, i) => (
-              <Text key={`p${i}`} {...worn(p)}>{p.text}</Text>
+      {props.rows.map((row, at) => {
+        const held = holder(row)
+        const line = (
+          <Box key={`row${at}`} flexDirection="row">
+            <Box flexShrink={0} flexDirection="row">
+              {row.filter(p => !p.rest).map((p, i) => (
+                <Text key={`p${i}`} {...worn(p)}>{p.text}</Text>
+              ))}
+            </Box>
+            {row.filter(p => p.rest).map((p, i) => (
+              <Text key={`r${i}`} {...worn(p)} wrap="truncate">{p.text}</Text>
             ))}
           </Box>
-          {row.filter(p => p.rest).map((p, i) => (
-            <Text key={`r${i}`} {...worn(p)} wrap="truncate">{p.text}</Text>
-          ))}
-        </Box>
-      ))}
+        )
+        if (!held) return line
+        return (
+          <Box key={`held${at}`} flexDirection="column">
+            {line}
+            <Box flexDirection="row">
+              <Text>{' '.repeat(held.x)}</Text>
+              {(held.piece.under ?? []).map((p, i) => (
+                <Text key={`u${i}`} {...worn(p)}>{p.text}</Text>
+              ))}
+            </Box>
+          </Box>
+        )
+      })}
     </Box>
   )
 }

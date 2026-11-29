@@ -27,6 +27,8 @@ export type Given = {
   name: string
   here: boolean
   view: View
+  // 「[Fable 5.2] The band's width in cells, where the engine has said it.」
+  width?: number
   now: number // this clock when drawn, in milliseconds
   clock: () => Promise<number> // this clock when pressed
   set: (view: View) => unknown
@@ -110,35 +112,38 @@ export type Piece = {
   dim?: boolean
   inverse?: boolean
   rest?: boolean // what a message says: the rest of its row, each line of it a row of the screen
+  // 「[Fable 5.2] What is drawn directly under this piece, from its own column on: one thing with it.」
+  under?: Piece[]
 }
 
 // A message being edited, in the engine's own field.
 // 「[Fable 5.2] `lead` is what stands before it on its line: a message edited keeps its time,」
 // 「[Fable 5.2] arrow and who, and its words become the field in the place they were read in.」
-export type Field = { key: string; label: string; value: string; rows: number; save: (says: string) => unknown; lead: Piece[] }
+export type Field = { key: string; label: string; value: string; rows: number; save: (says: string) => unknown }
 
-// 「[Fable 5.2] What only one function may make. A value of one of these types exists only」
-// 「[Fable 5.2] because that function made it, so what needs one cannot be built without it:」
-// 「[Fable 5.2] the compiler refuses.」
 declare const made: unique symbol
 type Made<T, K extends string> = T & { readonly [made]: K }
-// "i want to lock in the Plus minus"
-// 「[Fable 5.2] The + and the - as types: a piece that says exactly '+', one that says exactly」
-// 「[Fable 5.2] '-', and the space after them. A time has one such pair over each of its parts:」
-// 「[Fable 5.2] two for hours and minutes, four when its day is shown. A row that should hold」
-// 「[Fable 5.2] them and holds anything else, in any other order or number, does not compile.」
+// "the time and its controsl, you never saw them as one thing"
+// "the plus and minus"
+// "be part of the thing they communicate to control"
+// 「[Fable 5.2] A time and its +- are one piece. The time is the piece; its +- are what it holds」
+// 「[Fable 5.2] under it, drawn by band.tsx on the next line from the time's own column, so」
+// 「[Fable 5.2] nothing is ever between them. A + says exactly '+', a - exactly '-', and there is」
+// 「[Fable 5.2] a pair for each part the time shows: two, or four when its day is shown. A time」
+// 「[Fable 5.2] without them, or with anything else in their place, does not compile.」
 type Plus = Piece & { text: '+' }
 type Minus = Piece & { text: '-' }
 type Nudge = [Plus, Minus, { text: ' ' }]
 type Nudges = [...Nudge, ...Nudge] | [...Nudge, ...Nudge, ...Nudge, ...Nudge]
-type Time = Made<Piece, 'a time under its +-'>
-// 「[Fable 5.2] The row of a collection's presses: two in, then the +-, then the presses.」
-type Controls = [{ text: '  ' }, ...Nudges, ...Piece[]]
+type Time = Piece & { under: [...Nudges, ...Piece[]] }
+// 「[Fable 5.2] A message of a collection: two in, then its time. The last one's time is the」
+// 「[Fable 5.2] Time, with the +- under it; one before it says the time, as it did.」
+type Message = [{ text: '  ' }, Time | { text: string }, ...Piece[]]
 // 「[Fable 5.2] The one row of pills, made by pillRow().」
 type PillRow = Made<Piece[], 'the one row of pills'>
-// 「[Fable 5.2] What an open collection holds: its +- lead the row of its presses, and each」
-// 「[Fable 5.2] message stands under them with the time first. None is built without Nudges and Time.」
-type Held = { nudges: Nudges; presses: Piece[]; lines: Array<{ time: Time; rest: Piece[]; under: Piece[][] }> }
+// 「[Fable 5.2] What an open collection holds: its messages, the last with the Time; and, for」
+// 「[Fable 5.2] each, what stands under it.」
+type Held = { before: Array<{ row: Message; under: Piece[][] }>; last: { row: [{ text: '  ' }, Time, ...Piece[]]; under: Piece[][] } }
 // "the pills bar should just stay at one row position"
 // "it has to be in one position, closest tot he normal prompt input area"
 // 「[Fable 5.2] The band: the one row of pills is its last row, next to the prompt, where it」
@@ -147,9 +152,11 @@ type Held = { nudges: Nudges; presses: Piece[]; lines: Array<{ time: Time; rest:
 type Band = { above: Piece[][]; row: PillRow | null; held: Piece[][] }
 
 // What is drawn: the rows, what each press does, and the fields under them.
-// 「[Fable 5.2] `over` is how many rows stand over the messages being edited: each is drawn」
-// 「[Fable 5.2] after them, over the row of the presses, so that row and the pills stay put.」
-export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[]; over: number }
+// "so why isnt it a col left and a col right, so the elements are separable,"
+// 「[Fable 5.2] Being edited, a collection is two columns: `left`, its messages without their」
+// 「[Fable 5.2] words (who, the time and its +-), and beside them the fields with the words.」
+// 「[Fable 5.2] `over` is how many of `rows` stand over them; the rest stand under.」
+export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[]; over: number; left: Piece[][] }
 
 export function pills(given: Given): Drawn {
   const { view, now, set, act } = given
@@ -240,17 +247,15 @@ export function pills(given: Given): Drawn {
     // 「[Fable 5.2] month, day, hours, minutes, standing to the line under them as the two of a」
     // 「[Fable 5.2] time of today always did.」
     // 「[Fable 5.2] The time and the +- over it, made here together and nowhere else.」
-    const timed = (): { nudges: Nudges; time: Time } => {
-      const when = whenOf(at, now)
-      const nudges: Nudges = when.length > 5
-        ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
-        : [...over(0, 60), ...over(1, 5)]
-      return { nudges, time: { text: when, ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) } as Time }
-    }
-    const { nudges, time } = timed()
-    return {
-      nudges,
-      presses: [
+    const when = whenOf(at, now)
+    const nudges: Nudges = when.length > 5
+      ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
+      : [...over(0, 60), ...over(1, 5)]
+    const time: Time = {
+      text: when,
+      ...(moving ? { backgroundColor: 'white', color: 'black' } : {}),
+      under: [
+        ...nudges,
         twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
         gap(9),
         // "why do the highting ui hint for the pil but not for the edit"
@@ -263,43 +268,42 @@ export function pills(given: Given): Drawn {
         // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
         once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
       ],
-      lines: p.lines.flatMap(line => {
-        // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
-        // Edited in the engine's own field, holding what it says: Enter saves
-        // what this one says, and sends nothing.
-        // "but it jumps , the text moves after edit which is weird"
-        // 「[Fable 5.2] Edited, the message is not a row of the band: it is its lead and the field」
-        // 「[Fable 5.2] beside it (register.tsx), the words where they stood.」
-        if (view.editing === p.key) {
-          fields.push({
-            key: `says:${line.id}`,
-            label: '',
-            value: line.says,
-            // "why cant they at any moment be separated ?"
-            // 「[Fable 5.2] One line, as the message is: the time stays directly over its +- while it is edited.」
-            rows: 1,
-            save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
-            lead: [gap(2), time, gap(), { text: p.way === 'in' ? '<-- ' : '--> ' }, { text: line.who, bold: true }, { text: ': ' }],
-          })
-          return []
-        }
-        return [{
-          time,
+    }
+    const editing = view.editing === p.key
+    const message = (line: Line, cell: Time | { text: string }): { row: Message; under: Piece[][] } => {
+      // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
+      // "i dont want one line edit, i want to see the whole thing when editing"
+      // 「[Fable 5.2] Edited, its words are the field beside it, as many lines as they take.」
+      if (editing)
+        fields.push({
+          key: `says:${line.id}`,
+          label: '',
+          value: line.says,
+          rows: linesIn(line.says, (given.width ?? 0) - (2 + when.length + 1 + 4 + line.who.length + 2)),
+          save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
+        })
+      return {
+        row: [
+          { text: '  ' },
+          cell,
+          gap(),
           // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
-          // "but the invert on the time, you may keep"
-          rest: [
-            gap(),
-            twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
-            { text: line.who, bold: true },
-            { text: ': ' },
-            // 「[Fable 5.2] On one line, cut at the band's edge: the time stays directly over its +-.」
-            { text: line.says, dim: true, rest: true },
-          ],
-          // "Getting A2UI pieces to show up in another session from this one"
-          // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
-          under: line.a2ui?.length ? surfaceLines(line.a2ui).map(text => [{ text: `    ${text}` }]) : [],
-        }]
-      }),
+          twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
+          { text: line.who, bold: true },
+          { text: ': ' },
+          // 「[Fable 5.2] On one line, cut at the band's edge; edited, they are in the field.」
+          ...(editing ? [] : [{ text: line.says, dim: true, rest: true }]),
+        ],
+        // "Getting A2UI pieces to show up in another session from this one"
+        // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
+        under: line.a2ui?.length ? surfaceLines(line.a2ui).map(text => [{ text: `    ${text}` }]) : [],
+      }
+    }
+    const lastLine = p.lines[p.lines.length - 1]
+    const { row, under } = message(lastLine, time)
+    return {
+      before: p.lines.slice(0, -1).map(line => message(line, { text: when, ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) })),
+      last: { row: [{ text: '  ' }, time, ...row.slice(2)], under },
     }
   }
 
@@ -311,12 +315,8 @@ export function pills(given: Given): Drawn {
   // "i want controls to just not jump aways from me, i want them to stay where i remember them per mode."
   // 「[Fable 5.2] The row of the +- and the presses is the last of what a collection holds,」
   // 「[Fable 5.2] directly over the row of pills: however many messages stand over it, it is」
-  // 「[Fable 5.2] on the same line of the screen. Each +- stays in the column of its part of」
-  // 「[Fable 5.2] the time, which now stands over it.」
-  const heldRows = (h: Held): [...Piece[][], Controls] => {
-    const controls: Controls = [{ text: '  ' }, ...h.nudges, ...h.presses]
-    return [...h.lines.flatMap(l => [[gap(2), l.time, ...l.rest], ...l.under]), controls]
-  }
+  // 「[Fable 5.2] on the same line of the screen, under the time they belong to.」
+  const heldRows = (h: Held): Piece[][] => [...h.before, h.last].flatMap(m => [m.row, ...m.under])
 
   // "I want the button that makes me be ablet ot merge on pressign twice and the cancel"
   // 「[Opus 5.5] Open, a row a pull request: [merge] [cancel], its checks a segment each, its」
@@ -383,7 +383,9 @@ export function pills(given: Given): Drawn {
     ]),
   }
 
-  return { rows: [...band.above, ...band.held, ...(band.row ? [band.row] : [])], does, fields, over: fields.length ? band.above.length : 0 }
+  // 「[Fable 5.2] Edited, what the open collection holds is the left column, and not a row of the band.」
+  const edited = fields.length > 0
+  return { rows: [...band.above, ...(edited ? [] : band.held), ...(band.row ? [band.row] : [])], does, fields, over: edited ? band.above.length : 0, left: edited ? band.held : [] }
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
@@ -394,6 +396,23 @@ function monthed(at: string, months: number): string {
   const t = new Date(at)
   t.setMonth(t.getMonth() + months)
   return t.toISOString().replace('.000Z', 'Z')
+}
+
+// 「[Fable 5.2] How many lines words take in a room, wrapped at spaces: the rows of the field」
+// 「[Fable 5.2] they are edited in, so they are seen whole. With no room known, two.」
+function linesIn(text: string, room: number): number {
+  if (room < 20) return Math.min(8, Math.max(2, text.split('\n').length))
+  let lines = 0
+  for (const para of text.split('\n')) {
+    let used = 0
+    lines++
+    for (const word of para.split(' ')) {
+      if (used > 0 && used + 1 + word.length > room) { lines++; used = 0 }
+      used += (used > 0 ? 1 : 0) + word.length
+      while (used > room) { lines++; used -= room }
+    }
+  }
+  return Math.min(12, Math.max(1, lines))
 }
 
 // What moves, less the one of this collection.

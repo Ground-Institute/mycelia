@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { Line, Pull, View } from '../types'
-import { pills } from '../hooks/pill'
+import { pills, type Piece } from '../hooks/pill'
 import { DRAWINGS, WORN } from './drawings'
 
 // 「[Fable 5.2] ag draws each situation exactly as its drawing in drawings.ts, to the character.」
@@ -46,21 +46,28 @@ function band(has: Has) {
 
 // 「[Fable 5.2] As band.tsx lays a row out: its pieces, then what a message says beside them,」
 // 「[Fable 5.2] each further line of it under the first.」
+const laid = (rows: Piece[][], beside: string[] = []): string[] => rows.flatMap((row, n) => {
+  const lead = row.filter(p => !p.rest).map(p => p.text).join('')
+  const words = row.filter(p => p.rest).map(p => p.text).join('').split('\n')
+  const lines = words.map((line, i) => ((i === 0 ? lead : ' '.repeat(lead.length)) + line + (i === 0 && beside[n] !== undefined ? `⟦${beside[n]}⟧` : '')).trimEnd())
+  // 「[Fable 5.2] What a piece holds under it: on the next line, from that piece's own column.」
+  let x = 0
+  for (const p of row) {
+    if (p.under) { lines.push(' '.repeat(x) + p.under.map(u => u.text).join('')); break }
+    x += p.text.length
+  }
+  return lines
+})
+// 「[Fable 5.2] Edited, the left column with each field beside its message as ⟦its words⟧.」
 const drawn = (has: Has): string => {
   const b = band(has)
-  const rows = b.rows.map(row => {
-    const lead = row.filter(p => !p.rest).map(p => p.text).join('')
-    return row.filter(p => p.rest).map(p => p.text).join('').split('\n').map((line, i) => ((i === 0 ? lead : ' '.repeat(lead.length)) + line).trimEnd())
-  })
-  // 「[Fable 5.2] A message being edited: its lead, then the field as ⟦its words⟧.」
-  const edited = b.fields.map(f => [`${f.lead.map(p => p.text).join('')}⟦${f.value}⟧`])
-  return [...rows.slice(0, b.over), ...edited, ...rows.slice(b.over)].flat().join('\n')
+  return [...laid(b.rows.slice(0, b.over)), ...laid(b.left, b.fields.map(f => f.value)), ...laid(b.rows.slice(b.over))].join('\n')
 }
 
 // 「[Fable 5.2] What each piece wears, a line a piece that wears anything: its words, then its」
 // 「[Fable 5.2] colour, its background, and bold, dim or inverse.」
 const worn = (has: Has): string =>
-  band(has).rows.flat().filter(p => p.color || p.backgroundColor || p.bold || p.dim || p.inverse)
+  [band(has)].flatMap(b => [...b.rows.slice(0, b.over), ...b.left, ...b.rows.slice(b.over)]).flatMap(row => [...row, ...row.flatMap(p => p.under ?? [])]).filter(p => p.color || p.backgroundColor || p.bold || p.dim || p.inverse)
     .map(p => [JSON.stringify(p.text), p.color ?? '-', p.backgroundColor ?? '-', p.bold ? 'bold' : '', p.dim ? 'dim' : '', p.inverse ? 'inverse' : ''].filter(Boolean).join(' '))
     .join('\n')
 
