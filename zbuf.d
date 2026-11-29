@@ -1,7 +1,7 @@
 module zbuf;
 
-// N is how much it holds; ZBuf is the 4 KiB one. What does not fit is not
-// put, and `over` says so.
+// 「[Opus 5.5] N is how much it holds; ZBuf is the 4 KiB one. What does not fit is not」
+// 「[Opus 5.5] put, and `over` says so.」
 struct ZBufOf(size_t N) {
     char[N] data = 0;
     size_t len;
