@@ -438,7 +438,7 @@ size_t resultUrlInto(const(char)[] host, const(char)[] ticket, char[] dest, bool
 // moment and the words, never the session, which is in the Keychain alone.
 enum SESSION_SAID = ".local/state/ug/session";
 
-// Where mycelia connect asks the running mycelia for its door's address.
+// 「[Opus 5.5] Where mycelia connect asks the running mycelia for its door's address.」
 enum HOME_PATH = "/home";
 
 size_t sessionSaidPathInto(const(char)[] home, char[] dest) {
