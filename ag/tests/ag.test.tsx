@@ -45,6 +45,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
     asked.push([path, headers['X-Ag-Secret'] ?? '', String(e.init?.body ?? '')])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
       : path === '/collected' ? `200\n${ME}\n1000\n${kept}`
+      : path === '/pulls' ? '200\n{"repositories":[]}'
       : refuses ? `409\n${refuses}` : '200\n{}'
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
@@ -660,6 +661,7 @@ function myceliaAnswers(on: Parameters<Parameters<typeof test>[1]>[1], asked: As
     asked.push([path, '', ''])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
       : path === '/collected' ? `200\n${ME}\n1000\n${ANSWER}`
+      : path === '/pulls' ? '200\n{"repositories":[]}'
       : release()
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
@@ -774,17 +776,11 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   on('fs.write', () => ({ value: {} }))
   on('fs.exists', () => ({ value: false }))
   on('fs.read', () => ({ value: '' }))
-  // 「[Opus 5.5] What Provenance said this session is part of, #48 and #47 and no other,」
-  // 「[Opus 5.5] answered after the session started and cleared what was kept from before.」
-  let answered = false
-  on('state.set', ($, e, next) => {
-    if ((e as { key?: string }).key === 'mine') answered = true
-    return next(e)
-  })
-  on('state.get', ($, e, next) => (e as { key?: string }).key === 'mine' && answered ? { value: { value: ['Ground-Institute/laye#48', 'Ground-Institute/laye#47'], version: 99 } } : next(e))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://mycelia', '')
-    const text = path === '/pair' ? '200\n' + 'a'.repeat(64) : path === '/collected' ? `200\n${ME}\n1000\n{"collected":[]}` : '200\n{}'
+    // 「[Opus 5.5] Provenance, through mycelia: this session is part of #48 and #47, and no other.」
+    const text = path === '/pair' ? '200\n' + 'a'.repeat(64) : path === '/collected' ? `200\n${ME}\n1000\n{"collected":[]}`
+      : path === '/pulls' ? '200\n{"session":"sid","repositories":[{"repo":"Ground-Institute/laye","pulls":[{"number":"48"},{"number":"47"}]}],"unread":[]}' : '200\n{}'
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))

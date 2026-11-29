@@ -109,6 +109,9 @@ private extern (C) size_t intoSink(char* ptr, size_t size, size_t nmemb, void* u
 struct ToNode {
     // The key that signs: ~/.qntx/key when null, a session's own when it names one (naming.d).
     const(char)* key;
+    // 「[Opus 5.5] The origin the signature is for, when the node is reached at another: k is」
+    // 「[Opus 5.5] reached at https://k.sbvh.nl and holds a signature to its own public origin.」
+    const(char)[] audience;
 }
 
 // One request. `body_` null is a GET. `protocols` is what the url may speak:
@@ -116,7 +119,7 @@ struct ToNode {
 private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
                      const(char)[] token, bool signs, const(char)[] contentType,
                      char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
-                     const(char)* key = null) {
+                     const(char)* key = null, const(char)[] audience = null) {
     Http r;
 
     void say(const(char)[] s) {
@@ -148,7 +151,7 @@ private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
     scope (exit) if (headers !is null) curl_slist_free_all(headers);
 
     import signed : authLine;
-    authLine(authZ, url, token, signs, key);
+    authLine(authZ, url, token, signs, key, audience);
     if (authZ.len > 0) headers = curl_slist_append(headers, authZ.ptr());
     if (isPost && contentType.length > 0) {
         typeZ.reset();
@@ -234,7 +237,7 @@ Http httpGet(const(char)[] url, const(char)[] token, char[] dest, int timeoutSec
 
 // The same, to a node.
 Http httpGet(const(char)[] url, ToNode node, char[] dest, int timeoutSec = 10) {
-    return perform(url, null, false, null, true, null, dest, timeoutSec, WEB, Abort.init, node.key);
+    return perform(url, null, false, null, true, null, dest, timeoutSec, WEB, Abort.init, node.key, node.audience);
 }
 
 // The same, for a caller that names what the url may speak.

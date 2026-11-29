@@ -5,7 +5,7 @@ import type { Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
-import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf } from './pulls'
+import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -356,7 +356,24 @@ async function askPulls($: EngineInterface, sessionId: string) {
     await update($, refused, () => shown)
     return
   }
-  const named = new Set((await read($, mine)) ?? [])
+  // 「[Opus 5.5] Which are this session's, as Provenance answers, asked of it through mycelia.」
+  const asking = await asked($, '/pulls', { session: sessionId })
+  if ('failure' in asking) {
+    const shown = await errored($, asText(asking.failure), sessionId, JSON.stringify(asking.failure))
+    await update($, refused, () => shown)
+    return
+  }
+  const [, ...said] = asking.answered.split('\n')
+  let keys: string[]
+  try {
+    keys = sessionPulls(said.join('\n'))
+  } catch (unread) {
+    const shown = await errored($, `what Provenance said of this session's pull requests did not read: ${String(unread)}`, sessionId)
+    await update($, refused, () => shown)
+    return
+  }
+  await update($, mine, () => keys)
+  const named = new Set(keys)
   await update($, pulled, () => pulls.filter(p => named.has(keyOf(p))))
 }
 

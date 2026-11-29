@@ -31,6 +31,28 @@ const(char)[] laye() {
     return n > 0 ? e[0 .. n] : null;
 }
 
+// "repo pills with pr per repo in it"
+// 「[Opus 5.5] Where QNTX-Provenance answers which pull requests a session is part of (#76):」
+// 「[Opus 5.5] k, reached at https://k.sbvh.nl, which holds a signature to its own public」
+// 「[Opus 5.5] origin, http://k.localhost:8770. PROVENANCE_HOST and PROVENANCE_AUDIENCE」
+// 「[Opus 5.5] replace them for one process.」
+const(char)[] provenance() {
+    return envOr("PROVENANCE_HOST\0", "https://k.sbvh.nl");
+}
+
+const(char)[] provenanceAudience() {
+    return envOr("PROVENANCE_AUDIENCE\0", "http://k.localhost:8770");
+}
+
+private const(char)[] envOr(string name, const(char)[] otherwise) {
+    import core.stdc.stdlib : getenv;
+    auto e = getenv(name.ptr);
+    if (e is null) return otherwise;
+    size_t n = 0;
+    while (e[n] != 0) n++;
+    return n > 0 ? e[0 .. n] : otherwise;
+}
+
 // The request is made through libcurl in this process, the way ground makes
 // every request of its own. There is no program to find, so no path to pin and
 // no PATH to be wrong about.

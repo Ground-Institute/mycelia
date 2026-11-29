@@ -155,6 +155,44 @@ int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
     return 1;
 }
 
+// "repo pills with pr per repo in it"
+// 「[Opus 5.5] The open pull requests a session is part of, asked of Provenance (QNTX-Provenance」
+// 「[Opus 5.5] #76) by ground's key, for the node's own origin: its answer as it was, or the」
+// 「[Opus 5.5] Error of why not, Provenance's received or mycelia's own (refused.d).」
+int pulls(const(char)[] session, ref Reply reply) {
+    import http : httpGet, ToNode;
+    import probe : provenance, provenanceAudience;
+    import refused : answer, fromPeer, ownError;
+    __gshared zbuf.ZBuf url;
+    url.reset();
+    url.put(provenance());
+    url.put("/api/provenance/pulls?session=");
+    url.put(session);
+    __gshared char[262144] got = void;
+    // The first ask fetches the pull requests' heads into the mirrors: 13 s on k.
+    auto r = httpGet(url.slice(), ToNode(null, provenanceAudience()), got[], 90);
+    char[16] statusAt = 0;
+    if (r.overran) {
+        auto e = ownError(url.slice(), "Provenance's answer was not kept", "it is longer than mycelia keeps of one");
+        answer(reply, "0", e);
+        return 1;
+    }
+    if (r.status == 0) {
+        auto e = ownError(url.slice(), "Provenance was not reached", r.why());
+        answer(reply, "0", e);
+        return 1;
+    }
+    if (r.status >= 200 && r.status < 300) {
+        reply.put(statusText(r.status, statusAt));
+        reply.put("\n");
+        reply.put(got[0 .. r.len]);
+        return 0;
+    }
+    auto e = fromPeer("Provenance", "asked for the session's pull requests from", r.status, got[0 .. r.len]);
+    answer(reply, statusText(r.status, statusAt), e);
+    return 1;
+}
+
 __gshared const(char)[] homeHeld;
 
 // ag asks to press for the person: the person confirms it here, once, with
@@ -513,6 +551,10 @@ extern (C) int main(int argc, char** argv) {
                 if (took == 0) restoreSecrets((cast(const(char)*) kept.ptr)[0 .. n]);
                 fprintf(stderr, "mycelia: %d pairings held again from the Keychain: OSStatus %d %.*s\n",
                     cast(int) pairedCount, took, cast(int) saidOf(took).length, saidOf(took).ptr);
+            }
+            {
+                import mycelia : pullsAsked;
+                pullsAsked = &pulls;
             }
             return myceliaMain(h[0 .. hl], &press, &door, &pair, &collects);
     }

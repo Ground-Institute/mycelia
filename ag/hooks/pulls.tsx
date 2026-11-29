@@ -100,6 +100,20 @@ export const cancelArgv = (p: Pull): string[] => pr(p, 'close')
 // 「[Opus 5.5] A pull request by its key, owner/repo#n.」
 export const keyOf = (p: { repo: string; number: number }): string => `${p.repo}#${p.number}`
 
+// "repo pills with pr per repo in it"
+// 「[Opus 5.5] What Provenance answers (QNTX-Provenance#76, proto/quote.proto Pulls): the」
+// 「[Opus 5.5] repositories a session is part of a pull request in, and each pull request.」
+// 「[Opus 5.5] A number comes as a string, as protojson writes an int64.」
+type Answered76 = { repositories?: Array<{ repo?: string; pulls?: Array<{ number?: number | string }> }>; unread?: string[] }
+
+// 「[Opus 5.5] The session's pull requests, owner/repo#n, as Provenance answered them.」
+export function sessionPulls(answer: string): string[] {
+  const answered = JSON.parse(answer) as Answered76
+  const keys: string[] = []
+  for (const r of answered.repositories ?? []) for (const p of r.pulls ?? []) if (r.repo && p.number !== undefined) keys.push(`${r.repo}#${p.number}`)
+  return keys
+}
+
 // 「[Opus 5.5] A check as its segment: not started, running, done, failed (elements segments.ts).」
 export const SEGMENT: Record<CheckState, string> = { waiting: '░', running: '▒', done: '█', failed: '█' }
 
