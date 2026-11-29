@@ -290,6 +290,6 @@ void authLine(ref ZBuf line, const(char)[] url, const(char)[] token, bool signs,
     import core.stdc.time : time;
     ubyte[JTI_BYTES] jti;
     randombytes_buf(jti.ptr, jti.length);
-    // The signature is for the node's own origin where it names one, else the url's.
+    // 「[Opus 5.5] The signature is for the node's own origin where it names one, else the url's.」
     putSigned(line, audience.length ? audience : url, key, cast(long) time(null), jti[]);
 }
