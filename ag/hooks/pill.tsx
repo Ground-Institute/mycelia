@@ -120,9 +120,18 @@ export type Field = { key: string; label: string; value: string; rows: number; s
 // 「[Fable 5.2] the compiler refuses.」
 declare const made: unique symbol
 type Made<T, K extends string> = T & { readonly [made]: K }
-// 「[Fable 5.2] The +- over each part of a time, and that time, made together by timed().」
-type Nudges = Made<Piece[], 'the +- over a time'>
+// "i want to lock in the Plus minus"
+// 「[Fable 5.2] The + and the - as types: a piece that says exactly '+', one that says exactly」
+// 「[Fable 5.2] '-', and the space after them. A time has one such pair over each of its parts:」
+// 「[Fable 5.2] two for hours and minutes, four when its day is shown. A row that should hold」
+// 「[Fable 5.2] them and holds anything else, in any other order or number, does not compile.」
+type Plus = Piece & { text: '+' }
+type Minus = Piece & { text: '-' }
+type Nudge = [Plus, Minus, { text: ' ' }]
+type Nudges = [...Nudge, ...Nudge] | [...Nudge, ...Nudge, ...Nudge, ...Nudge]
 type Time = Made<Piece, 'a time under its +-'>
+// 「[Fable 5.2] The row of a collection's presses: two in, then the +-, then the presses.」
+type Controls = [{ text: '  ' }, ...Nudges, ...Piece[]]
 // 「[Fable 5.2] The one row of pills, made by pillRow().」
 type PillRow = Made<Piece[], 'the one row of pills'>
 // 「[Fable 5.2] What an open collection holds: its +- lead the row of its presses, and each」
@@ -210,8 +219,13 @@ export function pills(given: Given): Drawn {
       return flashing ? { backgroundColor: moving.up ? YES : NO, color: 'white' } : { backgroundColor: 'white', color: 'black' }
     }
     const at = moving?.until ?? p.at
-    const nudge = (pair: number, up: boolean, minutes: number): Piece =>
-      once(`${'hmdM'[pair]}${up ? '+' : '-'}:${p.key}`, up ? '+' : '-', () => at && given.move(p.key, p.to, pair === 3 ? monthed(at, up ? 1 : -1) : moved(at, minutes), up, pair), lit(pair))
+    const nudge = <S extends '+' | '-'>(pair: number, sign: S, minutes: number): Piece & { text: S } => {
+      const up = sign === '+'
+      does[`${'hmdM'[pair]}${sign}:${p.key}`] = () => at && given.move(p.key, p.to, pair === 3 ? monthed(at, up ? 1 : -1) : moved(at, minutes), up, pair)
+      return { ...lit(pair), text: sign, key: `${'hmdM'[pair]}${sign}:${p.key}` }
+    }
+    // 「[Fable 5.2] The +- over one part of the time: up, down, and the space after.」
+    const over = (pair: number, minutes: number): Nudge => [nudge(pair, '+', minutes), nudge(pair, '-', -minutes), { text: ' ' }]
     // "so, being 'clicked-in', only then you see the full:"
     // "❯ +- +- [now]         [edit]              [cancel]"
     // "  16:25 <-- Shiitake: Some text of Shiitake to us."
@@ -224,11 +238,10 @@ export function pills(given: Given): Drawn {
     // 「[Fable 5.2] The time and the +- over it, made here together and nowhere else.」
     const timed = (): { nudges: Nudges; time: Time } => {
       const when = whenOf(at, now)
-      const over: Piece[] = [
-        ...(when.length > 5 ? [nudge(3, true, 0), nudge(3, false, 0), gap(), nudge(2, true, 1440), nudge(2, false, -1440), gap()] : []),
-        nudge(0, true, 60), nudge(0, false, -60), gap(), nudge(1, true, 5), nudge(1, false, -5), gap(),
-      ]
-      return { nudges: over as Nudges, time: { text: when, ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) } as Time }
+      const nudges: Nudges = when.length > 5
+        ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
+        : [...over(0, 60), ...over(1, 5)]
+      return { nudges, time: { text: when, ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) } as Time }
     }
     const { nudges, time } = timed()
     return {
@@ -284,10 +297,10 @@ export function pills(given: Given): Drawn {
   // 「[Fable 5.2] directly over the row of pills: however many messages stand over it, it is」
   // 「[Fable 5.2] on the same line of the screen. Each +- stays in the column of its part of」
   // 「[Fable 5.2] the time, which now stands over it.」
-  const heldRows = (h: Held): Piece[][] => [
-    ...h.lines.flatMap(l => [[gap(2), l.time, ...l.rest], ...l.under]),
-    [gap(2), ...h.nudges, ...h.presses],
-  ]
+  const heldRows = (h: Held): [...Piece[][], Controls] => {
+    const controls: Controls = [{ text: '  ' }, ...h.nudges, ...h.presses]
+    return [...h.lines.flatMap(l => [[gap(2), l.time, ...l.rest], ...l.under]), controls]
+  }
 
   // "I want the button that makes me be ablet ot merge on pressign twice and the cancel"
   // 「[Opus 5.5] Open, a row a pull request: [merge] [cancel], its checks a segment each, its」

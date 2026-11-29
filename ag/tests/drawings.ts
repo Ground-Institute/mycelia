@@ -7,11 +7,10 @@
 // "  16:25 <-- Shiitake: Some text of Shiitake to us."
 // "not with  ❯"
 //
-// 「[Fable 5.2] The band as the person has it, drawn to the character: each drawing is what」
-// 「[Fable 5.2] ag draws for the situation its name says, and drawn.test.tsx holds ag to it,」
-// 「[Fable 5.2] column for column. This file only grows: CI refuses a change that removes or」
-// 「[Fable 5.2] alters a line of it (.github/workflows/ag.yml), so a drawing here stays.」
-// 「[Fable 5.2] A new thing adds its drawing under the others.」
+// 「[Fable 5.2] What the person does with ag, and what ag then shows: each drawing is what ag」
+// 「[Fable 5.2] draws for the situation its name says, to the character, and drawn.test.tsx」
+// 「[Fable 5.2] holds ag to it. These are true always. When the person changes one, it is」
+// 「[Fable 5.2] changed here, and that is what is true from then on.」
 export const DRAWINGS = {
   'two collections at rest': `
 15:40<-[Shiitake] 16:00->[Shiitake]
@@ -84,7 +83,7 @@ export const DRAWINGS = {
 // "so the greens and the reds i was used to they need to stay"
 // 「[Fable 5.2] What each piece wears in each drawing, a line a piece that wears anything: its」
 // 「[Fable 5.2] words, its colour, its background, then bold, dim or inverse. Held as the」
-// 「[Fable 5.2] drawings are: a colour that changes fails, and a line here is never taken away.」
+// 「[Fable 5.2] drawings are: a colour that changes fails.」
 export const WORN = {
   'two collections at rest': `
 
