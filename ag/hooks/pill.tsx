@@ -34,9 +34,9 @@ export type Given = {
   // A +- press: the collection, on whom, the time it is moved to, up or down, and which +-.
   move: (collection: string, to: string, until: string, up: boolean, pair: number) => unknown
   named: (act: 'take' | 'give' | 'open', session: string) => unknown
-  // The person's open pull requests, and a press on one (pulls.tsx).
+  // 「[Opus 5.5] The person's open pull requests, and a press on one (pulls.tsx).」
   pulls: Pull[]
-  // [merge], [cancel], or open: the pull request on GitHub.
+  // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
   pull: (what: 'merge' | 'cancel', p: Pull) => unknown
   open: (p: Pull) => unknown
 }
