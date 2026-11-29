@@ -185,9 +185,9 @@ test('an open pill holds what the person knows, to the character; esc and the pi
 })
 
 // "the + used to align with the 08"
-// 「[Opus 5.5] The first +- stands under the open pill's hours, the second under its minutes:」
-// 「[Opus 5.5] with a pill before it, and with a day before its time.」
-test('the +- stand under the open pill\'s hours and minutes, wherever the pill is', async ($, on) => {
+// 「[Fable 5.2] The +- stand to the time under them as on a time of today, whatever stands」
+// 「[Fable 5.2] before it: a day before the time moves both the same six columns.」
+test('the +- keep their place over the time under them when the time has its day before it', async ($, on) => {
   const tomorrow = new Date(2026, 10, 15, 8, 0).toISOString()
   const kept = JSON.stringify({ collected: [
     { id: 'c-in', from: 'Shiitake', from_did: 'did:key:z6MkOther', to: 'Mycelia', did: ME, due: at(15, 40), waiting: [
@@ -200,20 +200,30 @@ test('the +- stand under the open pill\'s hours and minutes, wherever the pill i
   engine(on, [], kept)
   const ui = await mounted($)
   const texts = async () => (await pieces(ui)).map(t => t.text)
-  const line = (await texts()).join('')
-  expect(line.startsWith('15:40<-[Shiitake] 11-15.08:00->[Keeper] ')).toBe(true)
 
-  // 「[Opus 5.5] The second pill: its hours are 18 + 6 columns in, after the first pill and MM-DD.」
-  await press(ui, 'pill:c-keeper')
-  let all = await texts()
-  expect(all[all.indexOf('+') - 1]).toBe(' '.repeat(24))
-  expect('15:40<-[Shiitake] 11-15.08:00->[Keeper] '.slice(24, 26)).toBe('08')
-
-  // 「[Opus 5.5] The first pill, today's: under its hours, at the left edge.」
+  // 「[Fable 5.2] Today's: the +- at the left edge, the time two in, as it always was.」
   await press(ui, 'pill:c-in')
-  all = await texts()
+  let all = await texts()
   expect(all[all.indexOf('+') - 1]).toBe(' ')
   expect(all.slice(all.indexOf('+'), all.indexOf('+') + 5).join('')).toBe('+- +-')
+
+  // 「[Fable 5.2] Tomorrow's, the second pill: a +- over month, day, hours and minutes.」
+  await press(ui, 'pill:c-keeper')
+  all = await texts()
+  const from = all.indexOf('+')
+  expect(all.slice(from, from + 11).join('')).toBe('+- +- +- +-')
+  expect(all.join('')).toContain('  11-15.08:00 --> Keeper: for Keeper')
+  // 「[Fable 5.2] Pressed where they stand, on the row under the pills: hours at 6, day at 3,」
+  // 「[Fable 5.2] month at 0, minutes at 9.」
+  const down = (x: number) => ui.pointer({ type: 'down', x, y: 1, button: 'left' }, { in: 'pills' })
+  await down(6)
+  expect((await texts()).includes('11-15.09:00')).toBe(true)
+  await down(3)
+  expect((await texts()).includes('11-16.09:00')).toBe(true)
+  await down(0)
+  expect((await texts()).includes('12-16.09:00')).toBe(true)
+  await down(10)
+  expect((await texts()).includes('12-16.08:55')).toBe(true)
   await ui.unmount()
 })
 

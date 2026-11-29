@@ -1,0 +1,62 @@
+import { expect, test } from 'claude-code/testing'
+
+import type { Line, Pull, View } from '../types'
+import { pills } from '../hooks/pill'
+import { DRAWINGS } from './drawings'
+
+// 「[Fable 5.2] ag draws each situation exactly as its drawing in drawings.ts, to the character.」
+const NOW = new Date(2026, 10, 14, 15, 0).getTime()
+const at = (h: number, m: number) => new Date(2026, 10, 14, h, m).toISOString()
+const ME = 'did:key:z6MkMe'
+
+const IN: Line = { way: 'in', to: ME, due: '15:40', at: at(15, 40), collection: 'c-in', who: 'Shiitake', says: 'hello', id: 'i1' }
+const OUT: Line = { way: 'out', to: 'did:key:z6MkOther', due: '16:00', at: at(16, 0), collection: 'c-out', who: 'Shiitake', says: 'Mycelia here', id: 'o1' }
+const KEEPER: Line = { way: 'out', to: 'did:key:z6MkKeeper', due: '08:00', at: new Date(2026, 10, 15, 8, 0).toISOString(), collection: 'c-keeper', who: 'Keeper', says: 'for Keeper', id: 'k1' }
+const approve = (id: string, says: string): Line => ({ way: 'approve', to: 'did:key:z6MkRamen', due: '', at: at(9, 40), collection: 'c-ramen', who: '', says, id })
+
+const pull = (number: number, title: string, more: Partial<Pull>): Pull => ({ repo: 'Ground-Institute/laye', number, title, url: '', draft: false, createdAt: '', waiting: false, checks: [], base: 'main', head: `b${number}`, ...more })
+const PULLS: Pull[] = [
+  pull(48, 'A wake in the person\'s night rolls over to their 08:00', { checks: [{ name: 'checks', state: 'done' }, { name: 'ios', state: 'done' }] }),
+  pull(47, 'What is done to a Live Activity is told to Provenance', { waiting: true, checks: [{ name: 'checks', state: 'running' }, { name: 'ci/x', state: 'failed' }] }),
+  pull(46, 'a draft', { draft: true, base: 'b47' }),
+]
+
+type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean }
+function drawn(has: Has): string {
+  const nothing = () => undefined
+  const band = pills({
+    lines: has.lines ?? [],
+    forks: has.forks ? [{ session: 'fa8a1589', name: '', title: 'mycelia on k', holds: false }] : [],
+    name: 'Mycelia',
+    here: true,
+    view: has.view ?? {},
+    now: NOW,
+    clock: async () => NOW,
+    set: nothing,
+    act: nothing,
+    move: nothing,
+    named: nothing,
+    pulls: has.pulls ?? [],
+    pull: nothing,
+    open: nothing,
+  })
+  return band.rows.map(row => row.map(p => p.text).join('').trimEnd()).join('\n')
+}
+
+const SITUATIONS: Record<keyof typeof DRAWINGS, Has> = {
+  'two collections at rest': { lines: [IN, OUT] },
+  'a collection of today, open': { lines: [IN, OUT], view: { open: 'c-in' } },
+  'a collection of another day, open: a +- over month, day, hours and minutes': { lines: [IN, KEEPER], view: { open: 'c-keeper' } },
+  'now pressed once': { lines: [IN, OUT], view: { open: 'c-in', armed: { id: 'now:c-in', at: NOW } } },
+  'delete pressed once': { lines: [IN, OUT], view: { open: 'c-in', armed: { id: 'delete:c-in', at: NOW } } },
+  'the arrow of a message pressed once': { lines: [IN, OUT], view: { open: 'c-in', armed: { id: 'arrow:i1', at: NOW } } },
+  'two things to approve': { lines: [approve('r1', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen"), approve('k1', 'admit the key of ramen')] },
+  'a session that branched from this one': { forks: true },
+  'a repository beside a collection, in the one row': { lines: [IN], pulls: PULLS },
+  'a repository open, under the one row': { lines: [IN], pulls: PULLS, view: { open: 'repo:Ground-Institute/laye' } },
+}
+
+for (const [name, drawing] of Object.entries(DRAWINGS))
+  test(`drawn as it is drawn: ${name}`, () => {
+    expect(drawn(SITUATIONS[name as keyof typeof DRAWINGS])).toBe(drawing.slice(1, -1))
+  })

@@ -115,13 +115,30 @@ export type Piece = {
 // A message being edited, in the engine's own field.
 export type Field = { key: string; label: string; value: string; rows: number; save: (says: string) => unknown }
 
+// 「[Fable 5.2] What only one function may make. A value of one of these types exists only」
+// 「[Fable 5.2] because that function made it, so what needs one cannot be built without it:」
+// 「[Fable 5.2] the compiler refuses.」
+declare const made: unique symbol
+type Made<T, K extends string> = T & { readonly [made]: K }
+// 「[Fable 5.2] The +- over each part of a time, and that time, made together by timed().」
+type Nudges = Made<Piece[], 'the +- over a time'>
+type Time = Made<Piece, 'a time under its +-'>
+// 「[Fable 5.2] The one row of pills, made by pillRow().」
+type PillRow = Made<Piece[], 'the one row of pills'>
+// 「[Fable 5.2] What an open collection holds: its +- lead the row of its presses, and each」
+// 「[Fable 5.2] message stands under them with the time first. None is built without Nudges and Time.」
+type Held = { nudges: Nudges; presses: Piece[]; lines: Array<{ time: Time; rest: Piece[]; under: Piece[][] }> }
+// 「[Fable 5.2] The band: what stands above the pills, the one row, what the open pill holds.」
+type Band = { above: Piece[][]; row: PillRow | null; held: Piece[][] }
+
 // What is drawn: the rows, what each press does, and the fields under them.
 export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[] }
 
 export function pills(given: Given): Drawn {
   const { view, now, set, act } = given
   const armed = view.armed !== undefined && now - view.armed.at <= ARMED_FOR_MS ? view.armed.id : undefined
-  const rows: Piece[][] = []
+  const above: Piece[][] = []
+  const rows = above
   const does: Record<string, () => unknown> = {}
   const fields: Field[] = []
 
@@ -174,19 +191,10 @@ export function pills(given: Given): Drawn {
     ])
   }
 
-  // The line of pills: pressed, a pill is the one open; pressed again, it rests.
-  if (all.length > 0) {
-    const row: Piece[] = []
-    for (const p of all) {
-      const open = view.open === p.key
-      row.push(once(`pill:${p.key}`, titleOf(p, now), () => set(open ? {} : { open: p.key }), { bold: open, inverse: open }))
-      row.push(gap())
-    }
-    rows.push(row)
-  }
+  const repos = byRepository(given.pulls)
 
   // What the open pill holds, under the line of pills, as the person knows it.
-  for (const p of all.filter(p => p.key === view.open)) {
+  const collectionHeld = (p: Pill): Held => {
     const moving = view.moving?.[p.key]
     const flashing = moving !== undefined && now - moving.at < FLASH_MS
     // "its the +- its bg that was supposed to change color"
@@ -196,72 +204,78 @@ export function pills(given: Given): Drawn {
     }
     const at = moving?.until ?? p.at
     const nudge = (pair: number, up: boolean, minutes: number): Piece =>
-      once(`${pair === 0 ? 'h' : 'm'}${up ? '+' : '-'}:${p.key}`, up ? '+' : '-', () => at && given.move(p.key, p.to, moved(at, minutes), up, pair), lit(pair))
+      once(`${'hmdM'[pair]}${up ? '+' : '-'}:${p.key}`, up ? '+' : '-', () => at && given.move(p.key, p.to, pair === 3 ? monthed(at, up ? 1 : -1) : moved(at, minutes), up, pair), lit(pair))
     // "the + used to align with the 08"
-    // 「[Opus 5.5] The first +- under the open pill's hours, the second under its minutes:」
-    // 「[Opus 5.5] the pills before it, each and its gap, then MM-DD. when the day is not today.」
-    const before = all.slice(0, all.indexOf(p)).reduce((n, q) => n + titleOf(q, now).length + 1, 0)
-    const day = whenOf(p.at, now).length - 5
-    rows.push([
-      ...(before + day > 0 ? [gap(before + day)] : []),
-      nudge(0, true, 60), nudge(0, false, -60), gap(), nudge(1, true, 5), nudge(1, false, -5), gap(),
-      twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
-      gap(9),
-      once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key })),
-      gap(14),
-      twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
-      gap(),
-      // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
-      once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
-    ])
-    for (const line of p.lines) {
-      // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
-      // "but the invert on the time, you may keep"
-      rows.push([
-        gap(2),
-        { text: whenOf(at, now), ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) },
+    // "AND I WANT PLUS AND MINUS FOR THE DAY AS WELL"
+    // "AND FOR THE MONTH AS WELL"
+    // 「[Fable 5.2] A time with its day before it (MM-DD.HH:MM) has a +- over each of the four,」
+    // 「[Fable 5.2] month, day, hours, minutes, standing to the line under them as the two of a」
+    // 「[Fable 5.2] time of today always did.」
+    // 「[Fable 5.2] The time and the +- over it, made here together and nowhere else.」
+    const timed = (): { nudges: Nudges; time: Time } => {
+      const when = whenOf(at, now)
+      const over: Piece[] = [
+        ...(when.length > 5 ? [nudge(3, true, 0), nudge(3, false, 0), gap(), nudge(2, true, 1440), nudge(2, false, -1440), gap()] : []),
+        nudge(0, true, 60), nudge(0, false, -60), gap(), nudge(1, true, 5), nudge(1, false, -5), gap(),
+      ]
+      return { nudges: over as Nudges, time: { text: when, ...(moving ? { backgroundColor: 'white', color: 'black' } : {}) } as Time }
+    }
+    const { nudges, time } = timed()
+    return {
+      nudges,
+      presses: [
+        twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
+        gap(9),
+        once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key })),
+        gap(14),
+        twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
         gap(),
-        twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
-        { text: line.who, bold: true },
-        { text: ': ' },
-        { text: line.says, dim: true, rest: true },
-      ])
-      // "Getting A2UI pieces to show up in another session from this one"
-      // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
-      if (line.a2ui?.length) for (const text of surfaceLines(line.a2ui)) rows.push([{ text: `    ${text}` }])
-      // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
-      // Edited in the engine's own field, holding what it says: Enter saves
-      // what this one says, and sends nothing.
-      if (view.editing === p.key)
-        fields.push({
-          key: `says:${line.id}`,
-          label: line.who,
-          value: line.says,
-          rows: Math.min(8, Math.max(2, line.says.split('\n').length)),
-          save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
-        })
+        // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
+        once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
+      ],
+      lines: p.lines.map(line => {
+        // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
+        // Edited in the engine's own field, holding what it says: Enter saves
+        // what this one says, and sends nothing.
+        if (view.editing === p.key)
+          fields.push({
+            key: `says:${line.id}`,
+            label: line.who,
+            value: line.says,
+            rows: Math.min(8, Math.max(2, line.says.split('\n').length)),
+            save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
+          })
+        return {
+          time,
+          // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
+          // "but the invert on the time, you may keep"
+          rest: [
+            gap(),
+            twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
+            { text: line.who, bold: true },
+            { text: ': ' },
+            { text: line.says, dim: true, rest: true },
+          ],
+          // "Getting A2UI pieces to show up in another session from this one"
+          // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
+          under: line.a2ui?.length ? surfaceLines(line.a2ui).map(text => [{ text: `    ${text}` }]) : [],
+        }
+      }),
     }
   }
 
-  // 「[Opus 5.5] The repositories after what a collection holds: drawn between, they stood」
-  // 「[Opus 5.5] between a pill and what it opened (2026-11-29, 20:35).」
-  // "repo pills with pr per repo in it, with buttons the way Rubidium has thought it out"
-  // 「[Opus 5.5] A pill a repository, in ag's own form: [laye].」
-  const repos = byRepository(given.pulls)
-  if (repos.length > 0) {
-    const row: Piece[] = []
-    for (const r of repos) {
-      const key = `repo:${r.repo}`
-      const open = view.open === key
-      row.push(once(`pill:${key}`, `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, () => set(open ? {} : { open: key }), { bold: open, inverse: open }))
-      row.push(gap())
-    }
-    rows.push(row)
-  }
+  // 「[Fable 5.2] An open collection laid out: the +- and its presses a row, then each message」
+  // 「[Fable 5.2] two in, its time first. It takes a Held, and so its Nudges and Times.」
+  const heldRows = (h: Held): Piece[][] => [
+    [...h.nudges, ...h.presses],
+    ...h.lines.flatMap(l => [[gap(2), l.time, ...l.rest], ...l.under]),
+  ]
+
   // "I want the button that makes me be ablet ot merge on pressign twice and the cancel"
   // 「[Opus 5.5] Open, a row a pull request: [merge] [cancel], its checks a segment each, its」
   // 「[Opus 5.5] number and title. The checks pressed list them; pressed again, it opens.」
-  for (const r of repos.filter(r => `repo:${r.repo}` === view.open)) {
+  const repoHeld = (r: (typeof repos)[number]): Piece[][] => {
+    const rows: Piece[][] = []
     for (const { pull: p, depth } of r.pulls) {
       const key = keyOf(p)
       const listed = view.checks === key
@@ -293,9 +307,44 @@ export function pills(given: Given): Drawn {
       ])
       if (listed) rows.push([gap(4 + 2 * depth), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
     }
+    return rows
   }
 
-  return { rows, does, fields }
+  // "why is the pr pills and the collection not seen as equal things why they get their own rows"
+  // "that a pill isnt a real thing in ag"
+  // "that there is no row"
+  // 「[Fable 5.2] The pill and its row, drawn here and nowhere else. A pill says its title at」
+  // 「[Fable 5.2] rest; pressed, it is the one open, and what it holds stands directly under」
+  // 「[Fable 5.2] the row; pressed again, it rests. Every pill stands in the one row, in the」
+  // 「[Fable 5.2] order given, a space after each. A new kind of pill is a title and what it」
+  // 「[Fable 5.2] holds, and draws neither row nor pill itself.」
+  const pillRow = (list: PillOf[]): Pick<Band, 'row' | 'held'> => {
+    if (list.length === 0) return { row: null, held: [] }
+    const row = list.flatMap(pill => {
+      const open = view.open === pill.key
+      return [once(`pill:${pill.key}`, pill.title, () => set(open ? {} : { open: pill.key }), { bold: open, inverse: open }), gap()]
+    })
+    return { row: row as PillRow, held: list.find(pill => pill.key === view.open)?.holds() ?? [] }
+  }
+  const band: Band = {
+    above,
+    ...pillRow([
+      ...all.map(c => ({ key: c.key, title: titleOf(c, now), holds: () => heldRows(collectionHeld(c)) })),
+      ...repos.map(r => ({ key: `repo:${r.repo}`, title: `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, holds: () => repoHeld(r) })),
+    ]),
+  }
+
+  return { rows: [...band.above, ...(band.row ? [band.row] : []), ...band.held], does, fields }
+}
+
+// 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
+type PillOf = { key: string; title: string; holds: () => Piece[][] }
+
+// 「[Fable 5.2] A time moved by months, RFC3339 in and out, the day of the month kept.」
+function monthed(at: string, months: number): string {
+  const t = new Date(at)
+  t.setMonth(t.getMonth() + months)
+  return t.toISOString().replace('.000Z', 'Z')
 }
 
 // What moves, less the one of this collection.
