@@ -47,10 +47,16 @@ function band(has: Has) {
 
 // 「[Fable 5.2] As band.tsx lays a row out: its pieces, then what a message says beside them,」
 // 「[Fable 5.2] each further line of it under the first.」
-const drawn = (has: Has): string => band(has).rows.flatMap(row => {
-  const lead = row.filter(p => !p.rest).map(p => p.text).join('')
-  return row.filter(p => p.rest).map(p => p.text).join('').split('\n').map((line, i) => ((i === 0 ? lead : ' '.repeat(lead.length)) + line).trimEnd())
-}).join('\n')
+const drawn = (has: Has): string => {
+  const b = band(has)
+  const rows = b.rows.map(row => {
+    const lead = row.filter(p => !p.rest).map(p => p.text).join('')
+    return row.filter(p => p.rest).map(p => p.text).join('').split('\n').map((line, i) => ((i === 0 ? lead : ' '.repeat(lead.length)) + line).trimEnd())
+  })
+  // 「[Fable 5.2] A message being edited: its lead, then the field as ⟦its words⟧.」
+  const edited = b.fields.map(f => [`${f.lead.map(p => p.text).join('')}⟦${f.value}⟧`])
+  return [...rows.slice(0, b.over), ...edited, ...rows.slice(b.over)].flat().join('\n')
+}
 
 // 「[Fable 5.2] What each piece wears, a line a piece that wears anything: its words, then its」
 // 「[Fable 5.2] colour, its background, and bold, dim or inverse.」

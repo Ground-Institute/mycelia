@@ -78,7 +78,7 @@ export const DRAWINGS = {
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection being edited: [edit] wears what an open pill wears': `
-  15:40 <-- Shiitake:
+  15:40 <-- Shiitake: ⟦hello⟧
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
@@ -176,7 +176,6 @@ export const WORN = {
 "15:40<-[Shiitake]" - - bold inverse
 `,
   'a collection being edited: [edit] wears what an open pill wears': `
-"Shiitake" - - bold
 "[edit]" - - bold inverse
 "15:40<-[Shiitake]" - - bold inverse
 `,

@@ -508,10 +508,17 @@ export const register: Register = on => {
         {/* 「[Fable 5.2] What went wrong stands over the band: its last row, the pills, stays next to the prompt.」 */}
         {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
         {why === null ? null : <Text color="red">{why}</Text>}
-        {/* 「[Fable 5.2] A field typed in stands between the messages and the row of the presses: [edit] opened it at the top of the band, far from both.」 */}
+        {/* 「[Fable 5.2] A message being edited is its time, arrow and who, and the field beside them where its words stood, over the row of the presses.」 */}
         {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}
         {band.fields.map(field => (
-          <Input key={field.key} label={field.label || undefined} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
+          <Box key={field.key} flexDirection="row">
+            <Box flexShrink={0} flexDirection="row">
+              {field.lead.map((p, i) => (
+                <Text key={`l${i}`} color={p.color} backgroundColor={p.backgroundColor} bold={p.bold || undefined}>{p.text}</Text>
+              ))}
+            </Box>
+            <Input key={field.key} label={field.label || undefined} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
+          </Box>
         ))}
         <Client key="pills" module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
       </Box>

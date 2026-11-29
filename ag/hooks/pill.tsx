@@ -116,7 +116,9 @@ export type Piece = {
 }
 
 // A message being edited, in the engine's own field.
-export type Field = { key: string; label: string; value: string; rows: number; save: (says: string) => unknown }
+// 「[Fable 5.2] `lead` is what stands before it on its line: a message edited keeps its time,」
+// 「[Fable 5.2] arrow and who, and its words become the field in the place they were read in.」
+export type Field = { key: string; label: string; value: string; rows: number; save: (says: string) => unknown; lead: Piece[] }
 
 // 「[Fable 5.2] What only one function may make. A value of one of these types exists only」
 // 「[Fable 5.2] because that function made it, so what needs one cannot be built without it:」
@@ -148,8 +150,8 @@ type Held = { nudges: Nudges; presses: Piece[]; lines: Array<{ time: Time; rest:
 type Band = { above: Piece[][]; row: PillRow | null; held: Piece[][] }
 
 // What is drawn: the rows, what each press does, and the fields under them.
-// 「[Fable 5.2] `over` is how many rows stand over a field typed in: the field is drawn after」
-// 「[Fable 5.2] them, directly over the row of the presses, so that row and the pills stay put.」
+// 「[Fable 5.2] `over` is how many rows stand over the messages being edited: each is drawn」
+// 「[Fable 5.2] after them, over the row of the presses, so that row and the pills stay put.」
 export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[]; over: number }
 
 export function pills(given: Given): Drawn {
@@ -264,20 +266,27 @@ export function pills(given: Given): Drawn {
         // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
         once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
       ],
-      lines: p.lines.map(line => {
+      lines: p.lines.flatMap(line => {
         // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
         // Edited in the engine's own field, holding what it says: Enter saves
         // what this one says, and sends nothing.
-        if (view.editing === p.key)
+        // "but it jumps , the text moves after edit which is weird"
+        // 「[Fable 5.2] Edited, the message is not a row of the band: it is its lead and the field」
+        // 「[Fable 5.2] beside it (register.tsx), the words where they stood. Its room is the」
+        // 「[Fable 5.2] room they were wrapped in, so the field is as many lines as they took.」
+        const room = (given.width ?? 0) - (2 + time.text.length + 1 + 4 + line.who.length + 2)
+        if (view.editing === p.key) {
           fields.push({
             key: `says:${line.id}`,
-            // 「[Fable 5.2] No label: who said it stands on the line over the field.」
             label: '',
             value: line.says,
-            rows: Math.min(8, Math.max(2, line.says.split('\n').length)),
+            rows: Math.min(8, Math.max(1, wrapped(line.says, room).split('\n').length)),
             save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
+            lead: [gap(2), time, gap(), { text: p.way === 'in' ? '<-- ' : '--> ' }, { text: line.who, bold: true }, { text: ': ' }],
           })
-        return {
+          return []
+        }
+        return [{
           time,
           // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
           // "but the invert on the time, you may keep"
@@ -286,14 +295,12 @@ export function pills(given: Given): Drawn {
             twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
             { text: line.who, bold: true },
             { text: ': ' },
-            // "why is the text duplicated,"
-            // 「[Fable 5.2] Being edited, what it says stands in the field under it, and only there.」
-            ...(view.editing === p.key ? [] : [{ text: wrapped(line.says, (given.width ?? 0) - (2 + time.text.length + 1 + 4 + line.who.length + 2)), dim: true, rest: true }]),
+            { text: wrapped(line.says, room), dim: true, rest: true },
           ],
           // "Getting A2UI pieces to show up in another session from this one"
           // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
           under: line.a2ui?.length ? surfaceLines(line.a2ui).map(text => [{ text: `    ${text}` }]) : [],
-        }
+        }]
       }),
     }
   }
@@ -378,7 +385,7 @@ export function pills(given: Given): Drawn {
     ]),
   }
 
-  return { rows: [...band.above, ...band.held, ...(band.row ? [band.row] : [])], does, fields, over: fields.length ? band.above.length + band.held.length - 1 : 0 }
+  return { rows: [...band.above, ...band.held, ...(band.row ? [band.row] : [])], does, fields, over: fields.length ? band.above.length : 0 }
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
