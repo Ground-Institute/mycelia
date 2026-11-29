@@ -372,11 +372,12 @@ Kept readKept(const(char)[] home) {
 // With no verb mycelia asks the node, pass after pass. connect sends the
 // person home for the passkey, and the mycelia that is running collects the
 // session the node sends back.
-enum Verb { ask, connect, unknown }
+enum Verb { ask, connect, pulls, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
     if (verb == "connect") return Verb.connect;
+    if (verb == "pulls") return Verb.pulls;
     return Verb.unknown;
 }
 
@@ -655,7 +656,10 @@ alias Pairs = int function(ref Reply reply);
 // 「[Opus 5.5] What ag asks at PULLS_PATH: the open pull requests its session is part of, as」
 // 「[Opus 5.5] Provenance answers them. bin/mycelia.d hands the asking in as it starts.」
 enum PULLS_PATH = "/pulls";
-alias Pulls = int function(const(char)[] session, ref Reply reply);
+// 「[Opus 5.5] Provenance takes 12 s an ask, and mycelia answers one connection at a time: the」
+// 「[Opus 5.5] asking is handed the client and answers it apart, so nothing else waits on it.」
+// 「[Opus 5.5] True when it was handed; false when it was not, said in reply.」
+alias Pulls = bool function(const(char)[] session, int client, ref Reply reply);
 __gshared Pulls pullsAsked;
 
 // How many bytes an HTTP request holds in all, once its headers are read; 0
@@ -751,6 +755,12 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         if (poll(&p, 1, cast(int) left * 1000) <= 0) continue;
         auto c = accept(fd, null, null);
         if (c < 0) continue;
+        {
+            // 「[Opus 5.5] The pull requests answered apart are reaped as they end.」
+            import core.sys.posix.sys.wait : waitpid, WNOHANG;
+            int ended;
+            while (waitpid(-1, &ended, WNOHANG) > 0) {}
+        }
         __gshared char[65536] asked = void;
         size_t n = 0;
         while (n < asked.length) {
@@ -793,7 +803,10 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 auto session = jsonString(req.body_, "session");
                 if (!aSession(session)) refusedHere(reply, req.path, "the pull requests were not asked", "ag names its session, as Claude Code writes its id");
                 else if (pullsAsked is null) refusedHere(reply, req.path, "the pull requests were not asked", "this mycelia asks nobody for them");
-                else pullsAsked(session, reply);
+                else if (pullsAsked(session, c, reply)) {
+                    close(c);
+                    continue;
+                }
             } else if (req.path == AG_COLLECTED) {
                 // Answered whole here: what mycelia keeps is longer than a reply holds.
                 __gshared char[4 << 20] answer = void;

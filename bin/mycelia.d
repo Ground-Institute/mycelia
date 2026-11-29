@@ -159,6 +159,62 @@ int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
 // 「[Opus 5.5] The open pull requests a session is part of, asked of Provenance (QNTX-Provenance」
 // 「[Opus 5.5] #76) by ground's key, for the node's own origin: its answer as it was, or the」
 // 「[Opus 5.5] Error of why not, Provenance's received or mycelia's own (refused.d).」
+// 「[Opus 5.5] ag's ask for the pull requests, handed to `mycelia pulls <session>` with the」
+// 「[Opus 5.5] client as its stdout: it asks Provenance and answers ag, and mycelia goes on.」
+bool pullsApart(const(char)[] session, int client, ref Reply reply) {
+    import core.sys.posix.spawn : posix_spawn, posix_spawn_file_actions_t, posix_spawn_file_actions_init,
+        posix_spawn_file_actions_adddup2, posix_spawn_file_actions_destroy;
+    import core.sys.posix.sys.types : pid_t;
+    import refused : refusedHere;
+    if (self is null) {
+        refusedHere(reply, "/pulls", "the pull requests were not asked", "mycelia does not know where it was started from");
+        return false;
+    }
+    __gshared char[64] sessionZ = 0;
+    if (session.length >= sessionZ.length) {
+        refusedHere(reply, "/pulls", "the pull requests were not asked", "the session is longer than a session id");
+        return false;
+    }
+    import core.stdc.string : memcpy;
+    memcpy(sessionZ.ptr, session.ptr, session.length);
+    sessionZ[session.length] = 0;
+    const(char)*[4] argv = [self, "pulls\0".ptr, sessionZ.ptr, null];
+    posix_spawn_file_actions_t acts;
+    posix_spawn_file_actions_init(&acts);
+    scope (exit) posix_spawn_file_actions_destroy(&acts);
+    posix_spawn_file_actions_adddup2(&acts, client, 1);
+    pid_t pid;
+    auto st = posix_spawn(&pid, self, &acts, null, cast(char**) argv.ptr, environ);
+    if (st != 0) {
+        import core.stdc.string : strerror;
+        auto why = strerror(st);
+        size_t n = 0;
+        while (why[n] != 0) n++;
+        refusedHere(reply, "/pulls", "the pull requests were not asked: mycelia pulls did not start", why[0 .. n]);
+        return false;
+    }
+    return true;
+}
+
+extern (C) __gshared char** environ;
+__gshared const(char)* self;
+
+// 「[Opus 5.5] `mycelia pulls <session>`: Provenance's answer as mycelia answers ag, on stdout.」
+int pullsMain(const(char)[] session) {
+    import core.sys.posix.unistd : write;
+    __gshared Reply reply;
+    reply.reset();
+    pulls(session, reply);
+    __gshared zbuf.ZBuf head;
+    head.reset();
+    head.put("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: ");
+    head.putUint(reply.len);
+    head.put("\r\n\r\n");
+    write(1, head.ptr(), head.len);
+    write(1, reply.ptr(), reply.len);
+    return 0;
+}
+
 int pulls(const(char)[] session, ref Reply reply) {
     import http : httpGet, ToNode;
     import probe : provenance, provenanceAudience;
@@ -512,9 +568,20 @@ extern (C) int main(int argc, char** argv) {
     size_t hl = 0;
     if (h !is null) while (h[hl] != 0) hl++;
     homeHeld = h[0 .. hl];
+    // 「[Opus 5.5] launchd starts mycelia by its whole path: the pulls are asked of that.」
+    if (argc >= 1 && argv[0] !is null && argv[0][0] == '/') self = argv[0];
     final switch (verbOf(verb)) {
         case Verb.connect:
             return connectMain(h[0 .. hl]);
+        case Verb.pulls: {
+            if (argc < 3 || argv[2] is null) {
+                fputs(USAGE.ptr, stderr);
+                return 2;
+            }
+            size_t sl = 0;
+            while (argv[2][sl] != 0) sl++;
+            return pullsMain(argv[2][0 .. sl]);
+        }
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -554,7 +621,7 @@ extern (C) int main(int argc, char** argv) {
             }
             {
                 import mycelia : pullsAsked;
-                pullsAsked = &pulls;
+                pullsAsked = &pullsApart;
             }
             return myceliaMain(h[0 .. hl], &press, &door, &pair, &collects);
     }
@@ -562,4 +629,5 @@ extern (C) int main(int argc, char** argv) {
 
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
+       mycelia pulls <session>   the pull requests Provenance says the session is part of
 ` ~ "\0";
