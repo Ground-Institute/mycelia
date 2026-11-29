@@ -10,6 +10,8 @@ const at = (h: number, m: number) => new Date(2026, 10, 14, h, m).toISOString()
 const ME = 'did:key:z6MkMe'
 
 const IN: Line = { way: 'in', to: ME, due: '15:40', at: at(15, 40), collection: 'c-in', who: 'Shiitake', says: 'hello', id: 'i1' }
+const IN2: Line = { ...IN, says: 'and again', id: 'i2' }
+const IN3: Line = { ...IN, says: 'and once more', id: 'i3' }
 const OUT: Line = { way: 'out', to: 'did:key:z6MkOther', due: '16:00', at: at(16, 0), collection: 'c-out', who: 'Shiitake', says: 'Mycelia here', id: 'o1' }
 const KEEPER: Line = { way: 'out', to: 'did:key:z6MkKeeper', due: '08:00', at: new Date(2026, 10, 15, 8, 0).toISOString(), collection: 'c-keeper', who: 'Keeper', says: 'for Keeper', id: 'k1' }
 const approve = (id: string, says: string): Line => ({ way: 'approve', to: 'did:key:z6MkRamen', due: '', at: at(9, 40), collection: 'c-ramen', who: '', says, id })
@@ -54,6 +56,7 @@ const SITUATIONS: Record<keyof typeof DRAWINGS, Has> = {
   'a session that branched from this one': { forks: true },
   'a repository beside a collection, in the one row': { lines: [IN], pulls: PULLS },
   'a repository open, under the one row': { lines: [IN], pulls: PULLS, view: { open: 'repo:Ground-Institute/laye' } },
+  'three messages in a collection: its +- and presses stay on the line over the pills': { lines: [IN, IN2, IN3, OUT], view: { open: 'c-in' } },
   'something to approve, and pills: the row stays last, next to the prompt': { lines: [approve('k1', 'admit the key of ramen'), IN, OUT] },
 }
 

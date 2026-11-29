@@ -276,9 +276,14 @@ export function pills(given: Given): Drawn {
   // 「[Fable 5.2] directly over its part of the time. Their "not with  ❯" took the glyph away;」
   // 「[Fable 5.2] the build took its two columns with it, and the +- stood two left of the」
   // 「[Fable 5.2] time until now. It takes a Held, and so its Nudges and Times.」
+  // "i want controls to just not jump aways from me, i want them to stay where i remember them per mode."
+  // 「[Fable 5.2] The row of the +- and the presses is the last of what a collection holds,」
+  // 「[Fable 5.2] directly over the row of pills: however many messages stand over it, it is」
+  // 「[Fable 5.2] on the same line of the screen. Each +- stays in the column of its part of」
+  // 「[Fable 5.2] the time, which now stands over it.」
   const heldRows = (h: Held): Piece[][] => [
-    [gap(2), ...h.nudges, ...h.presses],
     ...h.lines.flatMap(l => [[gap(2), l.time, ...l.rest], ...l.under]),
+    [gap(2), ...h.nudges, ...h.presses],
   ]
 
   // "I want the button that makes me be ablet ot merge on pressign twice and the cancel"

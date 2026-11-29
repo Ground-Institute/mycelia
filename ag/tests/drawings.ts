@@ -17,28 +17,28 @@ export const DRAWINGS = {
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection of today, open': `
-  +- +- [now]         [edit]              [delete] [esc]
   15:40 <-- Shiitake: hello
+  +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection of another day, open: a +- over month, day, hours and minutes': `
-  +- +- +- +- [now]         [edit]              [delete] [esc]
   11-15.08:00 --> Keeper: for Keeper
+  +- +- +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 11-15.08:00->[Keeper]
 `,
   'now pressed once': `
-  +- +- [NOW]         [edit]              [delete] [esc]
   15:40 <-- Shiitake: hello
+  +- +- [NOW]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'delete pressed once': `
-  +- +- [now]         [edit]              [DELETE] [esc]
   15:40 <-- Shiitake: hello
+  +- +- [now]         [edit]              [DELETE] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'the arrow of a message pressed once': `
-  +- +- [now]         [edit]              [delete] [esc]
   15:40 XXXXShiitake: hello
+  +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'two things to approve': `
@@ -59,6 +59,13 @@ export const DRAWINGS = {
 `,
   'something to approve, and pills: the row stays last, next to the prompt': `
 [approve] [deny]  admit the key of ramen
+15:40<-[Shiitake] 16:00->[Shiitake]
+`,
+  'three messages in a collection: its +- and presses stay on the line over the pills': `
+  15:40 <-- Shiitake: hello
+  15:40 <-- Shiitake: and again
+  15:40 <-- Shiitake: and once more
+  +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
 } as const
