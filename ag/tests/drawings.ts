@@ -68,4 +68,100 @@ export const DRAWINGS = {
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
+  'the hours + just pressed': `
+  16:40 <-- Shiitake: hello
+  +- +- [now]         [edit]              [delete] [esc]
+15:40<-[Shiitake] 16:00->[Shiitake]
+`,
+  'the minutes - pressed two seconds ago': `
+  15:35 <-- Shiitake: hello
+  +- +- [now]         [edit]              [delete] [esc]
+15:40<-[Shiitake] 16:00->[Shiitake]
+`,
+} as const
+
+// "the color needs to not be something else suddently"
+// "so the greens and the reds i was used to they need to stay"
+// 「[Fable 5.2] What each piece wears in each drawing, a line a piece that wears anything: its」
+// 「[Fable 5.2] words, its colour, its background, then bold, dim or inverse. Held as the」
+// 「[Fable 5.2] drawings are: a colour that changes fails, and a line here is never taken away.」
+export const WORN = {
+  'two collections at rest': `
+
+`,
+  'a collection of today, open': `
+"Shiitake" - - bold
+"hello" - - dim
+"15:40<-[Shiitake]" - - bold inverse
+`,
+  'a collection of another day, open: a +- over month, day, hours and minutes': `
+"Keeper" - - bold
+"for Keeper" - - dim
+"11-15.08:00->[Keeper]" - - bold inverse
+`,
+  'now pressed once': `
+"Shiitake" - - bold
+"hello" - - dim
+"[NOW]" green - bold
+"15:40<-[Shiitake]" - - bold inverse
+`,
+  'delete pressed once': `
+"Shiitake" - - bold
+"hello" - - dim
+"[DELETE]" red - bold
+"15:40<-[Shiitake]" - - bold inverse
+`,
+  'the arrow of a message pressed once': `
+"XXXX" red -
+"Shiitake" - - bold
+"hello" - - dim
+"15:40<-[Shiitake]" - - bold inverse
+`,
+  'two things to approve': `
+"REACH is 'lines:scene' of TOKEN on kapteyn, for ramen" - - bold
+"admit the key of ramen" - - bold
+`,
+  'a session that branched from this one': `
+"● this session" - - bold
+"○ mycelia on k" - - dim
+`,
+  'a repository beside a collection, in the one row': `
+
+`,
+  'a repository open, under the one row': `
+"█" green -
+"█" green -
+"[MERGE]" orange - bold
+"▒" gray -
+"█" red -
+"[laye]" - - bold inverse
+`,
+  'three messages in a collection: its +- and presses stay on the line over the pills': `
+"Shiitake" - - bold
+"hello" - - dim
+"Shiitake" - - bold
+"and again" - - dim
+"Shiitake" - - bold
+"and once more" - - dim
+"15:40<-[Shiitake]" - - bold inverse
+`,
+  'something to approve, and pills: the row stays last, next to the prompt': `
+"admit the key of ramen" - - bold
+`,
+  'the hours + just pressed': `
+"16:40" black white
+"Shiitake" - - bold
+"hello" - - dim
+"+" white green
+"-" white green
+"15:40<-[Shiitake]" - - bold inverse
+`,
+  'the minutes - pressed two seconds ago': `
+"15:35" black white
+"Shiitake" - - bold
+"hello" - - dim
+"+" black white
+"-" black white
+"15:40<-[Shiitake]" - - bold inverse
+`,
 } as const

@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Line, Pull, View } from '../types'
 import { pills } from '../hooks/pill'
-import { DRAWINGS } from './drawings'
+import { DRAWINGS, WORN } from './drawings'
 
 // 「[Fable 5.2] ag draws each situation exactly as its drawing in drawings.ts, to the character.」
 const NOW = new Date(2026, 10, 14, 15, 0).getTime()
@@ -24,9 +24,9 @@ const PULLS: Pull[] = [
 ]
 
 type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean }
-function drawn(has: Has): string {
+function band(has: Has) {
   const nothing = () => undefined
-  const band = pills({
+  return pills({
     lines: has.lines ?? [],
     forks: has.forks ? [{ session: 'fa8a1589', name: '', title: 'mycelia on k', holds: false }] : [],
     name: 'Mycelia',
@@ -42,10 +42,19 @@ function drawn(has: Has): string {
     pull: nothing,
     open: nothing,
   })
-  return band.rows.map(row => row.map(p => p.text).join('').trimEnd()).join('\n')
 }
 
-const SITUATIONS: Record<keyof typeof DRAWINGS, Has> = {
+const drawn = (has: Has): string => band(has).rows.map(row => row.map(p => p.text).join('').trimEnd()).join('\n')
+
+// 「[Fable 5.2] What each piece wears, a line a piece that wears anything: its words, then its」
+// 「[Fable 5.2] colour, its background, and bold, dim or inverse.」
+const worn = (has: Has): string =>
+  band(has).rows.flat().filter(p => p.color || p.backgroundColor || p.bold || p.dim || p.inverse)
+    .map(p => [JSON.stringify(p.text), p.color ?? '-', p.backgroundColor ?? '-', p.bold ? 'bold' : '', p.dim ? 'dim' : '', p.inverse ? 'inverse' : ''].filter(Boolean).join(' '))
+    .join('\n')
+
+
+const SITUATIONS: Record<string, Has> = {
   'two collections at rest': { lines: [IN, OUT] },
   'a collection of today, open': { lines: [IN, OUT], view: { open: 'c-in' } },
   'a collection of another day, open: a +- over month, day, hours and minutes': { lines: [IN, KEEPER], view: { open: 'c-keeper' } },
@@ -58,9 +67,16 @@ const SITUATIONS: Record<keyof typeof DRAWINGS, Has> = {
   'a repository open, under the one row': { lines: [IN], pulls: PULLS, view: { open: 'repo:Ground-Institute/laye' } },
   'three messages in a collection: its +- and presses stay on the line over the pills': { lines: [IN, IN2, IN3, OUT], view: { open: 'c-in' } },
   'something to approve, and pills: the row stays last, next to the prompt': { lines: [approve('k1', 'admit the key of ramen'), IN, OUT] },
+  'the hours + just pressed': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(16, 40), at: NOW, up: true, pair: 0 } } } },
+  'the minutes - pressed two seconds ago': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(15, 35), at: NOW - 2000, up: false, pair: 1 } } } },
 }
 
 for (const [name, drawing] of Object.entries(DRAWINGS))
   test(`drawn as it is drawn: ${name}`, () => {
-    expect(drawn(SITUATIONS[name as keyof typeof DRAWINGS])).toBe(drawing.slice(1, -1))
+    expect(drawn(SITUATIONS[name])).toBe(drawing.slice(1, -1))
+  })
+
+for (const [name, wear] of Object.entries(WORN))
+  test(`worn as it is worn: ${name}`, () => {
+    expect(worn(SITUATIONS[name])).toBe(wear.slice(1, -1))
   })
