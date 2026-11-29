@@ -24,6 +24,8 @@ export type Moving = { to: string; until: string; at: number; up: boolean; pair:
 // What of the pills is pressed: the one open, the press armed and when, the
 // time each collection is moved to and not yet held at, the pill edited.
 export type View = { open?: string; armed?: { id: string; at: number }; moving?: Record<string, Moving>; editing?: string; drawn?: number
+  // 「[Opus 5.5] The pull requests [merge] was pressed on once, by key: drawn green.」
+  merging?: Record<string, true>
   // 「[Opus 5.5] The pull request whose checks are listed, by its key.」
   checks?: string }
 

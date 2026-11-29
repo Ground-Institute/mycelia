@@ -89,12 +89,13 @@ export function byRepository(pulls: Pull[]): Array<{ repo: string; pulls: Pull[]
 // "When i press Merge Twice i expect it to force through"
 // 「[Opus 5.5] [merge] pressed: merges when the checks pass; pressed again while that」
 // 「[Opus 5.5] waits, forced through.」
-export function mergeArgv(p: Pull): string[] {
-  return p.waiting ? pr(p, 'merge', '--merge', '--admin', '--delete-branch') : pr(p, 'merge', '--merge', '--auto', '--delete-branch')
+export function mergeArgv(p: Pull, force: boolean): string[] {
+  return force ? pr(p, 'merge', '--merge', '--admin', '--delete-branch') : pr(p, 'merge', '--merge', '--auto', '--delete-branch')
 }
 
-// 「[Opus 5.5] [cancel] pressed: the merge that waits is cancelled.」
-export const cancelArgv = (p: Pull): string[] => pr(p, 'merge', '--disable-auto')
+// "yes, cancel you need to press on twice"
+// 「[Opus 5.5] [cancel] pressed twice: the pull request is closed, and a merge that waited with it.」
+export const cancelArgv = (p: Pull): string[] => pr(p, 'close')
 
 // 「[Opus 5.5] A pull request by its key, owner/repo#n.」
 export const keyOf = (p: { repo: string; number: number }): string => `${p.repo}#${p.number}`

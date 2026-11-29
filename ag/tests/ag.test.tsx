@@ -757,15 +757,15 @@ test('GitHub\'s answer is read as pull requests, checks and a waiting merge with
   expect(running.waiting).toBe(true)
 })
 
-test('[merge] merges when the checks pass; pressed again while that waits, it forces through', () => {
-  const [green, waiting] = pullsOf(TWO_PULLS)
-  expect(mergeArgv(green)).toEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
-  expect(mergeArgv(waiting)).toEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+test('[merge] merges when the checks pass; pressed again, it forces through', () => {
+  const [green] = pullsOf(TWO_PULLS)
+  expect(mergeArgv(green, false)).toEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
+  expect(mergeArgv(green, true)).toEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
 })
 
-test('[cancel] cancels the merge that waits', () => {
+test('[cancel] closes the pull request', () => {
   const [, waiting] = pullsOf(TWO_PULLS)
-  expect(cancelArgv(waiting)).toEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--disable-auto'])
+  expect(cancelArgv(waiting)).toEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
 })
 
 test('a repository this session has a pull request in is a pill; open, a row each: [merge] [cancel], its checks, its number and title', async ($, on) => {
@@ -801,10 +801,20 @@ test('a repository this session has a pull request in is a pill; open, a row eac
 
   await press(ui, 'merge:Ground-Institute/laye#48')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
+  // "and merge should be green after press 1"
+  expect(await worn(ui, '[MERGE]', 0)).toEqual([undefined, 'green'])
+  await press(ui, 'merge:Ground-Institute/laye#48')
+  expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+  // 「[Opus 5.5] #47's merge already waits, with a check running and one failed: orange.」
+  expect(await worn(ui, '[MERGE]', 1)).toEqual([undefined, 'orange'])
   await press(ui, 'merge:Ground-Institute/laye#47')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+  // "yes, cancel you need to press on twice"
   await press(ui, 'cancel:Ground-Institute/laye#47')
-  expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--disable-auto'])
+  expect(ran.some(argv => argv[2] === 'close')).toBe(false)
+  expect(await worn(ui, '[CANCEL]')).toEqual([undefined, 'red'])
+  await press(ui, 'cancel:Ground-Institute/laye#47')
+  expect(ran).toContainEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
   await press(ui, 'checks:Ground-Institute/laye#48')
   expect(await has(ui, ' checks   ')).toBe(true)
   await press(ui, 'checks:Ground-Institute/laye#48')

@@ -362,8 +362,8 @@ async function askPulls($: EngineInterface, sessionId: string) {
 
 // "When i press Merge Twice i expect it to force through"
 // 「[Opus 5.5] [merge] or [cancel], done by gh as the person, and GitHub asked again.」
-async function onPull($: EngineInterface, what: 'merge' | 'cancel', p: Pull, sessionId: string) {
-  const argv = what === 'merge' ? mergeArgv(p) : cancelArgv(p)
+async function onPull($: EngineInterface, what: 'merge' | 'force' | 'cancel', p: Pull, sessionId: string) {
+  const argv = what === 'cancel' ? cancelArgv(p) : mergeArgv(p, what === 'force')
   const r = await $.process.run(argv, { timeoutMs: 60000 })
   const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
   await update($, refused, () => shown)
