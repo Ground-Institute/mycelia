@@ -238,7 +238,7 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   engine(on, [], ANSWER, asked, true)
   const clock = mock.clock(on, { now: NOW })
   const ui = await mounted($)
-  const down = (x: number, y: number) => ui.pointer({ type: 'down', x, y, button: 'left' }, { in: 'pills' })
+  const down = (x: number, y: number) => ui.pointer({ type: 'down', x, y, button: 'left', in: 'pills' })
 
   // The pill opens as the mouse goes down; moving and letting go do nothing more.
   await down(3, 0)
@@ -261,7 +261,9 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   expect(await has(ui, '[NOW]')).toBe(true)
   await down(22, 1)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeDefined()
-  await down(22, 1)
+  // 「[Fable 5.2] The field stands over the row of the presses, which is now the first row drawn under it; [edit] wears what an open pill wears.」
+  expect((await pieces(ui)).find(t => t.text === '[edit]')?.props.inverse).toBe(true)
+  await down(22, 0)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
   await down(42, 1)
   expect(await has(ui, '[DELETE]')).toBe(true)

@@ -67,6 +67,7 @@ const SITUATIONS: Record<string, Has> = {
   'a repository open, under the one row': { lines: [IN], pulls: PULLS, view: { open: 'repo:Ground-Institute/laye' } },
   'three messages in a collection: its +- and presses stay on the line over the pills': { lines: [IN, IN2, IN3, OUT], view: { open: 'c-in' } },
   'something to approve, and pills: the row stays last, next to the prompt': { lines: [approve('k1', 'admit the key of ramen'), IN, OUT] },
+  'a collection being edited: [edit] wears what an open pill wears': { lines: [IN, OUT], view: { open: 'c-in', editing: 'c-in' } },
   'the hours + just pressed': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(16, 40), at: NOW, up: true, pair: 0 } } } },
   'the minutes - pressed two seconds ago': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(15, 35), at: NOW - 2000, up: false, pair: 1 } } } },
 }

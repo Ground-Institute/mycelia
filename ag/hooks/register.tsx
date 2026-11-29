@@ -500,13 +500,15 @@ export const register: Register = on => {
     const band = await drawn($, sessionId)
     return (
       <Box flexDirection="column">
-        {/* 「[Fable 5.2] What went wrong and a field typed in stand over the band: its last row, the pills, stays next to the prompt.」 */}
+        {/* 「[Fable 5.2] What went wrong stands over the band: its last row, the pills, stays next to the prompt.」 */}
         {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
         {why === null ? null : <Text color="red">{why}</Text>}
+        {/* 「[Fable 5.2] A field typed in stands between the messages and the row of the presses: [edit] opened it at the top of the band, far from both.」 */}
+        {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}
         {band.fields.map(field => (
           <Input key={field.key} label={field.label} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
         ))}
-        <Client key="pills" module="./band.tsx" props={{ rows: band.rows }} />
+        <Client key="pills" module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
       </Box>
     )
   })

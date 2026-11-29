@@ -145,7 +145,9 @@ type Held = { nudges: Nudges; presses: Piece[]; lines: Array<{ time: Time; rest:
 type Band = { above: Piece[][]; row: PillRow | null; held: Piece[][] }
 
 // What is drawn: the rows, what each press does, and the fields under them.
-export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[] }
+// 「[Fable 5.2] `over` is how many rows stand over a field typed in: the field is drawn after」
+// 「[Fable 5.2] them, directly over the row of the presses, so that row and the pills stay put.」
+export type Drawn = { rows: Piece[][]; does: Record<string, () => unknown>; fields: Field[]; over: number }
 
 export function pills(given: Given): Drawn {
   const { view, now, set, act } = given
@@ -249,7 +251,10 @@ export function pills(given: Given): Drawn {
       presses: [
         twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
         gap(9),
-        once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key })),
+        // "why do the highting ui hint for the pil but not for the edit"
+        // "arent they like the same thing"
+        // 「[Fable 5.2] Open, [edit] wears what an open pill wears.」
+        once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key }), view.editing === p.key ? { bold: true, inverse: true } : {}),
         gap(14),
         twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
         gap(),
@@ -367,7 +372,7 @@ export function pills(given: Given): Drawn {
     ]),
   }
 
-  return { rows: [...band.above, ...band.held, ...(band.row ? [band.row] : [])], does, fields }
+  return { rows: [...band.above, ...band.held, ...(band.row ? [band.row] : [])], does, fields, over: fields.length ? band.above.length + band.held.length - 1 : 0 }
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」

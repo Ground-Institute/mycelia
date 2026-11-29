@@ -77,6 +77,11 @@ export const DRAWINGS = {
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
+  'a collection being edited: [edit] wears what an open pill wears': `
+  15:40 <-- Shiitake: hello
+  +- +- [now]         [edit]              [delete] [esc]
+15:40<-[Shiitake] 16:00->[Shiitake]
+`,
 } as const
 
 // "the color needs to not be something else suddently"
@@ -161,6 +166,12 @@ export const WORN = {
 "hello" - - dim
 "+" black white
 "-" black white
+"15:40<-[Shiitake]" - - bold inverse
+`,
+  'a collection being edited: [edit] wears what an open pill wears': `
+"Shiitake" - - bold
+"hello" - - dim
+"[edit]" - - bold inverse
 "15:40<-[Shiitake]" - - bold inverse
 `,
 } as const
