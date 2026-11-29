@@ -202,12 +202,12 @@ export function pills(given: Given): Drawn {
   // 「[Opus 5.5] Open, a row a pull request: [merge] [cancel], its checks a segment each, its」
   // 「[Opus 5.5] number and title. The checks pressed list them; pressed again, it opens.」
   for (const r of repos.filter(r => `repo:${r.repo}` === view.open)) {
-    for (const p of r.pulls) {
+    for (const { pull: p, depth } of r.pulls) {
       const key = keyOf(p)
       const listed = view.checks === key
       const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? 'white' : 'gray' })
       rows.push([
-        gap(2),
+        gap(2 + 2 * depth),
         // "because you cant merghe a draft"
         p.draft
           ? once(`ready:${key}`, '[ready]', () => given.pull('ready', p))
@@ -229,7 +229,7 @@ export function pills(given: Given): Drawn {
         gap(),
         { text: p.title, rest: true },
       ])
-      if (listed) rows.push([gap(4), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
+      if (listed) rows.push([gap(4 + 2 * depth), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
     }
   }
 
