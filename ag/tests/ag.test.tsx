@@ -219,7 +219,7 @@ test('the +- keep their place over the time under them when the time has its day
   expect(all.join('')).toContain('  11-15.08:00 --> Keeper: for Keeper')
   // 「[Fable 5.2] Pressed where they stand, each over its part of 11-15.08:00 two in: hours at」
   // 「[Fable 5.2] 8, day at 5, month at 2, minutes at 11.」
-  const down = (x: number) => ui.pointer({ type: 'down', x, y: 1, button: 'left' }, { in: 'pills' })
+  const down = (x: number) => ui.pointer({ type: 'down', x, y: 0, button: 'left' }, { in: 'pills' })
   await down(8)
   expect((await texts()).includes('11-15.09:00')).toBe(true)
   await down(5)
@@ -245,30 +245,30 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   await ui.pointer({ type: 'move', x: 5, y: 0, button: 'left' }, { in: 'pills' })
   await ui.pointer({ type: 'up', x: 5, y: 0, button: 'left' }, { in: 'pills' })
   expect(await has(ui, '[now]')).toBe(true)
-  // The row under the line of pills, at the columns it always had.
-  await down(2, 1)
+  // 「[Fable 5.2] The +- row is the first of what the open pill holds, over the row of pills.」
+  await down(2, 0)
   expect(await has(ui, '16:40')).toBe(true)
-  await down(3, 1)
+  await down(3, 0)
   expect(await has(ui, '15:40')).toBe(true)
-  await down(5, 1)
+  await down(5, 0)
   expect(await has(ui, '15:45')).toBe(true)
-  await down(6, 1)
+  await down(6, 0)
   expect(await has(ui, '15:40')).toBe(true)
   // Between the two +- nothing is pressed.
-  await down(4, 1)
+  await down(4, 0)
   expect(await has(ui, '15:40')).toBe(true)
-  await down(8, 1)
+  await down(8, 0)
   expect(await has(ui, '[NOW]')).toBe(true)
-  await down(22, 1)
+  await down(22, 0)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeDefined()
-  await down(22, 1)
+  await down(22, 0)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
-  await down(42, 1)
+  await down(42, 0)
   expect(await has(ui, '[DELETE]')).toBe(true)
-  // The arrow of the message, after its time: once is XXXX.
-  await down(8, 2)
+  // The arrow of the message, after its time, on the line under the +-: once is XXXX.
+  await down(8, 1)
   expect(await has(ui, 'XXXX')).toBe(true)
-  await down(51, 1)
+  await down(51, 0)
   expect(await has(ui, '[now]')).toBe(false)
   await clock.advance(60000)
   expect(asked.some(a => a[0].startsWith('/api/collected/'))).toBe(false)
@@ -863,7 +863,7 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   // 「[Opus 5.5] A click on a segment of the strip, where it is drawn, is the strip's press:」
   // 「[Opus 5.5] row 1 is #48's, and its strip starts at column 20.」
   expect(await rowOf(ui, '  ', '#48')).toBe('  [merge] [cancel]  [██] #48')
-  await ui.pointer({ type: 'down', x: 22, y: 1, button: 'left' }, { in: 'pills' })
+  await ui.pointer({ type: 'down', x: 22, y: 0, button: 'left' }, { in: 'pills' })
   expect(await has(ui, ' checks   ')).toBe(true)
   await press(ui, 'checks:Ground-Institute/laye#48')
 

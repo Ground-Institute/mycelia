@@ -54,6 +54,7 @@ const SITUATIONS: Record<keyof typeof DRAWINGS, Has> = {
   'a session that branched from this one': { forks: true },
   'a repository beside a collection, in the one row': { lines: [IN], pulls: PULLS },
   'a repository open, under the one row': { lines: [IN], pulls: PULLS, view: { open: 'repo:Ground-Institute/laye' } },
+  'something to approve, and pills: the row stays last, next to the prompt': { lines: [approve('k1', 'admit the key of ramen'), IN, OUT] },
 }
 
 for (const [name, drawing] of Object.entries(DRAWINGS))

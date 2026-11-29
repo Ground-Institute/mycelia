@@ -128,7 +128,11 @@ type PillRow = Made<Piece[], 'the one row of pills'>
 // 「[Fable 5.2] What an open collection holds: its +- lead the row of its presses, and each」
 // 「[Fable 5.2] message stands under them with the time first. None is built without Nudges and Time.」
 type Held = { nudges: Nudges; presses: Piece[]; lines: Array<{ time: Time; rest: Piece[]; under: Piece[][] }> }
-// 「[Fable 5.2] The band: what stands above the pills, the one row, what the open pill holds.」
+// "the pills bar should just stay at one row position"
+// "it has to be in one position, closest tot he normal prompt input area"
+// 「[Fable 5.2] The band: the one row of pills is its last row, next to the prompt, where it」
+// 「[Fable 5.2] stays. What the open pill holds stands over it, and over that what waits to」
+// 「[Fable 5.2] be approved and the forks: whatever comes and goes does so above the row.」
 type Band = { above: Piece[][]; row: PillRow | null; held: Piece[][] }
 
 // What is drawn: the rows, what each press does, and the fields under them.
@@ -340,7 +344,7 @@ export function pills(given: Given): Drawn {
     ]),
   }
 
-  return { rows: [...band.above, ...(band.row ? [band.row] : []), ...band.held], does, fields }
+  return { rows: [...band.above, ...band.held, ...(band.row ? [band.row] : [])], does, fields }
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」

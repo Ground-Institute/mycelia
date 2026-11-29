@@ -17,29 +17,29 @@ export const DRAWINGS = {
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection of today, open': `
-15:40<-[Shiitake] 16:00->[Shiitake]
   +- +- [now]         [edit]              [delete] [esc]
   15:40 <-- Shiitake: hello
+15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection of another day, open: a +- over month, day, hours and minutes': `
-15:40<-[Shiitake] 11-15.08:00->[Keeper]
   +- +- +- +- [now]         [edit]              [delete] [esc]
   11-15.08:00 --> Keeper: for Keeper
+15:40<-[Shiitake] 11-15.08:00->[Keeper]
 `,
   'now pressed once': `
-15:40<-[Shiitake] 16:00->[Shiitake]
   +- +- [NOW]         [edit]              [delete] [esc]
   15:40 <-- Shiitake: hello
+15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'delete pressed once': `
-15:40<-[Shiitake] 16:00->[Shiitake]
   +- +- [now]         [edit]              [DELETE] [esc]
   15:40 <-- Shiitake: hello
+15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'the arrow of a message pressed once': `
-15:40<-[Shiitake] 16:00->[Shiitake]
   +- +- [now]         [edit]              [delete] [esc]
   15:40 XXXXShiitake: hello
+15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'two things to approve': `
 [approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
@@ -52,9 +52,13 @@ export const DRAWINGS = {
 15:40<-[Shiitake] [laye]
 `,
   'a repository open, under the one row': `
-15:40<-[Shiitake] [laye]
   [merge] [cancel]  [██] #48 A wake in the person's night rolls over to their 08:00
   [MERGE] [cancel]  [▒█] #47 What is done to a Live Activity is told to Provenance
     [ready] [cancel]  [] #46 a draft
+15:40<-[Shiitake] [laye]
+`,
+  'something to approve, and pills: the row stays last, next to the prompt': `
+[approve] [deny]  admit the key of ramen
+15:40<-[Shiitake] 16:00->[Shiitake]
 `,
 } as const
