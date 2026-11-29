@@ -205,7 +205,8 @@ export function pills(given: Given): Drawn {
     for (const { pull: p, depth } of r.pulls) {
       const key = keyOf(p)
       const listed = view.checks === key
-      const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? 'white' : 'gray' })
+      // "and visually: that checks look green, and a failed check red"
+      const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? YES : 'gray' })
       rows.push([
         gap(2 + 2 * depth),
         // "because you cant merghe a draft"
@@ -222,7 +223,8 @@ export function pills(given: Given): Drawn {
         gap(),
         twice(`cancel:${key}`, '[cancel]', '[CANCEL]', NO, () => given.pull('cancel', p)),
         gap(2),
-        once(`checks:${key}`, `[${p.checks.map(c => SEGMENT[c.state]).join('')}]`, () => (listed ? given.open(p) : set({ ...view, checks: key }))),
+        // 「[Opus 5.5] The strip a piece a segment, each in its colour, the whole of it one press.」
+        ...[{ text: '[' }, ...p.checks.map(c => ({ text: SEGMENT[c.state], ...segment(c) })), { text: ']' }].map(piece => once(`checks:${key}`, piece.text, () => (listed ? given.open(p) : set({ ...view, checks: key })), piece)),
         gap(),
         // "clicking on the #48 here should open the pr itself in the browser in case i do want to see it as a diff"
         once(`number:${key}`, `#${p.number}`, () => given.open(p)),

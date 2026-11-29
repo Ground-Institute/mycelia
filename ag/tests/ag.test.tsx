@@ -809,7 +809,16 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   await press(ui, 'pill:repo:Ground-Institute/laye')
   expect(await has(ui, '[merge]')).toBe(true)
   expect(await has(ui, '[cancel]')).toBe(true)
-  expect(await has(ui, '[██]')).toBe(true)
+  // "and visually: that checks look green, and a failed check red"
+  expect(await rowOf(ui, '[', ']')).toContain('[██]')
+  expect((await pieces(ui)).filter(t => t.text === '█').map(t => t.props.color)).toContain('green')
+  expect((await pieces(ui)).filter(t => t.text === '█').map(t => t.props.color)).toContain('red')
+  // 「[Opus 5.5] A click on a segment of the strip, where it is drawn, is the strip's press:」
+  // 「[Opus 5.5] row 1 is #48's, and its strip starts at column 20.」
+  expect(await rowOf(ui, '  ', '#48')).toBe('  [merge] [cancel]  [██] #48')
+  await ui.pointer({ type: 'down', x: 22, y: 1, button: 'left' }, { in: 'pills' })
+  expect(await has(ui, ' checks   ')).toBe(true)
+  await press(ui, 'checks:Ground-Institute/laye#48')
 
   // "if a PR is a Draft, the button that needs to be pressed first should be called [ready] and it should undraft it."
   expect(await has(ui, '[ready]')).toBe(true)
@@ -838,7 +847,6 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   await press(ui, 'cancel:Ground-Institute/laye#47')
   expect(ran).toContainEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
   await press(ui, 'checks:Ground-Institute/laye#48')
-  expect(await has(ui, ' checks   ')).toBe(true)
   await press(ui, 'checks:Ground-Institute/laye#48')
   expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
   // "clicking on the #48 here should open the pr itself in the browser"
