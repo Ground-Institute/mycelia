@@ -16,7 +16,7 @@ export const PULLS_QUERY = `query {
   search(query: "is:pr is:open author:@me archived:false", type: ISSUE, first: 100) {
     nodes {
       ... on PullRequest {
-        number title url isDraft createdAt
+        number title url isDraft createdAt baseRefName headRefName
         autoMergeRequest { enabledAt }
         repository { nameWithOwner }
         commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 50) { nodes {
@@ -49,7 +49,7 @@ export function checkOf(c: Context): Check {
 
 type Answered = {
   data?: { search?: { nodes?: Array<{
-    number?: number; title?: string; url?: string; isDraft?: boolean; createdAt?: string
+    number?: number; title?: string; url?: string; isDraft?: boolean; createdAt?: string; baseRefName?: string; headRefName?: string
     autoMergeRequest?: { enabledAt?: string } | null
     repository?: { nameWithOwner?: string }
     commits?: { nodes?: Array<{ commit?: { statusCheckRollup?: { contexts?: { nodes?: Context[] } } | null } }> }
@@ -72,19 +72,50 @@ export function pullsOf(answer: string): Pull[] {
       createdAt: n.createdAt ?? '',
       waiting: Boolean(n.autoMergeRequest),
       checks: contexts.map(checkOf),
+      base: n.baseRefName ?? '',
+      head: n.headRefName ?? '',
     })
   }
   return pulls
 }
 
-// 「[Opus 5.5] A pill a repository; the pills by repository name, the newest pull request first in each.」
-export function byRepository(pulls: Pull[]): Array<{ repo: string; pulls: Pull[] }> {
+// "yes, its more clear and doesnt require the reader to remember what is targetting what"
+// 「[Opus 5.5] A pill a repository, by name. In each, the pull requests as they stack: one」
+// 「[Opus 5.5] whose base is another's head stands under it, a step in; the newest first.」
+export function byRepository(pulls: Pull[]): Array<{ repo: string; pulls: Array<{ pull: Pull; depth: number }> }> {
   const held = new Map<string, Pull[]>()
   for (const p of pulls) held.set(p.repo, [...(held.get(p.repo) ?? []), p])
   return [...held.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([repo, ps]) => ({ repo, pulls: ps.sort((a, b) => b.number - a.number) }))
+    .map(([repo, ps]) => ({ repo, pulls: stacked(ps) }))
 }
+
+function stacked(pulls: Pull[]): Array<{ pull: Pull; depth: number }> {
+  const newest = (a: Pull, b: Pull) => b.number - a.number
+  const byHead = new Map(pulls.filter(p => p.head).map(p => [p.head, p]))
+  const on = (p: Pull) => {
+    const under = byHead.get(p.base)
+    return under !== undefined && under !== p ? under : undefined
+  }
+  const rows: Array<{ pull: Pull; depth: number }> = []
+  const placed = new Set<Pull>()
+  const place = (p: Pull, depth: number) => {
+    if (placed.has(p)) return
+    placed.add(p)
+    rows.push({ pull: p, depth })
+    for (const c of pulls.filter(c => on(c) === p).sort(newest)) place(c, depth + 1)
+  }
+  for (const p of pulls.filter(p => on(p) === undefined).sort(newest)) place(p, 0)
+  // 「[Opus 5.5] A stack that loops on itself has no first: its pull requests stand at the left.」
+  for (const p of pulls.filter(p => !placed.has(p)).sort(newest)) place(p, 0)
+  return rows
+}
+
+// 「[Opus 5.5] Before a merge deletes its branch, the pull requests on that branch move onto」
+// 「[Opus 5.5] its base: a pull request whose base is deleted is closed by GitHub (laye#52,」
+// 「[Opus 5.5] 2026-11-29 17:14:11, a second after #51's branch went).」
+export const onItArgv = (p: Pull): string[] => ['gh', 'pr', 'list', '-R', p.repo, '--base', p.head, '--state', 'open', '--json', 'number', '-q', '.[].number']
+export const moveArgv = (p: Pull, number: string): string[] => ['gh', 'pr', 'edit', number, '-R', p.repo, '--base', p.base]
 
 // "When i press Merge Twice i expect it to force through"
 // 「[Opus 5.5] [merge] pressed: merges when the checks pass; pressed again while that」

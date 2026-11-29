@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { surfaceLines } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
 import { from } from '../hooks/sacred-error'
-import { pullsOf, mergeArgv, cancelArgv } from '../hooks/pulls'
+import { pullsOf, mergeArgv, cancelArgv, byRepository } from '../hooks/pulls'
 
 // A time on this clock, as laye keeps it: RFC3339.
 const at = (h: number, m: number) => new Date(2026, 10, 14, h, m).toISOString()
@@ -746,7 +746,7 @@ test('a refusal kept by the ag before this one is not drawn after a reload', asy
 const TWO_PULLS = JSON.stringify({ data: { search: { nodes: [
   { number: 48, title: 'A wake in the person\'s night rolls over to their 08:00', url: 'https://github.com/Ground-Institute/laye/pull/48', isDraft: false, autoMergeRequest: null, repository: { nameWithOwner: 'Ground-Institute/laye' },
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }, { name: 'ios', status: 'COMPLETED', conclusion: 'SKIPPED' }] } } } }] } },
-  { number: 47, title: 'What is done to a Live Activity is told to Provenance', url: 'https://github.com/Ground-Institute/laye/pull/47', isDraft: false, autoMergeRequest: { enabledAt: '2026-11-29T08:00:00Z' }, repository: { nameWithOwner: 'Ground-Institute/laye' },
+  { number: 47, title: 'What is done to a Live Activity is told to Provenance', url: 'https://github.com/Ground-Institute/laye/pull/47', isDraft: false, autoMergeRequest: { enabledAt: '2026-11-29T08:00:00Z' }, baseRefName: 'main', headRefName: 'b47', repository: { nameWithOwner: 'Ground-Institute/laye' },
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'checks', status: 'IN_PROGRESS', conclusion: null }, { context: 'ci/x', state: 'FAILURE' }] } } } }] } },
 ] } } })
 
@@ -757,6 +757,14 @@ test('GitHub\'s answer is read as pull requests, checks and a waiting merge with
   expect(green.waiting).toBe(false)
   expect(running.checks.map(c => c.state)).toEqual(['running', 'failed'])
   expect(running.waiting).toBe(true)
+})
+
+// "yes, its more clear and doesnt require the reader to remember what is targetting what"
+test('a pull request on another\'s branch stands under it, a step in', () => {
+  const pulls = pullsOf(TWO_PULLS)
+  const draft = { ...pulls[1], number: 46, base: 'b47', head: 'b46' }
+  const [laye] = byRepository([...pulls, draft])
+  expect(laye.pulls.map(r => [r.pull.number, r.depth])).toEqual([[48, 0], [47, 0], [46, 1]])
 })
 
 test('[merge] merges when the checks pass; pressed again, it forces through', () => {
@@ -790,8 +798,8 @@ test('a repository this session has a pull request in is a pill; open, a row eac
     ran.push([...e.argv])
     const other = '{"number":9,"title":"not this session","url":"https://github.com/teranos/QNTX/pull/9","isDraft":false,"autoMergeRequest":null,"repository":{"nameWithOwner":"teranos/QNTX"},"commits":{"nodes":[]}}'
     // 「[Opus 5.5] #46 is a draft.」
-    const drafted = '{"number":46,"title":"a draft","url":"https://github.com/Ground-Institute/laye/pull/46","isDraft":true,"autoMergeRequest":null,"repository":{"nameWithOwner":"Ground-Institute/laye"},"commits":{"nodes":[]}}'
-    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[0] === 'gh' && e.argv[1] === 'api' ? (() => { const all = JSON.parse(TWO_PULLS); all.data.search.nodes.push(JSON.parse(other), JSON.parse(drafted)); return JSON.stringify(all) })() : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    const drafted = '{"number":46,"title":"a draft","url":"https://github.com/Ground-Institute/laye/pull/46","isDraft":true,"autoMergeRequest":null,"baseRefName":"b47","headRefName":"b46","repository":{"nameWithOwner":"Ground-Institute/laye"},"commits":{"nodes":[]}}'
+    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[0] === 'gh' && e.argv[1] === 'api' ? (() => { const all = JSON.parse(TWO_PULLS); all.data.search.nodes.push(JSON.parse(other), JSON.parse(drafted)); return JSON.stringify(all) })() : e.argv[1] === 'errored' ? 'left for Sentry\n' : e.argv[2] === 'list' && e.argv.includes('b47') ? '46\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
   const ui = await mounted($)
@@ -818,6 +826,11 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   expect(await worn(ui, '[MERGE]', 1)).toEqual([undefined, 'orange'])
   await press(ui, 'merge:Ground-Institute/laye#47')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+  // 「[Opus 5.5] #46 stands on #47's branch: moved onto main before #47 is merged and its branch goes.」
+  const moved = ran.findIndex(a => a.join(' ') === 'gh pr edit 46 -R Ground-Institute/laye --base main')
+  const merged = ran.findIndex(a => a.join(' ') === 'gh pr merge 47 -R Ground-Institute/laye --merge --admin --delete-branch')
+  expect(moved).toBeGreaterThan(-1)
+  expect(moved).toBeLessThan(merged)
   // "yes, cancel you need to press on twice"
   await press(ui, 'cancel:Ground-Institute/laye#47')
   expect(ran.some(argv => argv[2] === 'close')).toBe(false)
