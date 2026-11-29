@@ -509,18 +509,19 @@ export const register: Register = on => {
         {why === null ? null : <Text color="red">{why}</Text>}
         {/* 「[Fable 5.2] Edited, a collection is two columns: who, the time and its +- on the left, the words in their fields on the right, over the row of pills.」 */}
         {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}
-        {band.fields.length > 0 ? (
-          <Box flexDirection="row">
-            <Box flexShrink={0}>
-              <Client key="pills" module="./band.tsx" props={{ rows: band.left }} />
+        {/* 「[Fable 5.2] The field stands directly in its row, beside the left column: inside a box of its own the engine draws its words as one cut line once the cursor is in it (seen in a terminal, 2026-11-29).」 */}
+        {band.fields.map((field, i) => {
+          const last = i === band.fields.length - 1
+          const paired = band.left.length === band.fields.length
+          return (
+            <Box key={`edited${i}`} flexDirection="row">
+              <Box flexShrink={0}>
+                <Client key={last ? 'pills' : `left${i}`} module="./band.tsx" props={{ rows: paired ? [band.left[i]] : last ? band.left : [] }} />
+              </Box>
+              <Input key={field.key} label={field.label || undefined} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
             </Box>
-            <Box flexDirection="column">
-              {band.fields.map(field => (
-                <Input key={field.key} label={field.label || undefined} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
-              ))}
-            </Box>
-          </Box>
-        ) : null}
+          )
+        })}
         <Client key={band.fields.length > 0 ? 'row' : 'pills'} module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
       </Box>
     )
