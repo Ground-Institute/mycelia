@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { surfaceLines, surfaceRows, actionOf } from '../hooks/surface'
+import { drawn, surfacesOf, type Sent } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
 import { from } from '../hooks/sacred-error'
 import { pullsOf, mergeArgv, cancelArgv } from '../hooks/pulls'
@@ -609,27 +609,55 @@ test('the surface a message says stands under it in the open pill', async ($, on
   const under = texts.slice(texts.indexOf('Which do I do first?') + 1).join('')
   expect(under).toContain('    Which do I do first?')
   expect(under).toContain('    the split  or the person')
-  expect(under).toContain('    [ChoicePicker is not drawn yet]')
   await ui.unmount()
 })
 
 // "i want A2UI"
+// 「[Opus 5.5] A surface drawn alone: its lines as text, what a press sends, and what was not」
+// 「[Opus 5.5] applied.」
+function alone(messages: unknown[], open: Record<string, boolean> = {}) {
+  const sent: Sent[] = []
+  const { surfaces, answers } = surfacesOf([{ from: 'Wren', a2ui: messages }])
+  const d = drawn(surfaces, { open }, 0, () => {}, x => void sent.push(x))
+  const lines = [d.pills, ...d.rows].filter(l => l.length).map(l => l.map(p => p.text).join(''))
+  return { lines, does: d.does, sent, answers }
+}
+
 // 「[Opus 5.5] A Button is drawn pressable; an event resolves its context from the data」
 // 「[Opus 5.5] model and goes back as A2UI's action; openUrl is a url to open.」
-test('a Button stands pressable, and what it does is resolved where it stands', () => {
+test('a Button stands pressable, and what it does is resolved where it stands', async () => {
   const v = '1.0'
-  const rows = surfaceRows([{ version: v, createSurface: { surfaceId: 'ask', dataModel: { code: 'RWFQ-VCVF' }, components: [
+  const s = alone([{ version: v, createSurface: { surfaceId: 'ask', dataModel: { code: 'RWFQ-VCVF' }, components: [
     { id: 'root', component: 'Row', children: ['yes', 'see'] },
     { id: 'yes', component: 'Button', child: 'yes-t', action: { event: { name: 'approve', userMessage: 'approved devkq', context: { code: { '@path': '/code' }, node: 'devkq' } } } },
     { id: 'yes-t', component: 'Text', text: 'approve devkq' },
     { id: 'see', component: 'Button', child: 'see-t', action: { functionCall: { '@call': 'openUrl', args: { url: 'https://dev.k.sbvh.nl/auth/device' } } } },
     { id: 'see-t', component: 'Text', text: 'open' },
   ] } }])
-  expect(rows.map(r => r.map(b => b.text).join(''))).toEqual(['[approve devkq]  [open]'])
-  const [yes, , see] = rows[0]
-  expect(see.pressed).toEqual({ surfaceId: 'ask', id: 'see', openUrl: 'https://dev.k.sbvh.nl/auth/device' })
-  expect(yes.pressed).toEqual({ surfaceId: 'ask', id: 'yes', event: { name: 'approve', userMessage: 'approved devkq', context: { code: 'RWFQ-VCVF', node: 'devkq' } } })
-  expect(actionOf(yes.pressed as never, '2026-11-29T18:00:00.000Z')).toEqual({ version: '1.0', action: { name: 'approve', userMessage: 'approved devkq', surfaceId: 'ask', sourceComponentId: 'yes', timestamp: '2026-11-29T18:00:00.000Z', context: { code: 'RWFQ-VCVF', node: 'devkq' } } })
+  expect(s.lines).toEqual(['[approve devkq]  [open]'])
+  await s.does['a2ui:ask:see']()
+  await s.does['a2ui:ask:yes']()
+  expect(s.sent[0]).toEqual({ from: 'Wren', openUrl: 'https://dev.k.sbvh.nl/auth/device' })
+  expect(s.sent[1]).toEqual({ from: 'Wren', says: 'approved devkq', message: { version: '1.0', action: { name: 'approve', userMessage: 'approved devkq', surfaceId: 'ask', sourceComponentId: 'yes', timestamp: '1970-01-01T00:00:00.000Z', context: { code: 'RWFQ-VCVF', node: 'devkq' } } } })
+})
+
+// "that is our contract, nothing should be outside of contract"
+// 「[Opus 5.5] elements' catalog: a Pill stands in the row of pills and opens; an Approval's」
+// 「[Opus 5.5] option pressed again says its next step; its checks are worn green and red.」
+test('a Pill holding an Approval stands as a pill, and its option steps as pressed', async () => {
+  const v = '1.0'
+  const said = [{ version: v, createSurface: { surfaceId: 'pr', catalogId: 'https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json', dataModel: { title: 'laye#51' }, components: [
+    { id: 'root', component: 'Pill', title: { '@path': '/title' }, child: 'a' },
+    { id: 'a', component: 'Approval', title: 'Merge laye#51', link: { label: '#51', href: 'https://github.com/Ground-Institute/laye/pull/51' },
+      checks: [{ name: 'checks', state: 'done' }, { name: 'ios', state: 'failed' }],
+      options: [{ label: 'merge', means: 'yes', steps: [{ says: 'merge when main CI passes', settles: 'when-ready' }, { says: 'force merge', settles: 'now' }] }, { label: 'cancel', means: 'no' }],
+      value: { '@path': '/decided' }, action: { event: { name: 'decided', context: { decided: { '@path': '/decided' } } } } },
+  ] } }]
+  expect(alone(said).lines).toEqual(['[laye#51] '])
+  const open = alone(said, { 'a2ui:pr:root': true })
+  expect(open.lines[1]).toBe('  [merge] [cancel] [██] #51 Merge laye#51')
+  await open.does['a2ui:pr:a:merge']()
+  expect(open.sent[0]).toMatchObject({ from: 'Wren', says: 'decided', message: { action: { name: 'decided', context: { decided: { option: 'merge', says: 'merge when main CI passes', settles: 'when-ready' } } } } })
 })
 
 // "the session's asks to you came as prose with links, not as something to press in ag"
@@ -649,7 +677,7 @@ test('a Button pressed in the open pill sends its action back to who said the su
   const ui = await mounted($)
   await press(ui, 'pill:c-ask')
   expect(await has(ui, '[approve devkq]')).toBe(true)
-  await press(ui, 'a2ui:u1:ask:root')
+  await press(ui, 'a2ui:ask:root')
   const said = ran.find(a => a[0] === 'ground' && a[1] === 'say')
   expect(said).toEqual(['ground', 'say', 'Wren', '--a2ui', '/Users/s.b.vanhouten/.local/state/ug/ag-action.json', 'approved devkq'])
   const action = JSON.parse(written.get('/Users/s.b.vanhouten/.local/state/ug/ag-action.json') ?? '{}')
@@ -657,22 +685,40 @@ test('a Button pressed in the open pill sends its action back to who said the su
   await ui.unmount()
 })
 
-// 「[Opus 5.5] The messages are applied in the order said; what cannot be applied is said」
-// 「[Opus 5.5] where the surface stands, and the rest still is.」
+// 「[Opus 5.5] A function an agent calls is done and answered, once, to whoever called it.」
+test('a function an agent calls is answered to it once', async ($, on) => {
+  const ran: string[][] = []
+  const said = [
+    { version: '1.0', createSurface: { surfaceId: 'f', dataModel: { who: 'Weft' }, components: [{ id: 'root', component: 'Text', text: 'x' }] } },
+    { version: '1.0', callRendererFunction: { surfaceId: 'f', functionCallId: 'c1', callFunction: { '@call': 'formatString', catalogId: 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json', args: { value: 'hello ${/who}' } } } },
+  ]
+  const kept = JSON.stringify({ collected: [
+    { id: 'c-f', from: 'Wren', from_did: 'did:key:z6MkWren', to: 'Weft', did: ME, due: at(15, 40), waiting: [
+      { id: 'u1', from: 'Wren', says: 'format this', at: at(9, 0), from_did: 'did:key:z6MkWren', a2ui: said },
+    ] },
+  ] })
+  engine(on, ran, kept)
+  const ui = await mounted($)
+  const says = () => ran.filter(a => a[0] === 'ground' && a[1] === 'say')
+  expect(says()).toEqual([['ground', 'say', 'Wren', '--a2ui', '/Users/s.b.vanhouten/.local/state/ug/ag-action.json', 'ag answers your surface']])
+  expect(JSON.parse(written.get('/Users/s.b.vanhouten/.local/state/ug/ag-action.json') ?? '{}')).toEqual({ version: '1.0', rendererFunctionResponse: { functionCallId: 'c1', value: 'hello Weft' } })
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] The messages are applied in the order said; what cannot be applied is A2UI's」
+// 「[Opus 5.5] error for whoever said it, and the rest still is.」
 test('a surface is what its messages leave standing, in the order said', async () => {
   const v = '1.0'
-  expect(surfaceLines([
+  const s = alone([
     { version: v, createSurface: { surfaceId: 's', components: [{ id: 'root', component: 'Text', text: { '@path': '/a/b' } }] } },
     { version: v, updateDataModel: { surfaceId: 's', path: '/a/b', value: 'moved on' } },
     { version: v, updateComponents: { surfaceId: 's', components: [{ id: 'root', component: 'List', direction: 'horizontal', children: ['x', 'y'] }, { id: 'x', component: 'Text', text: { '@path': '/a/b' } }, { id: 'y', component: 'Text', text: 'two\nlines' }] } },
     { version: v, createSurface: { surfaceId: 'gone', components: [{ id: 'root', component: 'Text', text: 'not here' }] } },
     { version: v, deleteSurface: { surfaceId: 'gone' } },
     { version: v, updateDataModel: { surfaceId: 'never', value: {} } },
-  ])).toEqual([
-    '[updateDataModel for never, which was never created]',
-    'moved on  two',
-    '          lines',
   ])
+  expect(s.lines).toEqual(['moved on  two', '          lines'])
+  expect(s.answers).toEqual([{ from: 'Wren', message: { version: '1.0', error: { code: 'VALIDATION_FAILED', surfaceId: 'never', path: '/5/updateDataModel/surfaceId', message: 'updateDataModel for never, which was never created' } } }])
 })
 
 // "each step in the thread should only say their thing, nothing more"

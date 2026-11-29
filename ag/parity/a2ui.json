@@ -1,0 +1,271 @@
+{
+  "agent_to_renderer": {
+    "createSurface": {
+      "surfaceId": true,
+      "catalogId": true,
+      "sendDataModel": false,
+      "components": true,
+      "dataModel": true,
+      "metadata": false
+    },
+    "updateComponents": {
+      "surfaceId": true,
+      "components": true
+    },
+    "updateDataModel": {
+      "surfaceId": true,
+      "path": true,
+      "value": true
+    },
+    "deleteSurface": {
+      "surfaceId": true
+    },
+    "callRendererFunction": {
+      "surfaceId": true,
+      "functionCallId": true,
+      "callFunction": true
+    },
+    "agentFunctionResponse": {
+      "functionCallId": false,
+      "value": false,
+      "error": false,
+      "surfaceId": false
+    }
+  },
+  "renderer_to_agent": {
+    "action": {
+      "name": true,
+      "userMessage": true,
+      "surfaceId": true,
+      "sourceComponentId": true,
+      "timestamp": true,
+      "context": true,
+      "metadata": false
+    },
+    "callAgentFunction": {
+      "surfaceId": false,
+      "functionCallId": false,
+      "callFunction": false
+    },
+    "rendererFunctionResponse": {
+      "sent": true
+    },
+    "error": {
+      "sent": true
+    }
+  },
+  "basic": {
+    "Text": {
+      "drawn": true,
+      "text": true,
+      "variant": true,
+      "weight": false
+    },
+    "Image": {
+      "drawn": true,
+      "url": true,
+      "description": true,
+      "fit": false,
+      "variant": true,
+      "weight": false
+    },
+    "Icon": {
+      "drawn": true,
+      "name": true,
+      "weight": false
+    },
+    "Video": {
+      "drawn": true,
+      "url": true,
+      "posterUrl": false,
+      "weight": false
+    },
+    "AudioPlayer": {
+      "drawn": true,
+      "url": true,
+      "description": true,
+      "weight": false
+    },
+    "Row": {
+      "drawn": true,
+      "children": true,
+      "justify": false,
+      "align": false,
+      "weight": false
+    },
+    "Column": {
+      "drawn": true,
+      "children": true,
+      "justify": false,
+      "align": false,
+      "weight": false
+    },
+    "List": {
+      "drawn": true,
+      "children": true,
+      "direction": true,
+      "align": false,
+      "weight": false
+    },
+    "Card": {
+      "drawn": true,
+      "child": true,
+      "weight": false
+    },
+    "Tabs": {
+      "drawn": true,
+      "tabs": true,
+      "weight": false
+    },
+    "Modal": {
+      "drawn": true,
+      "trigger": true,
+      "content": true,
+      "weight": false
+    },
+    "Divider": {
+      "drawn": true,
+      "axis": true,
+      "weight": false
+    },
+    "Button": {
+      "drawn": true,
+      "@checks": true,
+      "child": true,
+      "variant": true,
+      "action": true,
+      "weight": false
+    },
+    "TextField": {
+      "drawn": true,
+      "@checks": true,
+      "label": true,
+      "value": true,
+      "placeholder": false,
+      "variant": true,
+      "weight": false
+    },
+    "CheckBox": {
+      "drawn": true,
+      "@checks": true,
+      "label": true,
+      "value": true,
+      "weight": false
+    },
+    "ChoicePicker": {
+      "drawn": true,
+      "@checks": true,
+      "label": true,
+      "variant": true,
+      "options": true,
+      "value": true,
+      "displayStyle": true,
+      "filterable": true,
+      "weight": false
+    },
+    "Slider": {
+      "drawn": true,
+      "@checks": true,
+      "label": true,
+      "min": true,
+      "max": true,
+      "value": true,
+      "steps": true,
+      "weight": false
+    },
+    "DateTimeInput": {
+      "drawn": true,
+      "@checks": true,
+      "value": true,
+      "enableDate": true,
+      "enableTime": true,
+      "min": true,
+      "max": true,
+      "label": true,
+      "weight": false
+    }
+  },
+  "elements": {
+    "Pill": {
+      "drawn": true,
+      "title": true,
+      "child": true
+    },
+    "Roll": {
+      "drawn": true,
+      "children": true
+    },
+    "Approval": {
+      "drawn": true,
+      "title": true,
+      "says": true,
+      "link": true,
+      "checks": true,
+      "options": true,
+      "asides": true,
+      "merges": true,
+      "openForSeconds": true,
+      "arrivedMinutesAgo": true,
+      "value": true,
+      "settled": true,
+      "action": true
+    },
+    "Table": {
+      "drawn": true,
+      "heads": true,
+      "rows": true
+    },
+    "Press": {
+      "drawn": true,
+      "text": true,
+      "action": true,
+      "again": true,
+      "irrevocable": true,
+      "creates": true
+    }
+  },
+  "functions": {
+    "required": {
+      "args": true
+    },
+    "regex": {
+      "args": false
+    },
+    "length": {
+      "args": true
+    },
+    "numeric": {
+      "args": true
+    },
+    "email": {
+      "args": true
+    },
+    "formatString": {
+      "args": true
+    },
+    "formatNumber": {
+      "args": true
+    },
+    "formatCurrency": {
+      "args": true
+    },
+    "formatDate": {
+      "args": true
+    },
+    "pluralize": {
+      "args": true
+    },
+    "openUrl": {
+      "args": true
+    },
+    "and": {
+      "args": true
+    },
+    "or": {
+      "args": true
+    },
+    "not": {
+      "args": true
+    }
+  }
+}

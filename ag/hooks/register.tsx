@@ -5,7 +5,7 @@ import type { Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
-import { actionOf, type Pressed } from './surface'
+import { surfacesOf, type Sent } from './surface'
 import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
@@ -36,6 +36,9 @@ const pulled = atom({ plugin: 'ag', key: 'pulls' } as const, null)
 // 「[Opus 5.5] answers them (QNTX-Provenance#76, /api/provenance/pulls). Nothing else」
 // 「[Opus 5.5] says which they are: until it answers, there are none.」
 const mine = atom({ plugin: 'ag', key: 'mine' } as const, null)
+// 「[Opus 5.5] What ag answered an agent's surfaces already, so a redraw or a reload does not」
+// 「[Opus 5.5] answer it again.」
+const answered = atom({ plugin: 'ag', key: 'answered' } as const, null)
 // 「[Opus 5.5] How often GitHub is asked again: checks move in minutes, not seconds.」
 const PULLS_EVERY_MS = 120_000
 
@@ -113,6 +116,18 @@ async function ask($: EngineInterface, sessionId: string) {
   const r = await asked($, '/collected', { session: sessionId })
   const now: Said = 'failure' in r ? { ok: false, text: asText(r.failure), lines: [] } : saidOf(r.answered)
   await update($, said, () => now)
+  // "that is our contract, nothing should be outside of contract"
+  // 「[Opus 5.5] What an agent's surfaces ask of ag, answered once: a function done, or A2UI's」
+  // 「[Opus 5.5] error for what could not be applied.」
+  const before = new Set((await read($, answered)) ?? [])
+  for (const line of now.lines.filter(l => l.way === 'in' && l.a2ui?.length))
+    for (const a of surfacesOf([{ from: line.who, a2ui: line.a2ui ?? [] }]).answers) {
+      const key = `${line.id}:${JSON.stringify(a.message)}`
+      if (before.has(key)) continue
+      before.add(key)
+      await update($, answered, () => [...before].slice(-500))
+      await onA2ui($, { from: a.from, message: a.message, says: 'ag answers your surface' }, sessionId)
+    }
   let branched: Forks = { name: '', here: true, forks: [] }
   try {
     const r = await $.process.run(['ground', 'forks', 'json'], { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 10000 })
@@ -393,19 +408,15 @@ async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'c
 // 「[Opus 5.5] back to whoever said the surface as A2UI's action, beside its userMessage」
 // 「[Opus 5.5] (or its name), by ground say as this session.」
 const ACTION = '/Users/s.b.vanhouten/.local/state/ug/ag-action.json'
-async function onA2ui($: EngineInterface, line: Line, p: Pressed, sessionId: string) {
+async function onA2ui($: EngineInterface, sent: Sent, sessionId: string) {
   let argv: string[]
-  if ('openUrl' in p) argv = ['open', p.openUrl]
-  else if ('event' in p) {
-    await $.fs.write(ACTION, JSON.stringify(actionOf(p, new Date(await $.clock.now()).toISOString())))
-    argv = ['ground', 'say', line.who, '--a2ui', ACTION, p.event.userMessage || p.event.name]
-  } else {
-    const shown = await errored($, `${p.id} on ${p.surfaceId} was pressed, and does nothing ag can do: ${p.unknown}`, sessionId)
-    await update($, refused, () => shown)
-    return
+  if ('openUrl' in sent) argv = ['open', sent.openUrl]
+  else {
+    await $.fs.write(ACTION, JSON.stringify(sent.message))
+    argv = ['ground', 'say', sent.from, '--a2ui', ACTION, sent.says]
   }
   const r = await $.process.run(argv, { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 30000 })
-  await kept($, JSON.stringify({ at: await $.clock.now(), a2ui: p, argv, exitCode: r.exitCode, stderr: r.stderr }))
+  await kept($, JSON.stringify({ at: await $.clock.now(), a2ui: sent, argv, exitCode: r.exitCode, stderr: r.stderr }))
   const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
   await update($, refused, () => shown)
 }
@@ -452,7 +463,7 @@ async function drawn($: EngineInterface, sessionId: string) {
     pulls: (await read($, pulled)) ?? [],
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
-    a2ui: (line, p) => onA2ui($, line, p, sessionId),
+    a2ui: sent => onA2ui($, sent, sessionId),
   })
 }
 
