@@ -225,7 +225,7 @@ int pulls(const(char)[] session, ref Reply reply) {
     url.put("/api/provenance/pulls?session=");
     url.put(session);
     __gshared char[262144] got = void;
-    // The first ask fetches the pull requests' heads into the mirrors: 13 s on k.
+    // 「[Opus 5.5] The first ask fetches the pull requests' heads into the mirrors: 13 s on k.」
     auto r = httpGet(url.slice(), ToNode(null, provenanceAudience()), got[], 90);
     char[16] statusAt = 0;
     if (r.overran) {
