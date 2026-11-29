@@ -27,6 +27,9 @@ export type Given = {
   name: string
   here: boolean
   view: View
+  // 「[Fable 5.2] The band's width in cells, where the engine has said it: what a message says」
+  // 「[Fable 5.2] is wrapped inside it.」
+  width?: number
   now: number // this clock when drawn, in milliseconds
   clock: () => Promise<number> // this clock when pressed
   set: (view: View) => unknown
@@ -285,7 +288,7 @@ export function pills(given: Given): Drawn {
             { text: ': ' },
             // "why is the text duplicated,"
             // 「[Fable 5.2] Being edited, what it says stands in the field under it, and only there.」
-            ...(view.editing === p.key ? [] : [{ text: line.says, dim: true, rest: true }]),
+            ...(view.editing === p.key ? [] : [{ text: wrapped(line.says, (given.width ?? 0) - (2 + time.text.length + 1 + 4 + line.who.length + 2)), dim: true, rest: true }]),
           ],
           // "Getting A2UI pieces to show up in another session from this one"
           // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
@@ -386,6 +389,24 @@ function monthed(at: string, months: number): string {
   const t = new Date(at)
   t.setMonth(t.getMonth() + months)
   return t.toISOString().replace('.000Z', 'Z')
+}
+
+// 「[Fable 5.2] What a message says, wrapped at spaces to the room it has, so it is read whole」
+// 「[Fable 5.2] and not cut at the band's edge: Rowan's stood 849 characters past it. A line」
+// 「[Fable 5.2] of it is a row of the screen, which band.tsx counts. With no room known, as said.」
+function wrapped(text: string, room: number): string {
+  if (room < 20) return text
+  const lines: string[] = []
+  for (const para of text.split('\n')) {
+    let line = ''
+    for (let word of para.split(' ')) {
+      if (line && line.length + 1 + word.length > room) { lines.push(line); line = '' }
+      while (word.length > room) { lines.push(word.slice(0, room)); word = word.slice(room) }
+      line = line ? `${line} ${word}` : word
+    }
+    lines.push(line)
+  }
+  return lines.join('\n')
 }
 
 // What moves, less the one of this collection.

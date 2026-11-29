@@ -82,6 +82,13 @@ export const DRAWINGS = {
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
+  'a long message in a band 60 wide: read whole, its presses and the pills where they were': `
+  15:40 <-- Shiitake: Provenance on k is slow to answer, and
+                      its answer says the mirrors were not
+                      fetched, so it waits.
+  +- +- [now]         [edit]              [delete] [esc]
+15:40<-[Shiitake] 16:00->[Shiitake]
+`,
 } as const
 
 // "the color needs to not be something else suddently"
