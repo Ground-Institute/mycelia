@@ -97,6 +97,10 @@ export function mergeArgv(p: Pull, force: boolean): string[] {
 // 「[Opus 5.5] [cancel] pressed twice: the pull request is closed, and a merge that waited with it.」
 export const cancelArgv = (p: Pull): string[] => pr(p, 'close')
 
+// "if a PR is a Draft, the button that needs to be pressed first should be called [ready] and it should undraft it."
+// 「[Opus 5.5] [ready] pressed: the draft is marked ready for review.」
+export const readyArgv = (p: Pull): string[] => pr(p, 'ready')
+
 // 「[Opus 5.5] A pull request by its key, owner/repo#n.」
 export const keyOf = (p: { repo: string; number: number }): string => `${p.repo}#${p.number}`
 

@@ -780,7 +780,7 @@ test('a repository this session has a pull request in is a pill; open, a row eac
     const path = e.url.replace('http://mycelia', '')
     // 「[Opus 5.5] Provenance, through mycelia: this session is part of #48 and #47, and no other.」
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64) : path === '/collected' ? `200\n${ME}\n1000\n{"collected":[]}`
-      : path === '/pulls' ? '200\n{"session":"sid","repositories":[{"repo":"Ground-Institute/laye","pulls":[{"number":"48"},{"number":"47"}]}],"unread":[]}' : '200\n{}'
+      : path === '/pulls' ? '200\n{"session":"sid","repositories":[{"repo":"Ground-Institute/laye","pulls":[{"number":"48"},{"number":"47"},{"number":"46"}]}],"unread":[]}' : '200\n{}'
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -789,7 +789,9 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   on('process.run', (_, e) => {
     ran.push([...e.argv])
     const other = '{"number":9,"title":"not this session","url":"https://github.com/teranos/QNTX/pull/9","isDraft":false,"autoMergeRequest":null,"repository":{"nameWithOwner":"teranos/QNTX"},"commits":{"nodes":[]}}'
-    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[0] === 'gh' && e.argv[1] === 'api' ? (() => { const all = JSON.parse(TWO_PULLS); all.data.search.nodes.push(JSON.parse(other)); return JSON.stringify(all) })() : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    // 「[Opus 5.5] #46 is a draft.」
+    const drafted = '{"number":46,"title":"a draft","url":"https://github.com/Ground-Institute/laye/pull/46","isDraft":true,"autoMergeRequest":null,"repository":{"nameWithOwner":"Ground-Institute/laye"},"commits":{"nodes":[]}}'
+    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[0] === 'gh' && e.argv[1] === 'api' ? (() => { const all = JSON.parse(TWO_PULLS); all.data.search.nodes.push(JSON.parse(other), JSON.parse(drafted)); return JSON.stringify(all) })() : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
   const ui = await mounted($)
@@ -800,6 +802,11 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   expect(await has(ui, '[merge]')).toBe(true)
   expect(await has(ui, '[cancel]')).toBe(true)
   expect(await has(ui, '[██]')).toBe(true)
+
+  // "if a PR is a Draft, the button that needs to be pressed first should be called [ready] and it should undraft it."
+  expect(await has(ui, '[ready]')).toBe(true)
+  await press(ui, 'ready:Ground-Institute/laye#46')
+  expect(ran).toContainEqual(['gh', 'pr', 'ready', '46', '-R', 'Ground-Institute/laye'])
 
   await press(ui, 'merge:Ground-Institute/laye#48')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])

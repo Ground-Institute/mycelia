@@ -37,7 +37,7 @@ export type Given = {
   // 「[Opus 5.5] The person's open pull requests, and a press on one (pulls.tsx).」
   pulls: Pull[]
   // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
-  pull: (what: 'merge' | 'force' | 'cancel', p: Pull) => unknown
+  pull: (what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull) => unknown
   open: (p: Pull) => unknown
 }
 
@@ -208,8 +208,11 @@ export function pills(given: Given): Drawn {
       const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? 'white' : 'gray' })
       rows.push([
         gap(2),
+        // "because you cant merghe a draft"
+        p.draft
+          ? once(`ready:${key}`, '[ready]', () => given.pull('ready', p))
         // "and merge should be green after press 1"
-        p.waiting || view.merging?.[key]
+        : p.waiting || view.merging?.[key]
           // "and merge can be orange when not all checks are done, another press will still merge it through"
           ? once(`merge:${key}`, '[MERGE]', () => given.pull('force', p), { color: p.checks.every(c => c.state === 'done') ? YES : 'orange', bold: true })
           : once(`merge:${key}`, '[merge]', () => {
