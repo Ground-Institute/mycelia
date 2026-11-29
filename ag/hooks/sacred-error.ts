@@ -27,9 +27,9 @@ export type Context = {
 
 // "Stringly-typed envelopes. A failure crossing a layer boundary must be the `Error` type, not a free-form string."
 /**
- * What a program reads of an Error: a reason, and the domain whose vocabulary
- * the reason is a word of. A2A's TASK_NOT_FOUND is a word of a2a-protocol.org;
- * a node's own refusal is a word of that node's.
+ * 「[Opus 5.5] What a program reads of an Error: a reason, and the domain whose vocabulary」
+ * 「[Opus 5.5] the reason is a word of. A2A's TASK_NOT_FOUND is a word of a2a-protocol.org;」
+ * 「[Opus 5.5] a node's own refusal is a word of that node's.」
  */
 export type Code = { domain: string; reason: string }
 
@@ -156,8 +156,8 @@ function anchor(from: unknown): Anchor | undefined {
 }
 
 /**
- * Read one off the wire. An unknown severity throws rather than defaulting —
- * a failure that arrives mislabelled is worse than one that arrives loudly
+ * 「[Opus 5.5] Read one off the wire. An unknown severity throws rather than defaulting —」
+ * 「[Opus 5.5] a failure that arrives mislabelled is worse than one that arrives loudly」
  * 「[Fable 5.2] broken, and every half refuses the same way.」
  */
 export function decode(payload: unknown): SacredError {
@@ -460,8 +460,8 @@ export type A2UIError = {
 
 // 「[Fable 5.2] A2UI requires a code, and an Error made without one is not given one here.」
 /**
- * The error as A2UI's `error`: its code, its title as the message, where it
- * happened as the surface or the call that failed, and its path.
+ * 「[Opus 5.5] The error as A2UI's `error`: its code, its title as the message, where it」
+ * 「[Opus 5.5] happened as the surface or the call that failed, and its path.」
  */
 export function asA2UI(error: SacredError): A2UIError {
   if (!error.code) throw new NotAnError(`"${error.title}" has no code, and A2UI's error requires one`)
@@ -494,16 +494,16 @@ export const A2A_STRUCT = "type.googleapis.com/google.protobuf.Struct"
 export const SACRED_ERROR_DETAIL = "sacredError"
 
 /**
- * A2A's error as it is told to a client
- * (https://a2a-protocol.org/latest/specification/#332-error-handling): a
- * human-readable message, and typed details, each naming its `@type`.
+ * 「[Opus 5.5] A2A's error as it is told to a client」
+ * 「[Opus 5.5] (https://a2a-protocol.org/latest/specification/#332-error-handling): a」
+ * 「[Opus 5.5] human-readable message, and typed details, each naming its `@type`.」
  */
 export type A2AError = { message: string; details: Record<string, unknown>[] }
 
 // 「[Fable 5.2] A2A names a reason for every error, and an Error made without a code is not given one.」
 /**
- * The error as A2A's error: its title as the message, its code as the
- * ErrorInfo detail, and the error itself, whole, as a Struct detail.
+ * 「[Opus 5.5] The error as A2A's error: its title as the message, its code as the」
+ * 「[Opus 5.5] ErrorInfo detail, and the error itself, whole, as a Struct detail.」
  */
 export function asA2A(error: SacredError): A2AError {
   const code = error.code
