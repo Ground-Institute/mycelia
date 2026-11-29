@@ -1,4 +1,12 @@
 //
+// The person's own drawing of an open collection, 2026-11-14T09:11:49Z, session
+// 52cb0f50-ddab-40a8-85a2-e89eafed0ee8, and what they said of it at 09:12:03:
+//
+// "so, being 'clicked-in', only then you see the full:"
+// "❯ +- +- [now]         [edit]              [cancel]"
+// "  16:25 <-- Shiitake: Some text of Shiitake to us."
+// "not with  ❯"
+//
 // 「[Fable 5.2] The band as the person has it, drawn to the character: each drawing is what」
 // 「[Fable 5.2] ag draws for the situation its name says, and drawn.test.tsx holds ag to it,」
 // 「[Fable 5.2] column for column. This file only grows: CI refuses a change that removes or」
@@ -10,27 +18,27 @@ export const DRAWINGS = {
 `,
   'a collection of today, open': `
 15:40<-[Shiitake] 16:00->[Shiitake]
-+- +- [now]         [edit]              [delete] [esc]
+  +- +- [now]         [edit]              [delete] [esc]
   15:40 <-- Shiitake: hello
 `,
   'a collection of another day, open: a +- over month, day, hours and minutes': `
 15:40<-[Shiitake] 11-15.08:00->[Keeper]
-+- +- +- +- [now]         [edit]              [delete] [esc]
+  +- +- +- +- [now]         [edit]              [delete] [esc]
   11-15.08:00 --> Keeper: for Keeper
 `,
   'now pressed once': `
 15:40<-[Shiitake] 16:00->[Shiitake]
-+- +- [NOW]         [edit]              [delete] [esc]
+  +- +- [NOW]         [edit]              [delete] [esc]
   15:40 <-- Shiitake: hello
 `,
   'delete pressed once': `
 15:40<-[Shiitake] 16:00->[Shiitake]
-+- +- [now]         [edit]              [DELETE] [esc]
+  +- +- [now]         [edit]              [DELETE] [esc]
   15:40 <-- Shiitake: hello
 `,
   'the arrow of a message pressed once': `
 15:40<-[Shiitake] 16:00->[Shiitake]
-+- +- [now]         [edit]              [delete] [esc]
+  +- +- [now]         [edit]              [delete] [esc]
   15:40 XXXXShiitake: hello
 `,
   'two things to approve': `

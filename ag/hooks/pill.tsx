@@ -205,7 +205,10 @@ export function pills(given: Given): Drawn {
     const at = moving?.until ?? p.at
     const nudge = (pair: number, up: boolean, minutes: number): Piece =>
       once(`${'hmdM'[pair]}${up ? '+' : '-'}:${p.key}`, up ? '+' : '-', () => at && given.move(p.key, p.to, pair === 3 ? monthed(at, up ? 1 : -1) : moved(at, minutes), up, pair), lit(pair))
-    // "the + used to align with the 08"
+    // "so, being 'clicked-in', only then you see the full:"
+    // "❯ +- +- [now]         [edit]              [cancel]"
+    // "  16:25 <-- Shiitake: Some text of Shiitake to us."
+    // "not with  ❯"
     // "AND I WANT PLUS AND MINUS FOR THE DAY AS WELL"
     // "AND FOR THE MONTH AS WELL"
     // 「[Fable 5.2] A time with its day before it (MM-DD.HH:MM) has a +- over each of the four,」
@@ -264,10 +267,13 @@ export function pills(given: Given): Drawn {
     }
   }
 
-  // 「[Fable 5.2] An open collection laid out: the +- and its presses a row, then each message」
-  // 「[Fable 5.2] two in, its time first. It takes a Held, and so its Nudges and Times.」
+  // 「[Fable 5.2] An open collection laid out as the person drew it (2026-11-14T09:11:49Z,」
+  // 「[Fable 5.2] session 52cb0f50): the +- and the time both two in, so each +- stands」
+  // 「[Fable 5.2] directly over its part of the time. Their "not with  ❯" took the glyph away;」
+  // 「[Fable 5.2] the build took its two columns with it, and the +- stood two left of the」
+  // 「[Fable 5.2] time until now. It takes a Held, and so its Nudges and Times.」
   const heldRows = (h: Held): Piece[][] => [
-    [...h.nudges, ...h.presses],
+    [gap(2), ...h.nudges, ...h.presses],
     ...h.lines.flatMap(l => [[gap(2), l.time, ...l.rest], ...l.under]),
   ]
 
