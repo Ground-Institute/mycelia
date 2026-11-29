@@ -6,7 +6,7 @@ import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
 import { surfacesOf, type Sent } from './surface'
-import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
+import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -377,6 +377,10 @@ async function askPulls($: EngineInterface, sessionId: string) {
   if ('failure' in asking) {
     const shown = await errored($, asText(asking.failure), sessionId, JSON.stringify(asking.failure))
     await update($, refused, () => shown)
+    // 「[Opus 5.5] What GitHub says now is drawn still, of what Provenance last said: a pull」
+    // 「[Opus 5.5] request merged stood on as open while Provenance answered 401 (laye#51).」
+    const last = new Set((await read($, mine)) ?? [])
+    await update($, pulled, () => pulls.filter(p => last.has(keyOf(p))))
     return
   }
   const [, ...said] = asking.answered.split('\n')
@@ -396,6 +400,7 @@ async function askPulls($: EngineInterface, sessionId: string) {
 // "When i press Merge Twice i expect it to force through"
 // 「[Opus 5.5] [merge] or [cancel], done by gh as the person, and GitHub asked again.」
 async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull, sessionId: string) {
+  if ((what === 'merge' || what === 'force') && !(await restacked($, p, sessionId))) return askPulls($, sessionId)
   const argv = what === 'cancel' ? cancelArgv(p) : what === 'ready' ? readyArgv(p) : mergeArgv(p, what === 'force')
   const r = await $.process.run(argv, { timeoutMs: 60000 })
   const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
@@ -419,6 +424,26 @@ async function onA2ui($: EngineInterface, sent: Sent, sessionId: string) {
   await kept($, JSON.stringify({ at: await $.clock.now(), a2ui: sent, argv, exitCode: r.exitCode, stderr: r.stderr }))
   const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
   await update($, refused, () => shown)
+}
+
+// 「[Opus 5.5] The pull requests on p's branch moved onto its base first; false, and said,」
+// 「[Opus 5.5] when one was not, and then nothing is merged.」
+async function restacked($: EngineInterface, p: Pull, sessionId: string): Promise<boolean> {
+  const on = await $.process.run(onItArgv(p), { timeoutMs: 30000 })
+  if (on.exitCode !== 0) {
+    const shown = await errored($, `${onItArgv(p).join(' ')}: ${(on.stderr || on.stdout).trim()}`, sessionId)
+    await update($, refused, () => shown)
+    return false
+  }
+  for (const n of on.stdout.split('\n').map(l => l.trim()).filter(Boolean)) {
+    const r = await $.process.run(moveArgv(p, n), { timeoutMs: 30000 })
+    if (r.exitCode !== 0) {
+      const shown = await errored($, `#${n} stands on ${p.head} and was not moved onto ${p.base}, so #${p.number} is not merged: ${(r.stderr || r.stdout).trim()}`, sessionId)
+      await update($, refused, () => shown)
+      return false
+    }
+  }
+  return true
 }
 
 // 「[Opus 5.5] Open: the pull request on GitHub, to inspect it, choosing nothing.」

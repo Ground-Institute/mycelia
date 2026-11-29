@@ -69,6 +69,11 @@ export type Pull = {
   // 「[Opus 5.5] A merge asked for, waiting on the checks (GitHub's auto-merge).」
   waiting: boolean
   checks: Check[]
+  // "why wont ag show the true hierrchy"
+  // 「[Opus 5.5] The branch it is merged into, and its own: a pull request whose base is」
+  // 「[Opus 5.5] another's head stands on that one.」
+  base: string
+  head: string
 }
 
 declare module 'claude-code' {
