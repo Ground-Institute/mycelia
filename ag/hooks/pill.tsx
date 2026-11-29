@@ -297,14 +297,17 @@ export function pills(given: Given): Drawn {
           key: `says:${line.id}`,
           label: '',
           value: line.says,
-          rows: linesIn(line.says, (given.width ?? 0) - (2 + when.length + 1 + 4 + line.who.length + 2)),
+          rows: linesIn(line.says, (given.width ?? 0) - (2 + when.length + 2 + 4 + line.who.length + 2)),
           save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
         })
       return {
         row: [
           { text: '  ' },
           cell,
-          gap(),
+          // "the --> misses a space leftside"
+          // "the - should not overlap with the [, it should be over the n of [now] now the ["
+          // 「[Fable 5.2] Two before the arrow: its --> then stands over the now of [now], inside the brackets.」
+          gap(2),
           // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
           twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
           { text: line.who, bold: true },

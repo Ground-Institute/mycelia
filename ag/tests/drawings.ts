@@ -16,27 +16,27 @@ export const DRAWINGS = {
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection of today, open': `
-  15:40 <-- Shiitake: hello
+  15:40  <-- Shiitake: hello
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection of another day, open: a +- over month, day, hours and minutes': `
-  11-15.08:00 --> Keeper: for Keeper
+  11-15.08:00  --> Keeper: for Keeper
   +- +- +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 11-15.08:00->[Keeper]
 `,
   'now pressed once': `
-  15:40 <-- Shiitake: hello
+  15:40  <-- Shiitake: hello
   +- +- [NOW]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'delete pressed once': `
-  15:40 <-- Shiitake: hello
+  15:40  <-- Shiitake: hello
   +- +- [now]         [edit]              [DELETE] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'the arrow of a message pressed once': `
-  15:40 XXXXShiitake: hello
+  15:40  XXXXShiitake: hello
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
@@ -61,30 +61,30 @@ export const DRAWINGS = {
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'three messages in a collection: its +- and presses stay on the line over the pills': `
-  15:40 <-- Shiitake: hello
-  15:40 <-- Shiitake: and again
-  15:40 <-- Shiitake: and once more
+  15:40  <-- Shiitake: hello
+  15:40  <-- Shiitake: and again
+  15:40  <-- Shiitake: and once more
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'the hours + just pressed': `
-  16:40 <-- Shiitake: hello
+  16:40  <-- Shiitake: hello
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'the minutes - pressed two seconds ago': `
-  15:35 <-- Shiitake: hello
+  15:35  <-- Shiitake: hello
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a collection being edited: [edit] wears what an open pill wears': `
-  15:40 <-- Shiitake: ⟦hello⟧
+  15:40  <-- Shiitake: ⟦hello⟧
   +- +- [now]
                       [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a long message: on one line, its time directly over its +-': `
-  15:40 <-- Shiitake: Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so it waits.
+  15:40  <-- Shiitake: Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so it waits.
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,

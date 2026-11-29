@@ -158,7 +158,7 @@ test('what a session says to itself is drawn once, as what comes in', async ($, 
   await press(ui, 'pill:c-self')
   const said = (await pieces(ui)).map(t => t.text).filter(t => t === 'Which do I do first?' || t === 'the build on k is red')
   expect(said).toEqual(['Which do I do first?', 'the build on k is red'])
-  expect(await rowOf(ui, '17:24', 'Which do I do first?')).toBe('17:24 <-- Mycelia: Which do I do first?')
+  expect(await rowOf(ui, '17:24', 'Which do I do first?')).toBe('17:24  <-- Mycelia: Which do I do first?')
   await ui.unmount()
 })
 
@@ -172,7 +172,7 @@ test('an open pill holds what the person knows, to the character; esc and the pi
   await press(ui, `pill:${IN}`)
   expect(await rowOf(ui, '+', '[esc]')).toBe('+- +- [now]         [edit]              [delete] [esc]')
   // 「[Fable 5.2] Both rows two in, as the person drew them: each +- directly over its part of the time.」
-  expect(await rowOf(ui, '  ', '[esc]')).toBe('  15:40 <-- Shiitake: hello  +- +- [now]         [edit]              [delete] [esc]')
+  expect(await rowOf(ui, '  ', '[esc]')).toBe('  15:40  <-- Shiitake: hello  +- +- [now]         [edit]              [delete] [esc]')
   // "cancel should get us out of the clicked-in,"
   await press(ui, `esc:${IN}`)
   expect(await has(ui, '[now]')).toBe(false)
@@ -181,7 +181,7 @@ test('an open pill holds what the person knows, to the character; esc and the pi
   expect(await has(ui, '[now]')).toBe(false)
   // What this session said goes the other way.
   await press(ui, `pill:${OUT}`)
-  expect(await rowOf(ui, '16:00', 'Mycelia here')).toBe('16:00 --> Shiitake: Mycelia here')
+  expect(await rowOf(ui, '16:00', 'Mycelia here')).toBe('16:00  --> Shiitake: Mycelia here')
   await ui.unmount()
 })
 
@@ -216,7 +216,7 @@ test('the +- keep their place over the time under them when the time has its day
   all = await texts()
   const from = all.indexOf('+')
   expect(all.slice(from, from + 11).join('')).toBe('+- +- +- +-')
-  expect(all.join('')).toContain('  11-15.08:00 --> Keeper: for Keeper')
+  expect(all.join('')).toContain('  11-15.08:00  --> Keeper: for Keeper')
   // 「[Fable 5.2] Pressed where they stand, each over its part of 11-15.08:00 two in: hours at」
   // 「[Fable 5.2] 8, day at 5, month at 2, minutes at 11.」
   const down = (x: number) => ui.pointer({ type: 'down', x, y: 1, button: 'left' }, { in: 'pills' })
@@ -268,8 +268,8 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
   await down(42, 1)
   expect(await has(ui, '[DELETE]')).toBe(true)
-  // The arrow of the message, after its time, on the line over the +-: once is XXXX.
-  await down(8, 0)
+  // The arrow of the message, two after its time, on the line over the +-: once is XXXX.
+  await down(9, 0)
   expect(await has(ui, 'XXXX')).toBe(true)
   await down(51, 1)
   expect(await has(ui, '[now]')).toBe(false)
