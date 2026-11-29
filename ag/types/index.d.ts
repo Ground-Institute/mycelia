@@ -39,7 +39,7 @@ export type Fork = { session: string; name: string; title: string; holds: boolea
 export type Forks = { name: string; here: boolean; forks: Fork[] }
 
 // "repo pills with pr per repo in it"
-// The segment a check is drawn as, and a pull request as ag draws it (hooks/pulls.tsx).
+// 「[Opus 5.5] The segment a check is drawn as, and a pull request as ag draws it (hooks/pulls.tsx).」
 export type CheckState = 'waiting' | 'running' | 'done' | 'failed'
 export type Check = { name: string; state: CheckState }
 export type Pull = {
@@ -48,9 +48,9 @@ export type Pull = {
   title: string
   url: string
   draft: boolean
-  // When it was opened, RFC3339: the most recent first.
+  // 「[Opus 5.5] When it was opened, RFC3339: the most recent first.」
   createdAt: string
-  // A merge asked for, waiting on the checks (GitHub's auto-merge).
+  // 「[Opus 5.5] A merge asked for, waiting on the checks (GitHub's auto-merge).」
   waiting: boolean
   checks: Check[]
 }

@@ -11,7 +11,7 @@
 
 import type { Check, CheckState, Pull } from '../types'
 
-// Every open pull request the person opened, with the checks on its head.
+// 「[Opus 5.5] Every open pull request the person opened, with the checks on its head.」
 export const PULLS_QUERY = `query {
   search(query: "is:pr is:open author:@me archived:false", type: ISSUE, first: 100) {
     nodes {
@@ -28,14 +28,14 @@ export const PULLS_QUERY = `query {
   }
 }`
 
-// The argv that asks it.
+// 「[Opus 5.5] The argv that asks it.」
 export const pullsArgv = (): string[] => ['gh', 'api', 'graphql', '-f', `query=${PULLS_QUERY}`]
 
 type Context = { name?: string; status?: string; conclusion?: string | null; context?: string; state?: string }
 
-// A check's segment. A check run that completed well, or was skipped or
-// neutral, is done; one that completed otherwise failed; one not completed
-// runs or waits. A commit status is its state.
+// 「[Opus 5.5] A check's segment. A check run that completed well, or was skipped or」
+// 「[Opus 5.5] neutral, is done; one that completed otherwise failed; one not completed」
+// 「[Opus 5.5] runs or waits. A commit status is its state.」
 export function checkOf(c: Context): Check {
   if (c.context !== undefined) {
     const s = (c.state ?? '').toUpperCase()
@@ -56,7 +56,7 @@ type Answered = {
   }> } }
 }
 
-// What gh answered, as pull requests.
+// 「[Opus 5.5] What gh answered, as pull requests.」
 export function pullsOf(answer: string): Pull[] {
   const answered = JSON.parse(answer) as Answered
   const pulls: Pull[] = []
@@ -77,7 +77,7 @@ export function pullsOf(answer: string): Pull[] {
   return pulls
 }
 
-// A pill a repository; the pills by repository name, the newest pull request first in each.
+// 「[Opus 5.5] A pill a repository; the pills by repository name, the newest pull request first in each.」
 export function byRepository(pulls: Pull[]): Array<{ repo: string; pulls: Pull[] }> {
   const held = new Map<string, Pull[]>()
   for (const p of pulls) held.set(p.repo, [...(held.get(p.repo) ?? []), p])
@@ -96,10 +96,10 @@ export function mergeArgv(p: Pull): string[] {
 // 「[Opus 5.5] [cancel] pressed: the merge that waits is cancelled.」
 export const cancelArgv = (p: Pull): string[] => pr(p, 'merge', '--disable-auto')
 
-// A pull request by its key, owner/repo#n.
+// 「[Opus 5.5] A pull request by its key, owner/repo#n.」
 export const keyOf = (p: { repo: string; number: number }): string => `${p.repo}#${p.number}`
 
-// A check as its segment: not started, running, done, failed (elements segments.ts).
+// 「[Opus 5.5] A check as its segment: not started, running, done, failed (elements segments.ts).」
 export const SEGMENT: Record<CheckState, string> = { waiting: '░', running: '▒', done: '█', failed: '█' }
 
 const pr = (p: Pull, ...rest: string[]): string[] => ['gh', 'pr', ...rest.slice(0, 1), String(p.number), '-R', p.repo, ...rest.slice(1)]
