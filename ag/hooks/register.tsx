@@ -506,7 +506,7 @@ export const register: Register = on => {
         {/* 「[Fable 5.2] A field typed in stands between the messages and the row of the presses: [edit] opened it at the top of the band, far from both.」 */}
         {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}
         {band.fields.map(field => (
-          <Input key={field.key} label={field.label} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
+          <Input key={field.key} label={field.label || undefined} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
         ))}
         <Client key="pills" module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
       </Box>

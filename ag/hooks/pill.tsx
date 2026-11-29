@@ -268,7 +268,8 @@ export function pills(given: Given): Drawn {
         if (view.editing === p.key)
           fields.push({
             key: `says:${line.id}`,
-            label: line.who,
+            // 「[Fable 5.2] No label: who said it stands on the line over the field.」
+            label: '',
             value: line.says,
             rows: Math.min(8, Math.max(2, line.says.split('\n').length)),
             save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
@@ -282,7 +283,9 @@ export function pills(given: Given): Drawn {
             twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
             { text: line.who, bold: true },
             { text: ': ' },
-            { text: line.says, dim: true, rest: true },
+            // "why is the text duplicated,"
+            // 「[Fable 5.2] Being edited, what it says stands in the field under it, and only there.」
+            ...(view.editing === p.key ? [] : [{ text: line.says, dim: true, rest: true }]),
           ],
           // "Getting A2UI pieces to show up in another session from this one"
           // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
