@@ -53,7 +53,7 @@ const laid = (rows: Piece[][], beside: string[] = []): string[] => rows.flatMap(
   // 「[Fable 5.2] What a piece holds under it: on the next line, from that piece's own column.」
   let x = 0
   for (const p of row) {
-    if (p.under) { lines.push(' '.repeat(x) + p.under.map(u => u.text).join('')); break }
+    if (p.under) { lines.push((' '.repeat(x) + [...p.under, ...(p.beside ?? [])].map(u => u.text).join('')).trimEnd()); break }
     x += p.text.length
   }
   return lines
@@ -67,7 +67,7 @@ const drawn = (has: Has): string => {
 // 「[Fable 5.2] What each piece wears, a line a piece that wears anything: its words, then its」
 // 「[Fable 5.2] colour, its background, and bold, dim or inverse.」
 const worn = (has: Has): string =>
-  [band(has)].flatMap(b => [...b.rows.slice(0, b.over), ...b.left, ...b.rows.slice(b.over)]).flatMap(row => [...row, ...row.flatMap(p => p.under ?? [])]).filter(p => p.color || p.backgroundColor || p.bold || p.dim || p.inverse)
+  [band(has)].flatMap(b => [...b.rows.slice(0, b.over), ...b.left, ...b.rows.slice(b.over)]).flatMap(row => [...row, ...row.flatMap(p => [...(p.under ?? []), ...(p.beside ?? [])])]).filter(p => p.color || p.backgroundColor || p.bold || p.dim || p.inverse)
     .map(p => [JSON.stringify(p.text), p.color ?? '-', p.backgroundColor ?? '-', p.bold ? 'bold' : '', p.dim ? 'dim' : '', p.inverse ? 'inverse' : ''].filter(Boolean).join(' '))
     .join('\n')
 

@@ -262,8 +262,9 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   await down(22, 1)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeDefined()
   // 「[Fable 5.2] Edited, the presses are where they were, under the time; [edit] wears what an open pill wears.」
-  expect((await pieces(ui)).find(t => t.text === '[edit]')?.props.inverse).toBe(true)
-  await down(22, 1)
+  // 「[Fable 5.2] The presses are a row of their own under the two columns, in the columns they had.」
+  expect((await ui.findAll({ in: 'row', type: 'Text' })).find(t => t.text === '[edit]')?.props.inverse).toBe(true)
+  await ui.pointer({ type: 'down', x: 22, y: 0, button: 'left', in: 'row' })
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
   await down(42, 1)
   expect(await has(ui, '[DELETE]')).toBe(true)

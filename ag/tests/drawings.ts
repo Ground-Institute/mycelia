@@ -79,7 +79,8 @@ export const DRAWINGS = {
 `,
   'a collection being edited: [edit] wears what an open pill wears': `
   15:40 <-- Shiitake: ⟦hello⟧
-  +- +- [now]         [edit]              [delete] [esc]
+  +- +-
+        [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a long message: on one line, its time directly over its +-': `

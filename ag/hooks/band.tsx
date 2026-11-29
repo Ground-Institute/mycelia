@@ -39,7 +39,7 @@ export function pressedAt(rows: Piece[][], x: number, y: number): string | undef
       const held = holder(row)
       if (y === top + 1 && held) {
         let at = held.x
-        for (const piece of held.piece.under ?? []) {
+        for (const piece of [...(held.piece.under ?? []), ...(held.piece.beside ?? [])]) {
           if (x >= at && x < at + piece.text.length) return piece.key
           at += piece.text.length
         }
@@ -99,7 +99,7 @@ const Band: ClientModule<Rows> = (props, surface) => {
             {line}
             <Box flexDirection="row">
               <Text>{' '.repeat(held.x)}</Text>
-              {(held.piece.under ?? []).map((p, i) => (
+              {[...(held.piece.under ?? []), ...(held.piece.beside ?? [])].map((p, i) => (
                 <Text key={`u${i}`} {...worn(p)}>{p.text}</Text>
               ))}
             </Box>

@@ -114,6 +114,8 @@ export type Piece = {
   rest?: boolean // what a message says: the rest of its row, each line of it a row of the screen
   // 「[Fable 5.2] What is drawn directly under this piece, from its own column on: one thing with it.」
   under?: Piece[]
+  // 「[Fable 5.2] What follows on that same line, after what it holds under it.」
+  beside?: Piece[]
 }
 
 // A message being edited, in the engine's own field.
@@ -135,7 +137,7 @@ type Plus = Piece & { text: '+' }
 type Minus = Piece & { text: '-' }
 type Nudge = [Plus, Minus, { text: ' ' }]
 type Nudges = [...Nudge, ...Nudge] | [...Nudge, ...Nudge, ...Nudge, ...Nudge]
-type Time = Piece & { under: [...Nudges, ...Piece[]] }
+type Time = Piece & { under: Nudges }
 // 「[Fable 5.2] A message of a collection: two in, then its time. The last one's time is the」
 // 「[Fable 5.2] Time, with the +- under it; one before it says the time, as it did.」
 type Message = [{ text: '  ' }, Time | { text: string }, ...Piece[]]
@@ -219,6 +221,8 @@ export function pills(given: Given): Drawn {
   }
 
   const repos = byRepository(given.pulls)
+  // 「[Fable 5.2] The presses of the collection being edited, as a row of their own.」
+  let pressesUnder: Piece[] | null = null
 
   // What the open pill holds, under the line of pills, as the person knows it.
   const collectionHeld = (p: Pill): Held => {
@@ -251,25 +255,31 @@ export function pills(given: Given): Drawn {
     const nudges: Nudges = when.length > 5
       ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
       : [...over(0, 60), ...over(1, 5)]
+    const editing = view.editing === p.key
+    const presses: Piece[] = [
+      twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
+      gap(9),
+      // "why do the highting ui hint for the pil but not for the edit"
+      // "arent they like the same thing"
+      // 「[Fable 5.2] Open, [edit] wears what an open pill wears.」
+      once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: editing ? undefined : p.key }), editing ? { bold: true, inverse: true } : {}),
+      gap(14),
+      twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
+      gap(),
+      // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
+      once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
+    ]
+    // "why is it a 50% col, why cant you retain the space we have before"
+    // 「[Fable 5.2] At rest the presses follow the +- on their line. Edited, the left column is」
+    // 「[Fable 5.2] no wider than who and the time, so the words start where they did: the」
+    // 「[Fable 5.2] presses are then a row of their own under the columns, in the same columns.」
+    if (editing) pressesUnder = [{ text: ' '.repeat(2 + nudges.reduce((n, piece) => n + piece.text.length, 0)) }, ...presses]
     const time: Time = {
       text: when,
       ...(moving ? { backgroundColor: 'white', color: 'black' } : {}),
-      under: [
-        ...nudges,
-        twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
-        gap(9),
-        // "why do the highting ui hint for the pil but not for the edit"
-        // "arent they like the same thing"
-        // 「[Fable 5.2] Open, [edit] wears what an open pill wears.」
-        once(`edit:${p.key}`, '[edit]', () => set({ ...view, armed: undefined, editing: view.editing === p.key ? undefined : p.key }), view.editing === p.key ? { bold: true, inverse: true } : {}),
-        gap(14),
-        twice(`delete:${p.key}`, '[delete]', '[DELETE]', NO, () => act({ act: 'cancel', to: p.to, collection: p.key })),
-        gap(),
-        // "cancel should get us out of the clicked-in," A time moved and not yet held stays where it was.
-        once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
-      ],
+      under: nudges,
+      ...(editing ? {} : { beside: presses }),
     }
-    const editing = view.editing === p.key
     const message = (line: Line, cell: Time | { text: string }): { row: Message; under: Piece[][] } => {
       // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
       // "i dont want one line edit, i want to see the whole thing when editing"
@@ -385,7 +395,7 @@ export function pills(given: Given): Drawn {
 
   // 「[Fable 5.2] Edited, what the open collection holds is the left column, and not a row of the band.」
   const edited = fields.length > 0
-  return { rows: [...band.above, ...(edited ? [] : band.held), ...(band.row ? [band.row] : [])], does, fields, over: edited ? band.above.length : 0, left: edited ? band.held : [] }
+  return { rows: [...band.above, ...(edited ? (pressesUnder ? [pressesUnder] : []) : band.held), ...(band.row ? [band.row] : [])], does, fields, over: edited ? band.above.length : 0, left: edited ? band.held : [] }
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
