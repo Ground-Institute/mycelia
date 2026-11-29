@@ -135,7 +135,7 @@ export function notPaired(failure: SacredError): boolean {
 }
 
 // The person's finger, once: mycelia asks for it and gives ag its secret.
-// Null when paired, else the Error of why not.
+// 「[Opus 5.5] Null when paired, else the Error of why not.」
 async function pair($: EngineInterface): Promise<SacredError | null> {
   const r = await $.http.fetch('http://mycelia/pair', { method: 'POST', socketPath: SOCKET, body: '' })
   const [status, ...rest] = r.text.split('\n')
