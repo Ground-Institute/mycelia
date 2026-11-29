@@ -5,7 +5,7 @@ import type { Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
-import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf, sessionPulls } from './pulls'
+import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -379,8 +379,8 @@ async function askPulls($: EngineInterface, sessionId: string) {
 
 // "When i press Merge Twice i expect it to force through"
 // 「[Opus 5.5] [merge] or [cancel], done by gh as the person, and GitHub asked again.」
-async function onPull($: EngineInterface, what: 'merge' | 'force' | 'cancel', p: Pull, sessionId: string) {
-  const argv = what === 'cancel' ? cancelArgv(p) : mergeArgv(p, what === 'force')
+async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull, sessionId: string) {
+  const argv = what === 'cancel' ? cancelArgv(p) : what === 'ready' ? readyArgv(p) : mergeArgv(p, what === 'force')
   const r = await $.process.run(argv, { timeoutMs: 60000 })
   const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
   await update($, refused, () => shown)
