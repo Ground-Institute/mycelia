@@ -1,0 +1,60 @@
+//
+// The person's own drawing of an open collection, 2026-11-14T09:11:49Z, session
+// 52cb0f50-ddab-40a8-85a2-e89eafed0ee8, and what they said of it at 09:12:03:
+//
+// "so, being 'clicked-in', only then you see the full:"
+// "❯ +- +- [now]         [edit]              [cancel]"
+// "  16:25 <-- Shiitake: Some text of Shiitake to us."
+// "not with  ❯"
+//
+// 「[Fable 5.2] The band as the person has it, drawn to the character: each drawing is what」
+// 「[Fable 5.2] ag draws for the situation its name says, and drawn.test.tsx holds ag to it,」
+// 「[Fable 5.2] column for column. This file only grows: CI refuses a change that removes or」
+// 「[Fable 5.2] alters a line of it (.github/workflows/ag.yml), so a drawing here stays.」
+// 「[Fable 5.2] A new thing adds its drawing under the others.」
+export const DRAWINGS = {
+  'two collections at rest': `
+15:40<-[Shiitake] 16:00->[Shiitake]
+`,
+  'a collection of today, open': `
+15:40<-[Shiitake] 16:00->[Shiitake]
+  +- +- [now]         [edit]              [delete] [esc]
+  15:40 <-- Shiitake: hello
+`,
+  'a collection of another day, open: a +- over month, day, hours and minutes': `
+15:40<-[Shiitake] 11-15.08:00->[Keeper]
+  +- +- +- +- [now]         [edit]              [delete] [esc]
+  11-15.08:00 --> Keeper: for Keeper
+`,
+  'now pressed once': `
+15:40<-[Shiitake] 16:00->[Shiitake]
+  +- +- [NOW]         [edit]              [delete] [esc]
+  15:40 <-- Shiitake: hello
+`,
+  'delete pressed once': `
+15:40<-[Shiitake] 16:00->[Shiitake]
+  +- +- [now]         [edit]              [DELETE] [esc]
+  15:40 <-- Shiitake: hello
+`,
+  'the arrow of a message pressed once': `
+15:40<-[Shiitake] 16:00->[Shiitake]
+  +- +- [now]         [edit]              [delete] [esc]
+  15:40 XXXXShiitake: hello
+`,
+  'two things to approve': `
+[approve] [deny]  REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
+[approve] [deny]  admit the key of ramen
+`,
+  'a session that branched from this one': `
+⑂ Mycelia stays with  ● this session   ○ mycelia on k
+`,
+  'a repository beside a collection, in the one row': `
+15:40<-[Shiitake] [laye]
+`,
+  'a repository open, under the one row': `
+15:40<-[Shiitake] [laye]
+  [merge] [cancel]  [██] #48 A wake in the person's night rolls over to their 08:00
+  [MERGE] [cancel]  [▒█] #47 What is done to a Live Activity is told to Provenance
+    [ready] [cancel]  [] #46 a draft
+`,
+} as const

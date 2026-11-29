@@ -158,7 +158,7 @@ test('what a session says to itself is drawn once, as what comes in', async ($, 
   await press(ui, 'pill:c-self')
   const said = (await pieces(ui)).map(t => t.text).filter(t => t === 'Which do I do first?' || t === 'the build on k is red')
   expect(said).toEqual(['Which do I do first?', 'the build on k is red'])
-  expect(await rowOf(ui, '  ', 'Which do I do first?')).toBe('  17:24 <-- Mycelia: Which do I do first?')
+  expect(await rowOf(ui, '17:24', 'Which do I do first?')).toBe('17:24 <-- Mycelia: Which do I do first?')
   await ui.unmount()
 })
 
@@ -171,7 +171,8 @@ test('an open pill holds what the person knows, to the character; esc and the pi
 
   await press(ui, `pill:${IN}`)
   expect(await rowOf(ui, '+', '[esc]')).toBe('+- +- [now]         [edit]              [delete] [esc]')
-  expect(await rowOf(ui, '  ', 'hello')).toBe('  15:40 <-- Shiitake: hello')
+  // 「[Fable 5.2] Both rows two in, as the person drew them: each +- directly over its part of the time.」
+  expect(await rowOf(ui, '  ', 'hello')).toBe('  +- +- [now]         [edit]              [delete] [esc]  15:40 <-- Shiitake: hello')
   // "cancel should get us out of the clicked-in,"
   await press(ui, `esc:${IN}`)
   expect(await has(ui, '[now]')).toBe(false)
@@ -180,13 +181,59 @@ test('an open pill holds what the person knows, to the character; esc and the pi
   expect(await has(ui, '[now]')).toBe(false)
   // What this session said goes the other way.
   await press(ui, `pill:${OUT}`)
-  expect(await rowOf(ui, '  ', 'Mycelia here')).toBe('  16:00 --> Shiitake: Mycelia here')
+  expect(await rowOf(ui, '16:00', 'Mycelia here')).toBe('16:00 --> Shiitake: Mycelia here')
+  await ui.unmount()
+})
+
+// "so, being 'clicked-in', only then you see the full:"
+// "❯ +- +- [now]         [edit]              [cancel]"
+// "  16:25 <-- Shiitake: Some text of Shiitake to us."
+// "not with  ❯"
+// 「[Fable 5.2] The +- stand to the time under them as on a time of today, whatever stands」
+// 「[Fable 5.2] before it: a day before the time moves both the same six columns.」
+test('the +- keep their place over the time under them when the time has its day before it', async ($, on) => {
+  const tomorrow = new Date(2026, 10, 15, 8, 0).toISOString()
+  const kept = JSON.stringify({ collected: [
+    { id: 'c-in', from: 'Shiitake', from_did: 'did:key:z6MkOther', to: 'Mycelia', did: ME, due: at(15, 40), waiting: [
+      { id: 'i1', from: 'Shiitake', says: 'hello', at: at(9, 40), from_did: 'did:key:z6MkOther' },
+    ] },
+    { id: 'c-keeper', from: 'Mycelia', from_did: ME, to: 'Keeper', did: 'did:key:z6MkKeeper', due: tomorrow, waiting: [
+      { id: 'k1', from: 'Mycelia', says: 'for Keeper', at: at(10, 0), from_did: ME },
+    ] },
+  ] })
+  engine(on, [], kept)
+  const ui = await mounted($)
+  const texts = async () => (await pieces(ui)).map(t => t.text)
+
+  // 「[Fable 5.2] Today's: the +- two in, as the time under them is.」
+  await press(ui, 'pill:c-in')
+  let all = await texts()
+  expect(all[all.indexOf('+') - 1]).toBe('  ')
+  expect(all.slice(all.indexOf('+'), all.indexOf('+') + 5).join('')).toBe('+- +-')
+
+  // 「[Fable 5.2] Tomorrow's, the second pill: a +- over month, day, hours and minutes.」
+  await press(ui, 'pill:c-keeper')
+  all = await texts()
+  const from = all.indexOf('+')
+  expect(all.slice(from, from + 11).join('')).toBe('+- +- +- +-')
+  expect(all.join('')).toContain('  11-15.08:00 --> Keeper: for Keeper')
+  // 「[Fable 5.2] Pressed where they stand, each over its part of 11-15.08:00 two in: hours at」
+  // 「[Fable 5.2] 8, day at 5, month at 2, minutes at 11.」
+  const down = (x: number) => ui.pointer({ type: 'down', x, y: 1, button: 'left' }, { in: 'pills' })
+  await down(8)
+  expect((await texts()).includes('11-15.09:00')).toBe(true)
+  await down(5)
+  expect((await texts()).includes('11-16.09:00')).toBe(true)
+  await down(2)
+  expect((await texts()).includes('12-16.09:00')).toBe(true)
+  await down(12)
+  expect((await texts()).includes('12-16.08:55')).toBe(true)
   await ui.unmount()
 })
 
 // "when i click it seems to select chars and copy them"
 // "and not having my mouse click be the expected action as before"
-test('a press is the mouse going down, where it always was: + and -, now at 6, edit at 20, delete at 40, esc at 49', async ($, on) => {
+test('a press is the mouse going down, where it is drawn: + and - over the time, now at 8, edit at 22, delete at 42, esc at 51', async ($, on) => {
   const asked: Asked[] = []
   engine(on, [], ANSWER, asked, true)
   const clock = mock.clock(on, { now: NOW })
@@ -199,29 +246,29 @@ test('a press is the mouse going down, where it always was: + and -, now at 6, e
   await ui.pointer({ type: 'up', x: 5, y: 0, button: 'left' }, { in: 'pills' })
   expect(await has(ui, '[now]')).toBe(true)
   // The row under the line of pills, at the columns it always had.
-  await down(0, 1)
+  await down(2, 1)
   expect(await has(ui, '16:40')).toBe(true)
-  await down(1, 1)
-  expect(await has(ui, '15:40')).toBe(true)
   await down(3, 1)
+  expect(await has(ui, '15:40')).toBe(true)
+  await down(5, 1)
   expect(await has(ui, '15:45')).toBe(true)
-  await down(4, 1)
+  await down(6, 1)
   expect(await has(ui, '15:40')).toBe(true)
   // Between the two +- nothing is pressed.
-  await down(2, 1)
+  await down(4, 1)
   expect(await has(ui, '15:40')).toBe(true)
-  await down(6, 1)
+  await down(8, 1)
   expect(await has(ui, '[NOW]')).toBe(true)
-  await down(20, 1)
+  await down(22, 1)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeDefined()
-  await down(20, 1)
+  await down(22, 1)
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
-  await down(40, 1)
+  await down(42, 1)
   expect(await has(ui, '[DELETE]')).toBe(true)
   // The arrow of the message, after its time: once is XXXX.
   await down(8, 2)
   expect(await has(ui, 'XXXX')).toBe(true)
-  await down(49, 1)
+  await down(51, 1)
   expect(await has(ui, '[now]')).toBe(false)
   await clock.advance(60000)
   expect(asked.some(a => a[0].startsWith('/api/collected/'))).toBe(false)
@@ -809,7 +856,16 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   await press(ui, 'pill:repo:Ground-Institute/laye')
   expect(await has(ui, '[merge]')).toBe(true)
   expect(await has(ui, '[cancel]')).toBe(true)
-  expect(await has(ui, '[██]')).toBe(true)
+  // "and visually: that checks look green, and a failed check red"
+  expect(await rowOf(ui, '[', ']')).toContain('[██]')
+  expect((await pieces(ui)).filter(t => t.text === '█').map(t => t.props.color)).toContain('green')
+  expect((await pieces(ui)).filter(t => t.text === '█').map(t => t.props.color)).toContain('red')
+  // 「[Opus 5.5] A click on a segment of the strip, where it is drawn, is the strip's press:」
+  // 「[Opus 5.5] row 1 is #48's, and its strip starts at column 20.」
+  expect(await rowOf(ui, '  ', '#48')).toBe('  [merge] [cancel]  [██] #48')
+  await ui.pointer({ type: 'down', x: 22, y: 1, button: 'left' }, { in: 'pills' })
+  expect(await has(ui, ' checks   ')).toBe(true)
+  await press(ui, 'checks:Ground-Institute/laye#48')
 
   // "if a PR is a Draft, the button that needs to be pressed first should be called [ready] and it should undraft it."
   expect(await has(ui, '[ready]')).toBe(true)
@@ -838,7 +894,6 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   await press(ui, 'cancel:Ground-Institute/laye#47')
   expect(ran).toContainEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
   await press(ui, 'checks:Ground-Institute/laye#48')
-  expect(await has(ui, ' checks   ')).toBe(true)
   await press(ui, 'checks:Ground-Institute/laye#48')
   expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
   // "clicking on the #48 here should open the pr itself in the browser"

@@ -27,6 +27,22 @@ jobs:
       - run: npm install --prefix ag --no-save --no-package-lock eslint@9 typescript-eslint@8 typescript@5
       - run: npx eslint .
         working-directory: ag
+      # 「[Fable 5.2] The band's shapes are compiled: an open collection without its +-, a time」
+      # 「[Fable 5.2] without them, or a second row of pills does not compile (hooks/pill.tsx).」
+      - run: npx tsc -p tsconfig.shape.json
+        working-directory: ag
+      # 「[Fable 5.2] ag/AXIOMAS.md, the Drawing Axioma: a change that removes or alters a line of」
+      # 「[Fable 5.2] the drawings is refused. Lines added are a new drawing, and pass.」
+      - name: the drawings only grow
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch -q --depth=1 origin "${{ github.base_ref }}"
+          for f in ag/tests/drawings.ts ag/tests/drawn.test.tsx; do
+            git cat-file -e "FETCH_HEAD:$f" 2>/dev/null || continue
+            removed=$(git diff --numstat FETCH_HEAD HEAD -- "$f" | cut -f2)
+            echo "$f: lines removed or altered: ${removed:-0}"
+            test "${removed:-0}" = "0"
+          done
       - name: sacred-error's reader is sacred-error's
         run: |
           rev=$(cat ag/hooks/sacred-error.rev)
