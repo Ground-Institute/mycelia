@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { surfaceLines } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
+import { unwrapped, wrapped } from '../hooks/pill'
 import { from } from '../hooks/sacred-error'
 import { pullsOf, mergeArgv, cancelArgv, byRepository } from '../hooks/pulls'
 
@@ -275,6 +276,31 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   expect(await has(ui, '[now]')).toBe(false)
   await clock.advance(60000)
   expect(asked.some(a => a[0].startsWith('/api/collected/'))).toBe(false)
+  await ui.unmount()
+})
+
+// "i try to edit, the text is gone"
+// 「[Fable 5.2] A long message is handed to the field in lines it shows whole, and saved as it was.」
+test('a long message is edited whole, in lines, and saved with its words as they were', async ($, on) => {
+  const long = 'Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so each ask waits on them.\nSecond paragraph.'
+  expect(unwrapped(wrapped(long, 40))).toBe(long)
+  expect(wrapped(long, 40).split('\n').every(l => l.length <= 40)).toBe(true)
+  const asked: Asked[] = []
+  const kept = JSON.stringify({ collected: [
+    { id: 'c-in', from: 'Shiitake', from_did: 'did:key:z6MkOther', to: 'Mycelia', did: ME, due: at(15, 40), waiting: [
+      { id: 'l1', from: 'Shiitake', says: long, at: at(9, 40), from_did: 'did:key:z6MkOther' },
+    ] },
+  ] })
+  engine(on, [], kept, asked)
+  const ui = await mounted($)
+  await press(ui, 'pill:c-in')
+  await press(ui, 'edit:c-in')
+  const field = await ui.find({ type: 'Input', key: 'says:l1' })
+  const shown = String(field?.props.value)
+  expect(shown.split('\n').length).toBeGreaterThan(2)
+  expect(field?.props.rows).toBe(shown.split('\n').length)
+  await ui.input({ key: 'says:l1', text: shown })
+  expect(asked.find(a => a[0] === '/api/collected/edit')?.[2]).toBe(JSON.stringify({ to: ME, collection: 'c-in', id: 'l1', says: long }))
   await ui.unmount()
 })
 

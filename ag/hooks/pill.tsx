@@ -292,14 +292,21 @@ export function pills(given: Given): Drawn {
       // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
       // "i dont want one line edit, i want to see the whole thing when editing"
       // 「[Fable 5.2] Edited, its words are the field beside it, as many lines as they take.」
-      if (editing)
+      if (editing) {
+        // "i try to edit, the text is gone"
+        // 「[Fable 5.2] The engine's field shows a line as a line and wraps nothing: one long line」
+        // 「[Fable 5.2] stood cut at its end, over empty rows. The words are handed to it broken」
+        // 「[Fable 5.2] into lines of the column's width, and joined again as they are saved.」
+        // 「[Fable 5.2] Less the engine's own words beside a focused field (⏎ save · \\⏎ newline), 22 cells.」
+        const shown = wrapped(line.says, (given.width ?? 0) - (2 + when.length + 2 + 4 + line.who.length + 2) - 22)
         fields.push({
           key: `says:${line.id}`,
           label: '',
-          value: line.says,
-          rows: linesIn(line.says, (given.width ?? 0) - (2 + when.length + 2 + 4 + line.who.length + 2)),
-          save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
+          value: shown,
+          rows: Math.min(12, Math.max(2, shown.split('\n').length)),
+          save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says: unwrapped(says) }),
         })
+      }
       return {
         row: [
           { text: '  ' },
@@ -419,21 +426,27 @@ function monthed(at: string, months: number): string {
   return t.toISOString().replace('.000Z', 'Z')
 }
 
-// 「[Fable 5.2] How many lines words take in a room, wrapped at spaces: the rows of the field」
-// 「[Fable 5.2] they are edited in, so they are seen whole. With no room known, two.」
-function linesIn(text: string, room: number): number {
-  if (room < 20) return Math.min(8, Math.max(2, text.split('\n').length))
-  let lines = 0
-  for (const para of text.split('\n')) {
-    let used = 0
-    lines++
-    for (const word of para.split(' ')) {
-      if (used > 0 && used + 1 + word.length > room) { lines++; used = 0 }
-      used += (used > 0 ? 1 : 0) + word.length
-      while (used > room) { lines++; used -= room }
+// 「[Fable 5.2] Words broken into lines of a room's width at spaces, for the engine's field. A」
+// 「[Fable 5.2] line break the words had themselves is shown as an empty line. With no room」
+// 「[Fable 5.2] known, as they are.」
+export function wrapped(text: string, room: number): string {
+  if (room < 20) return text
+  return text.split('\n').map(para => {
+    const lines: string[] = []
+    let line = ''
+    for (let word of para.split(' ')) {
+      if (line && line.length + 1 + word.length > room) { lines.push(line); line = '' }
+      while (word.length > room) { lines.push(word.slice(0, room)); word = word.slice(room) }
+      line = line ? `${line} ${word}` : word
     }
-  }
-  return Math.min(12, Math.max(1, lines))
+    return [...lines, line].join('\n')
+  }).join('\n\n')
+}
+
+// 「[Fable 5.2] The words as they are kept: the lines of a paragraph joined by a space, an」
+// 「[Fable 5.2] empty line a line break. What wrapped() broke is whole again.」
+export function unwrapped(text: string): string {
+  return text.split('\n\n').map(para => para.split('\n').join(' ')).join('\n')
 }
 
 // What moves, less the one of this collection.
