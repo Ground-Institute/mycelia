@@ -535,6 +535,9 @@ export const register: Register = on => {
     // 「[Opus 5.5] Which pull requests are this session's is Provenance's to say, and nothing kept」
     // 「[Opus 5.5] from before says it: a list a removed transcript reading kept stood as [mycelia].」
     await update($, mine, () => null)
+    // 「[Opus 5.5] Nor what GitHub said before: laye#52 stood as a draft to press [ready] on after a」
+    // 「[Opus 5.5] reload, merged an hour and a half before, while the first ask was still out.」
+    await update($, pulled, () => null)
     await ask($, sessionId)
     $.clock.every(EVERY_MS, () => ask($, sessionId))
     await askPulls($, sessionId)

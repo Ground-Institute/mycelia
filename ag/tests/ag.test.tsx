@@ -777,6 +777,26 @@ test('a refusal kept by the ag before this one is not drawn after a reload', asy
 })
 
 // "repo pills with pr per repo in it, with buttons the way Rubidium has thought it out"
+// 「[Opus 5.5] laye#52 stood as a draft after a reload, merged an hour and a half before.」
+test('the pull requests kept from before a reload are not drawn', async ($, on) => {
+  const before = [{ repo: 'Ground-Institute/laye', number: 52, title: 'merged long ago', url: '', draft: true, createdAt: '', waiting: false, checks: [], base: 'main', head: 'b52' }]
+  let kept = true
+  on('state.set', ($, e, next) => {
+    if ((e as { key?: string }).key === 'pulls') kept = false
+    return next(e)
+  })
+  on('state.get', ($, e, next) => (e as { key?: string }).key === 'pulls' && kept ? { value: { value: before, version: 1 } } : next(e))
+  mycelia(on, [], '{"collected":[]}')
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'sid' }))
+  on('clock.every', () => ({ value: {} }))
+  // 「[Opus 5.5] GitHub does not answer this time.」
+  on('process.run', (_, e) => ({ value: e.argv[0] === 'gh' ? { exitCode: 1, stdout: '', stderr: 'HTTP 504' } : { exitCode: 0, stdout: e.argv[1] === 'forks' ? '{}' : e.argv[1] === 'errored' ? 'left for Sentry\n' : '', stderr: '' } }))
+  const ui = await mounted($)
+  expect(await has(ui, '[laye]')).toBe(false)
+  await ui.unmount()
+})
+
 // 「[Opus 5.5] GitHub's answer for two of the person's pull requests in one repository:」
 // 「[Opus 5.5] #48 green, #47 with a check still running and a merge waiting on it.」
 const TWO_PULLS = JSON.stringify({ data: { search: { nodes: [
