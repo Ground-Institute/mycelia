@@ -1,10 +1,11 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface } from 'claude-code'
 
-import type { Forks, Line, Said, View } from '../types'
+import type { Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
+import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -26,6 +27,16 @@ const refused = atom({ plugin: 'ag', key: 'refused' } as const, null)
 const forks = atom({ plugin: 'ag', key: 'forks' } as const, null)
 // What of the pills is pressed: kept here, so a redraw forgets none of it.
 const view = atom({ plugin: 'ag', key: 'view' } as const, null)
+// "repo pills with pr per repo in it"
+// 「[Opus 5.5] The person's open pull requests, as GitHub last said them (pulls.tsx).」
+const pulled = atom({ plugin: 'ag', key: 'pulls' } as const, null)
+// "relevant to this session"
+// 「[Opus 5.5] The pull requests this session is part of, owner/repo#n, as Provenance」
+// 「[Opus 5.5] answers them (QNTX-Provenance#76, /api/provenance/pulls). Nothing else」
+// 「[Opus 5.5] says which they are: until it answers, there are none.」
+const mine = atom({ plugin: 'ag', key: 'mine' } as const, null)
+// 「[Opus 5.5] How often GitHub is asked again: checks move in minutes, not seconds.」
+const PULLS_EVERY_MS = 120_000
 
 // Every press and what it came to, written where it can be read from outside.
 const PRESSES = '/Users/s.b.vanhouten/.local/state/ug/ag-presses'
@@ -328,6 +339,62 @@ async function moved($: EngineInterface, sessionId: string) {
 }
 
 // What is drawn now, and what each press of it does.
+// 「[Opus 5.5] The person's open pull requests, asked of GitHub, kept for the band. A」
+// 「[Opus 5.5] failure to ask is said under the pills, and told to Sentry, as any is.」
+async function askPulls($: EngineInterface, sessionId: string) {
+  const r = await $.process.run(pullsArgv(), { timeoutMs: 30000 })
+  if (r.exitCode !== 0) {
+    const shown = await errored($, `gh did not say the open pull requests: ${(r.stderr || r.stdout).trim()}`, sessionId)
+    await update($, refused, () => shown)
+    return
+  }
+  let pulls: Pull[]
+  try {
+    pulls = pullsOf(r.stdout)
+  } catch (unread) {
+    const shown = await errored($, `what gh said of the open pull requests did not read: ${String(unread)}`, sessionId)
+    await update($, refused, () => shown)
+    return
+  }
+  // 「[Opus 5.5] Which are this session's, as Provenance answers, asked of it through mycelia.」
+  const asking = await asked($, '/pulls', { session: sessionId })
+  if ('failure' in asking) {
+    const shown = await errored($, asText(asking.failure), sessionId, JSON.stringify(asking.failure))
+    await update($, refused, () => shown)
+    return
+  }
+  const [, ...said] = asking.answered.split('\n')
+  let keys: string[]
+  try {
+    keys = sessionPulls(said.join('\n'))
+  } catch (unread) {
+    const shown = await errored($, `what Provenance said of this session's pull requests did not read: ${String(unread)}`, sessionId)
+    await update($, refused, () => shown)
+    return
+  }
+  await update($, mine, () => keys)
+  const named = new Set(keys)
+  await update($, pulled, () => pulls.filter(p => named.has(keyOf(p))))
+}
+
+// "When i press Merge Twice i expect it to force through"
+// 「[Opus 5.5] [merge] or [cancel], done by gh as the person, and GitHub asked again.」
+async function onPull($: EngineInterface, what: 'merge' | 'force' | 'cancel', p: Pull, sessionId: string) {
+  const argv = what === 'cancel' ? cancelArgv(p) : mergeArgv(p, what === 'force')
+  const r = await $.process.run(argv, { timeoutMs: 60000 })
+  const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
+  await update($, refused, () => shown)
+  await askPulls($, sessionId)
+}
+
+// 「[Opus 5.5] Open: the pull request on GitHub, to inspect it, choosing nothing.」
+async function openPull($: EngineInterface, p: Pull, sessionId: string) {
+  const r = await $.process.run(['open', p.url], { timeoutMs: 10000 })
+  if (r.exitCode === 0) return
+  const shown = await errored($, `open ${p.url}: ${(r.stderr || r.stdout).trim()}`, sessionId)
+  await update($, refused, () => shown)
+}
+
 async function drawn($: EngineInterface, sessionId: string) {
   const now = await read($, said)
   const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
@@ -359,6 +426,9 @@ async function drawn($: EngineInterface, sessionId: string) {
       await update($, view, () => ({ ...pressed, armed: undefined, moving: { ...pressed.moving, [collection]: { to, until, at, up, pair } } }))
     },
     named: (act, to) => named($, act, to, sessionId),
+    pulls: (await read($, pulled)) ?? [],
+    pull: (what, p) => onPull($, what, p, sessionId),
+    open: p => openPull($, p, sessionId),
   })
 }
 
@@ -373,8 +443,13 @@ export const register: Register = on => {
     // 「[Opus 5.5] and what an older one kept was not made through sacred-error: a page」
     // 「[Opus 5.5] kept at 10:42 stood whole above Cumulus's prompt after two reloads.」
     await update($, refused, () => null)
+    // 「[Opus 5.5] Which pull requests are this session's is Provenance's to say, and nothing kept」
+    // 「[Opus 5.5] from before says it: a list a removed transcript reading kept stood as [mycelia].」
+    await update($, mine, () => null)
     await ask($, sessionId)
     $.clock.every(EVERY_MS, () => ask($, sessionId))
+    await askPulls($, sessionId)
+    $.clock.every(PULLS_EVERY_MS, () => askPulls($, sessionId))
     $.clock.every(1000, () => moved($, sessionId))
     return started
   })
@@ -391,9 +466,12 @@ export const register: Register = on => {
     const now = await read($, said)
     const why = await read($, refused)
     const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
-    if (now === null || (now.ok && now.lines.length === 0 && branched.forks.length === 0 && why === null)) return next(e)
+    const pulls = (await read($, pulled)) ?? []
+    const nothing = (now === null || (now.ok && now.lines.length === 0)) && branched.forks.length === 0 && why === null && pulls.length === 0
+    if (nothing) return next(e)
     const { Box, Text, Client, Input } = $.ui.resolve(e)
-    if (!now.ok) return <Box><Text color="red">{now.text}</Text></Box>
+    // 「[Opus 5.5] What was not collected is said, and the pull requests stand beside it.」
+    if (now !== null && !now.ok && pulls.length === 0) return <Box><Text color="red">{now.text}</Text></Box>
     const band = await drawn($, sessionId)
     return (
       <Box flexDirection="column">
@@ -401,6 +479,7 @@ export const register: Register = on => {
         {band.fields.map(field => (
           <Input key={field.key} label={field.label} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
         ))}
+        {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
         {why === null ? null : <Text color="red">{why}</Text>}
       </Box>
     )

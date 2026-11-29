@@ -651,6 +651,13 @@ bool heldSecret(const(char)[] secret) {
 // or "0" and why.
 alias Pairs = int function(ref Reply reply);
 
+// "repo pills with pr per repo in it"
+// 「[Opus 5.5] What ag asks at PULLS_PATH: the open pull requests its session is part of, as」
+// 「[Opus 5.5] Provenance answers them. bin/mycelia.d hands the asking in as it starts.」
+enum PULLS_PATH = "/pulls";
+alias Pulls = int function(const(char)[] session, ref Reply reply);
+__gshared Pulls pullsAsked;
+
 // How many bytes an HTTP request holds in all, once its headers are read; 0
 // while they are not.
 private size_t wholeOf(const(char)[] got) {
@@ -781,6 +788,12 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 fprintf(stderr, "mycelia: a press on %.*s was refused: its secret (%d bytes) is none of the %d paired\n",
                     cast(int) req.path.length, req.path.ptr, cast(int) req.secret.length, cast(int) pairedCount);
                 notPaired(reply, req.path, req.secret.length, pairedCount);
+            } else if (req.path == PULLS_PATH) {
+                import json : jsonString;
+                auto session = jsonString(req.body_, "session");
+                if (!aSession(session)) refusedHere(reply, req.path, "the pull requests were not asked", "ag names its session, as Claude Code writes its id");
+                else if (pullsAsked is null) refusedHere(reply, req.path, "the pull requests were not asked", "this mycelia asks nobody for them");
+                else pullsAsked(session, reply);
             } else if (req.path == AG_COLLECTED) {
                 // Answered whole here: what mycelia keeps is longer than a reply holds.
                 __gshared char[4 << 20] answer = void;

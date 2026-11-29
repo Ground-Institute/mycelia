@@ -52,14 +52,19 @@ SacredError ownError(const(char)[] where, const(char)[] title, const(char)[] why
 // 「[Opus 5.5] with laye's answer whole, passed on with what mycelia was doing, one of」
 // 「[Opus 5.5] bin/mycelia.d's CARRIED and COLLECTED.」
 SacredError fromLaye(const(char)[] doing, int status, const(char)[] answered) {
+    return fromPeer("laye", doing, status, answered);
+}
+
+// 「[Opus 5.5] The same, of any layer mycelia asked: laye, Provenance.」
+SacredError fromPeer(const(char)[] peer, const(char)[] doing, int status, const(char)[] answered) {
     import core.stdc.stdio : snprintf;
     import sacred_error : pass;
     char[512] hop = 0;
-    auto n = snprintf(hop.ptr, hop.length, "mycelia %.*s laye, which answered %d",
-        cast(int) doing.length, doing.ptr, status);
+    auto n = snprintf(hop.ptr, hop.length, "mycelia %.*s %.*s, which answered %d",
+        cast(int) doing.length, doing.ptr, cast(int) peer.length, peer.ptr, status);
     if (n < 0) n = 0;
     if (n >= hop.length) n = cast(int) hop.length - 1;
-    auto received = here.receive("laye", answered);
+    auto received = here.receive(peer, answered);
     scope (exit) received.release();
     return pass(received, hop[0 .. n]);
 }

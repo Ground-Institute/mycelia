@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { surfaceLines } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
 import { from } from '../hooks/sacred-error'
+import { pullsOf, mergeArgv, cancelArgv } from '../hooks/pulls'
 
 // A time on this clock, as laye keeps it: RFC3339.
 const at = (h: number, m: number) => new Date(2026, 10, 14, h, m).toISOString()
@@ -44,6 +45,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
     asked.push([path, headers['X-Ag-Secret'] ?? '', String(e.init?.body ?? '')])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
       : path === '/collected' ? `200\n${ME}\n1000\n${kept}`
+      : path === '/pulls' ? '200\n{"repositories":[]}'
       : refuses ? `409\n${refuses}` : '200\n{}'
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
@@ -54,14 +56,17 @@ function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], 
   mycelia(on, asked, answer, clocked, refuses)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   if (!clocked) on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
 }
 
+// 「[Opus 5.5] GitHub, asked for the person's open pull requests, with none.」
+const NO_PULLS = '{"data":{"search":{"nodes":[]}}}'
 const IN = 'c-in'
 const OUT = 'c-out'
 const HELLO = '871588189c2ca9c4'
@@ -104,7 +109,8 @@ test('what waits stands as a line of pills above the prompt: when, which way, wh
   expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
   // Asked of mycelia, by the session's own id; ground is asked only for the forks.
   expect(asked).toContainEqual(['/collected', SECRET, '{"session":"sid"}'])
-  expect(ran.every(argv => argv[1] === 'forks')).toBe(true)
+  // 「[Opus 5.5] ground is asked only for the forks, and gh only for the open pull requests.」
+  expect(ran.every(argv => argv[1] === 'forks' || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
   await ui.unmount()
 })
 
@@ -454,11 +460,12 @@ test('what became of the report is never drawn', async ($, on) => {
   mycelia(on, asked, ANSWER, false, refusal('not yours', ''))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => ({
     // 「[Opus 5.5] A ground without errored: its version, and 0.」
     value: e.argv[1] === 'errored' ? { exitCode: 0, stdout: 'ground f4fb194 built 2026-11-28T08:07:50Z — Ground Control for Agentic AI\n', stderr: '' }
-      : { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : '', stderr: '' },
+      : { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : '', stderr: '' },
   }))
   const ui = await mounted($)
 
@@ -502,12 +509,13 @@ test('a session that branched from this one stands as a row, and a press gives i
   const ran: string[][] = []
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
     const stdout = e.argv[1] === 'forks'
       ? `{"name":"Mycelia","here":true,"forks":[{"session":"${BRANCH}","name":"","title":"mycelia on k","holds":false}]}`
-      : ''
+      : e.argv[1] === 'api' ? NO_PULLS : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
   mycelia(on, [], '{"collected":[]}')
@@ -535,13 +543,14 @@ test('a branch running in another window is given the name on a press, and how t
   const ran: string[][] = []
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
   mycelia(on, [], '{"collected":[]}')
   on('process.run', (_, e) => {
     ran.push([...e.argv])
     const stdout = e.argv[1] === 'forks'
       ? `{"name":"Mycelia","here":true,"forks":[{"session":"${BRANCH}","name":"","title":"mycelia on k","holds":false,"running":true}]}`
-      : ''
+      : e.argv[1] === 'api' ? NO_PULLS : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
   on('command.run', () => ({ text: '"Granite name setup ⑂ mycelia on k" is running in the background (fa8a1589). Run `claude attach fa8a1589` to open it.' }))
@@ -652,13 +661,15 @@ function myceliaAnswers(on: Parameters<Parameters<typeof test>[1]>[1], asked: As
     asked.push([path, '', ''])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
       : path === '/collected' ? `200\n${ME}\n1000\n${ANSWER}`
+      : path === '/pulls' ? '200\n{"repositories":[]}'
       : release()
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
   on('clock.every', () => ({ value: {} }))
-  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : '', stderr: '' } }))
+  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : '', stderr: '' } }))
 }
 
 // "maybe make mycelia use like sacred error"
@@ -715,10 +726,103 @@ test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($,
 // 「[Opus 5.5] prompt after every reload: Cumulus's, from 10:42:32 UTC, at 19:06.」
 test('a refusal kept by the ag before this one is not drawn after a reload', async ($, on) => {
   const page = '/api/collected/release answered 502: <!DOCTYPE html>\n<title>ground.institute | 502: Bad gateway</title>'
-  on('state.get', ($, e, next) => (e as { key?: string }).key === 'refused' ? { value: { value: page, version: 1 } } : next(e))
+  // 「[Opus 5.5] Kept, as stored state is: the older ag's page until this ag writes over it.」
+  let kept = true
+  on('state.set', ($, e, next) => {
+    if ((e as { key?: string }).key === 'refused') kept = false
+    return next(e)
+  })
+  on('state.get', ($, e, next) => (e as { key?: string }).key === 'refused' && kept ? { value: { value: page, version: 1 } } : next(e))
   engine(on, [], ANSWER)
   const ui = await mounted($)
 
   expect(await ui.find({ type: 'Text', text: 'DOCTYPE' })).toBeUndefined()
+  await ui.unmount()
+})
+
+// "repo pills with pr per repo in it, with buttons the way Rubidium has thought it out"
+// 「[Opus 5.5] GitHub's answer for two of the person's pull requests in one repository:」
+// 「[Opus 5.5] #48 green, #47 with a check still running and a merge waiting on it.」
+const TWO_PULLS = JSON.stringify({ data: { search: { nodes: [
+  { number: 48, title: 'A wake in the person\'s night rolls over to their 08:00', url: 'https://github.com/Ground-Institute/laye/pull/48', isDraft: false, autoMergeRequest: null, repository: { nameWithOwner: 'Ground-Institute/laye' },
+    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }, { name: 'ios', status: 'COMPLETED', conclusion: 'SKIPPED' }] } } } }] } },
+  { number: 47, title: 'What is done to a Live Activity is told to Provenance', url: 'https://github.com/Ground-Institute/laye/pull/47', isDraft: false, autoMergeRequest: { enabledAt: '2026-11-29T08:00:00Z' }, repository: { nameWithOwner: 'Ground-Institute/laye' },
+    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'checks', status: 'IN_PROGRESS', conclusion: null }, { context: 'ci/x', state: 'FAILURE' }] } } } }] } },
+] } } })
+
+test('GitHub\'s answer is read as pull requests, checks and a waiting merge with them', () => {
+  const [green, running] = pullsOf(TWO_PULLS)
+  expect(green.repo).toBe('Ground-Institute/laye')
+  expect(green.checks.map(c => c.state)).toEqual(['done', 'done'])
+  expect(green.waiting).toBe(false)
+  expect(running.checks.map(c => c.state)).toEqual(['running', 'failed'])
+  expect(running.waiting).toBe(true)
+})
+
+test('[merge] merges when the checks pass; pressed again, it forces through', () => {
+  const [green] = pullsOf(TWO_PULLS)
+  expect(mergeArgv(green, false)).toEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
+  expect(mergeArgv(green, true)).toEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+})
+
+test('[cancel] closes the pull request', () => {
+  const [, waiting] = pullsOf(TWO_PULLS)
+  expect(cancelArgv(waiting)).toEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
+})
+
+test('a repository this session has a pull request in is a pill; open, a row each: [merge] [cancel], its checks, its number and title', async ($, on) => {
+  const ran: string[][] = []
+  on('clock.now', () => ({ value: NOW }))
+  on('fs.write', () => ({ value: {} }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.read', () => ({ value: '' }))
+  on('http.fetch', (_, e) => {
+    const path = e.url.replace('http://mycelia', '')
+    // 「[Opus 5.5] Provenance, through mycelia: this session is part of #48 and #47, and no other.」
+    const text = path === '/pair' ? '200\n' + 'a'.repeat(64) : path === '/collected' ? `200\n${ME}\n1000\n{"collected":[]}`
+      : path === '/pulls' ? '200\n{"session":"sid","repositories":[{"repo":"Ground-Institute/laye","pulls":[{"number":"48"},{"number":"47"}]}],"unread":[]}' : '200\n{}'
+    return { value: { status: 200, ok: true, headers: {}, text } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'sid' }))
+  on('clock.every', () => ({ value: {} }))
+  on('process.run', (_, e) => {
+    ran.push([...e.argv])
+    const other = '{"number":9,"title":"not this session","url":"https://github.com/teranos/QNTX/pull/9","isDraft":false,"autoMergeRequest":null,"repository":{"nameWithOwner":"teranos/QNTX"},"commits":{"nodes":[]}}'
+    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[0] === 'gh' && e.argv[1] === 'api' ? (() => { const all = JSON.parse(TWO_PULLS); all.data.search.nodes.push(JSON.parse(other)); return JSON.stringify(all) })() : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    return { value: { exitCode: 0, stdout, stderr: '' } }
+  })
+  const ui = await mounted($)
+
+  expect(await has(ui, '[laye]')).toBe(true)
+  expect(await has(ui, '[QNTX]')).toBe(false)
+  await press(ui, 'pill:repo:Ground-Institute/laye')
+  expect(await has(ui, '[merge]')).toBe(true)
+  expect(await has(ui, '[cancel]')).toBe(true)
+  expect(await has(ui, '[██]')).toBe(true)
+
+  await press(ui, 'merge:Ground-Institute/laye#48')
+  expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
+  // "and merge should be green after press 1"
+  expect(await worn(ui, '[MERGE]', 0)).toEqual([undefined, 'green'])
+  await press(ui, 'merge:Ground-Institute/laye#48')
+  expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+  // 「[Opus 5.5] #47's merge already waits, with a check running and one failed: orange.」
+  expect(await worn(ui, '[MERGE]', 1)).toEqual([undefined, 'orange'])
+  await press(ui, 'merge:Ground-Institute/laye#47')
+  expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+  // "yes, cancel you need to press on twice"
+  await press(ui, 'cancel:Ground-Institute/laye#47')
+  expect(ran.some(argv => argv[2] === 'close')).toBe(false)
+  expect(await worn(ui, '[CANCEL]')).toEqual([undefined, 'red'])
+  await press(ui, 'cancel:Ground-Institute/laye#47')
+  expect(ran).toContainEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
+  await press(ui, 'checks:Ground-Institute/laye#48')
+  expect(await has(ui, ' checks   ')).toBe(true)
+  await press(ui, 'checks:Ground-Institute/laye#48')
+  expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
+  // "clicking on the #48 here should open the pr itself in the browser"
+  await press(ui, 'number:Ground-Institute/laye#47')
+  expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/47'])
   await ui.unmount()
 })

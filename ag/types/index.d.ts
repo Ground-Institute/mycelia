@@ -23,7 +23,11 @@ export type Moving = { to: string; until: string; at: number; up: boolean; pair:
 
 // What of the pills is pressed: the one open, the press armed and when, the
 // time each collection is moved to and not yet held at, the pill edited.
-export type View = { open?: string; armed?: { id: string; at: number }; moving?: Record<string, Moving>; editing?: string; drawn?: number }
+export type View = { open?: string; armed?: { id: string; at: number }; moving?: Record<string, Moving>; editing?: string; drawn?: number
+  // 「[Opus 5.5] The pull requests [merge] was pressed on once, by key: drawn green.」
+  merging?: Record<string, true>
+  // 「[Opus 5.5] The pull request whose checks are listed, by its key.」
+  checks?: string }
 
 // What `ground collected json` last said for this session: the lines it
 // holds, or, when it is no answer of the node's, what went wrong (ok false).
@@ -36,8 +40,25 @@ export type Fork = { session: string; name: string; title: string; holds: boolea
 // This session's own name, and the sessions that branched from it.
 export type Forks = { name: string; here: boolean; forks: Fork[] }
 
+// "repo pills with pr per repo in it"
+// 「[Opus 5.5] The segment a check is drawn as, and a pull request as ag draws it (hooks/pulls.tsx).」
+export type CheckState = 'waiting' | 'running' | 'done' | 'failed'
+export type Check = { name: string; state: CheckState }
+export type Pull = {
+  repo: string
+  number: number
+  title: string
+  url: string
+  draft: boolean
+  // 「[Opus 5.5] When it was opened, RFC3339: the most recent first.」
+  createdAt: string
+  // 「[Opus 5.5] A merge asked for, waiting on the checks (GitHub's auto-merge).」
+  waiting: boolean
+  checks: Check[]
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null }
+    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null }
   }
 }

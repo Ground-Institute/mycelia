@@ -274,7 +274,8 @@ Key keepKey(const(char)* file) {
 // by the key kept in ~/.qntx/key, and nothing when no key is kept. Anywhere
 // else, the far end's own token as a bearer, or nothing. An absent line is an
 // absent header.
-void authLine(ref ZBuf line, const(char)[] url, const(char)[] token, bool signs, const(char)* keyAt = null) {
+void authLine(ref ZBuf line, const(char)[] url, const(char)[] token, bool signs, const(char)* keyAt = null,
+              const(char)[] audience = null) {
     import token : trimToken;
     line.reset();
     if (!signs) {
@@ -289,5 +290,6 @@ void authLine(ref ZBuf line, const(char)[] url, const(char)[] token, bool signs,
     import core.stdc.time : time;
     ubyte[JTI_BYTES] jti;
     randombytes_buf(jti.ptr, jti.length);
-    putSigned(line, url, key, cast(long) time(null), jti[]);
+    // The signature is for the node's own origin where it names one, else the url's.
+    putSigned(line, audience.length ? audience : url, key, cast(long) time(null), jti[]);
 }
