@@ -137,7 +137,13 @@ type Plus = Piece & { text: '+' }
 type Minus = Piece & { text: '-' }
 type Nudge = [Plus, Minus, { text: ' ' }]
 type Nudges = [...Nudge, ...Nudge] | [...Nudge, ...Nudge, ...Nudge, ...Nudge]
-type Time = Piece & { under: Nudges }
+// "time  -->"
+// " +-  [now]"
+// "are always one unit in my view"
+// 「[Fable 5.2] Under the time its +-, and after them [now], which so stands under the arrow」
+// 「[Fable 5.2] that follows the time: the four are one piece.」
+type Now = Piece & { text: '[now]' | '[NOW]' }
+type Time = Piece & { under: [...Nudges, Now] }
 // 「[Fable 5.2] A message of a collection: two in, then its time. The last one's time is the」
 // 「[Fable 5.2] Time, with the +- under it; one before it says the time, as it did.」
 type Message = [{ text: '  ' }, Time | { text: string }, ...Piece[]]
@@ -177,7 +183,7 @@ export function pills(given: Given): Drawn {
   // "[now], this means to me kind fo same thing as [delete] two stage, press once, you get [NOW] green, and press another time, it actually get's released"
   // The first press arms it; the second does it. Armed is asked of the clock
   // at the press, not at the drawing.
-  const twice = (key: string, rested: string, armedText: string, means: string, did: () => unknown, bold = true): Piece => {
+  const twice = <R extends string, A extends string>(key: string, rested: R, armedText: A, means: string, did: () => unknown, bold = true): Piece & { text: R | A } => {
     does[key] = async () => {
       const at = await given.clock()
       const live = view.armed?.id === key && at - view.armed.at <= ARMED_FOR_MS
@@ -256,8 +262,8 @@ export function pills(given: Given): Drawn {
       ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
       : [...over(0, 60), ...over(1, 5)]
     const editing = view.editing === p.key
+    const nowPress: Now = twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key }))
     const presses: Piece[] = [
-      twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key })),
       gap(9),
       // "why do the highting ui hint for the pil but not for the edit"
       // "arent they like the same thing"
@@ -270,14 +276,15 @@ export function pills(given: Given): Drawn {
       once(`esc:${p.key}`, '[esc]', () => set({ moving: without(view.moving, p.key) })),
     ]
     // "why is it a 50% col, why cant you retain the space we have before"
-    // 「[Fable 5.2] At rest the presses follow the +- on their line. Edited, the left column is」
-    // 「[Fable 5.2] no wider than who and the time, so the words start where they did: the」
-    // 「[Fable 5.2] presses are then a row of their own under the columns, in the same columns.」
-    if (editing) pressesUnder = [{ text: ' '.repeat(2 + nudges.reduce((n, piece) => n + piece.text.length, 0)) }, ...presses]
+    // 「[Fable 5.2] At rest [edit], [delete] and [esc] follow on the line of the +- and [now].」
+    // 「[Fable 5.2] Edited, the left column is no wider than who and the time, so the words start」
+    // 「[Fable 5.2] where they did: those three are then a row of their own under the columns,」
+    // 「[Fable 5.2] in the columns they had.」
+    if (editing) pressesUnder = [{ text: ' '.repeat(2 + nudges.reduce((n, piece) => n + piece.text.length, 0) + nowPress.text.length) }, ...presses]
     const time: Time = {
       text: when,
       ...(moving ? { backgroundColor: 'white', color: 'black' } : {}),
-      under: nudges,
+      under: [...nudges, nowPress],
       ...(editing ? {} : { beside: presses }),
     }
     const message = (line: Line, cell: Time | { text: string }): { row: Message; under: Piece[][] } => {
