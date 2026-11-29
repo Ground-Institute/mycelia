@@ -213,9 +213,21 @@ __gshared const(char)* self;
 // 「[Opus 5.5] `mycelia pulls <session>`: Provenance's answer as mycelia answers ag, on stdout.」
 int pullsMain(const(char)[] session) {
     import core.sys.posix.unistd : write;
+    import core.stdc.stdio : fprintf, stderr;
+    import core.sys.posix.sys.time : gettimeofday, timeval;
     __gshared Reply reply;
     reply.reset();
+    timeval from, to;
+    gettimeofday(&from, null);
     pulls(session, reply);
+    gettimeofday(&to, null);
+    // 「[Opus 5.5] Each ask said in mycelia's log: the session, what is answered first, and how」
+    // 「[Opus 5.5] long it took. ag gave up on one after 30 s (19:46), and nothing said why.」
+    auto ms = (to.tv_sec - from.tv_sec) * 1000 + (to.tv_usec - from.tv_usec) / 1000;
+    auto said = reply.slice();
+    size_t nl = 0;
+    while (nl < said.length && said[nl] != '\n') nl++;
+    fprintf(stderr, "mycelia pulls %.*s: answered %.*s in %ld ms\n", cast(int) session.length, session.ptr, cast(int) nl, said.ptr, cast(long) ms);
     __gshared zbuf.ZBuf head;
     head.reset();
     head.put("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: ");
