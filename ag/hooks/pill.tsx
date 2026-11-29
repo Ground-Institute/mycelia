@@ -140,6 +140,7 @@ type Nudges = [...Nudge, ...Nudge] | [...Nudge, ...Nudge, ...Nudge, ...Nudge]
 // "time  -->"
 // " +-  [now]"
 // "are always one unit in my view"
+// "invariant, this will never change"
 // 「[Fable 5.2] Under the time its +-, and after them [now], which so stands under the arrow」
 // 「[Fable 5.2] that follows the time: the four are one piece.」
 type Now = Piece & { text: '[now]' | '[NOW]' }
