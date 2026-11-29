@@ -5,6 +5,7 @@ import type { Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
+import { actionOf, type Pressed } from './surface'
 import { cancelArgv, keyOf, mergeArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
@@ -387,6 +388,28 @@ async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'c
   await askPulls($, sessionId)
 }
 
+// "i want A2UI"
+// 「[Opus 5.5] A Button pressed on a surface that came in: its url opened, or its event sent」
+// 「[Opus 5.5] back to whoever said the surface as A2UI's action, beside its userMessage」
+// 「[Opus 5.5] (or its name), by ground say as this session.」
+const ACTION = '/Users/s.b.vanhouten/.local/state/ug/ag-action.json'
+async function onA2ui($: EngineInterface, line: Line, p: Pressed, sessionId: string) {
+  let argv: string[]
+  if ('openUrl' in p) argv = ['open', p.openUrl]
+  else if ('event' in p) {
+    await $.fs.write(ACTION, JSON.stringify(actionOf(p, new Date(await $.clock.now()).toISOString())))
+    argv = ['ground', 'say', line.who, '--a2ui', ACTION, p.event.userMessage || p.event.name]
+  } else {
+    const shown = await errored($, `${p.id} on ${p.surfaceId} was pressed, and does nothing ag can do: ${p.unknown}`, sessionId)
+    await update($, refused, () => shown)
+    return
+  }
+  const r = await $.process.run(argv, { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 30000 })
+  await kept($, JSON.stringify({ at: await $.clock.now(), a2ui: p, argv, exitCode: r.exitCode, stderr: r.stderr }))
+  const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
+  await update($, refused, () => shown)
+}
+
 // 「[Opus 5.5] Open: the pull request on GitHub, to inspect it, choosing nothing.」
 async function openPull($: EngineInterface, p: Pull, sessionId: string) {
   const r = await $.process.run(['open', p.url], { timeoutMs: 10000 })
@@ -429,6 +452,7 @@ async function drawn($: EngineInterface, sessionId: string) {
     pulls: (await read($, pulled)) ?? [],
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
+    a2ui: (line, p) => onA2ui($, line, p, sessionId),
   })
 }
 

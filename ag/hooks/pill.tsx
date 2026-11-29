@@ -1,6 +1,6 @@
 import type { Fork, Line, Pull, View } from '../types'
 import { byRepository, keyOf, SEGMENT } from './pulls'
-import { surfaceLines } from './surface'
+import { surfaceRows, type Pressed } from './surface'
 
 // "IN ELEMENTS THERE IS THE CHAT"
 // "IT HAS PILLS"
@@ -37,6 +37,8 @@ export type Given = {
   // 「[Opus 5.5] The person's open pull requests, and a press on one (pulls.tsx).」
   pulls: Pull[]
   // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
+  // 「[Opus 5.5] A Button on a surface a message said, pressed.」
+  a2ui: (line: Line, pressed: Pressed) => unknown
   pull: (what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull) => unknown
   open: (p: Pull) => unknown
 }
@@ -270,7 +272,13 @@ export function pills(given: Given): Drawn {
       ])
       // "Getting A2UI pieces to show up in another session from this one"
       // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
-      if (line.a2ui?.length) for (const text of surfaceLines(line.a2ui)) rows.push([{ text: `    ${text}` }])
+      // "i want A2UI"
+      // 「[Opus 5.5] Its Buttons pressable, on what came in: the press goes back to who said it.」
+      if (line.a2ui?.length)
+        for (const bits of surfaceRows(line.a2ui))
+          rows.push([gap(4), ...bits.map(b => b.pressed && p.way === 'in'
+            ? once(`a2ui:${line.id}:${b.pressed.surfaceId}:${b.pressed.id}`, b.text, () => given.a2ui(line, b.pressed as Pressed))
+            : { text: b.text })])
       // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
       // Edited in the engine's own field, holding what it says: Enter saves
       // what this one says, and sends nothing.

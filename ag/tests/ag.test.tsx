@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { surfaceLines } from '../hooks/surface'
+import { surfaceLines, surfaceRows, actionOf } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
 import { from } from '../hooks/sacred-error'
 import { pullsOf, mergeArgv, cancelArgv } from '../hooks/pulls'
@@ -34,9 +34,11 @@ type Asked = [string, string, string]
 const NOW = new Date(2026, 10, 14, 15, 0).getTime()
 
 // refuses: what mycelia answers a press with, in place of doing it.
+// 「[Opus 5.5] What ag wrote, by path, the last of each.」
+const written = new Map<string, string>()
 function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], kept = KEPT, clocked = false, refuses = '') {
   if (!clocked) on('clock.now', () => ({ value: NOW }))
-  on('fs.write', () => ({ value: {} }))
+  on('fs.write', (_, e) => { written.set(e.path, e.text); return { value: {} } })
   on('fs.exists', () => ({ value: false }))
   on('fs.read', () => ({ value: '' }))
   on('http.fetch', (_, e) => {
@@ -604,10 +606,54 @@ test('the surface a message says stands under it in the open pill', async ($, on
   expect(await has(ui, '    the split  or the person')).toBe(false)
   await press(ui, 'pill:c-a2ui')
   const texts = (await pieces(ui)).map(t => t.text)
-  const under = texts.slice(texts.indexOf('Which do I do first?') + 1)
+  const under = texts.slice(texts.indexOf('Which do I do first?') + 1).join('')
   expect(under).toContain('    Which do I do first?')
   expect(under).toContain('    the split  or the person')
   expect(under).toContain('    [ChoicePicker is not drawn yet]')
+  await ui.unmount()
+})
+
+// "i want A2UI"
+// 「[Opus 5.5] A Button is drawn pressable; an event resolves its context from the data」
+// 「[Opus 5.5] model and goes back as A2UI's action; openUrl is a url to open.」
+test('a Button stands pressable, and what it does is resolved where it stands', () => {
+  const v = '1.0'
+  const rows = surfaceRows([{ version: v, createSurface: { surfaceId: 'ask', dataModel: { code: 'RWFQ-VCVF' }, components: [
+    { id: 'root', component: 'Row', children: ['yes', 'see'] },
+    { id: 'yes', component: 'Button', child: 'yes-t', action: { event: { name: 'approve', userMessage: 'approved devkq', context: { code: { '@path': '/code' }, node: 'devkq' } } } },
+    { id: 'yes-t', component: 'Text', text: 'approve devkq' },
+    { id: 'see', component: 'Button', child: 'see-t', action: { functionCall: { '@call': 'openUrl', args: { url: 'https://dev.k.sbvh.nl/auth/device' } } } },
+    { id: 'see-t', component: 'Text', text: 'open' },
+  ] } }])
+  expect(rows.map(r => r.map(b => b.text).join(''))).toEqual(['[approve devkq]  [open]'])
+  const [yes, , see] = rows[0]
+  expect(see.pressed).toEqual({ surfaceId: 'ask', id: 'see', openUrl: 'https://dev.k.sbvh.nl/auth/device' })
+  expect(yes.pressed).toEqual({ surfaceId: 'ask', id: 'yes', event: { name: 'approve', userMessage: 'approved devkq', context: { code: 'RWFQ-VCVF', node: 'devkq' } } })
+  expect(actionOf(yes.pressed as never, '2026-11-29T18:00:00.000Z')).toEqual({ version: '1.0', action: { name: 'approve', userMessage: 'approved devkq', surfaceId: 'ask', sourceComponentId: 'yes', timestamp: '2026-11-29T18:00:00.000Z', context: { code: 'RWFQ-VCVF', node: 'devkq' } } })
+})
+
+// "the session's asks to you came as prose with links, not as something to press in ag"
+// 「[Opus 5.5] A Button on what came in, pressed, goes back to who said it by ground say.」
+test('a Button pressed in the open pill sends its action back to who said the surface', async ($, on) => {
+  const ran: string[][] = []
+  const surface = [{ version: '1.0', createSurface: { surfaceId: 'ask', components: [
+    { id: 'root', component: 'Button', child: 't', action: { event: { name: 'approve', userMessage: 'approved devkq', context: { node: 'devkq' } } } },
+    { id: 't', component: 'Text', text: 'approve devkq' },
+  ] } }]
+  const kept = JSON.stringify({ collected: [
+    { id: 'c-ask', from: 'Wren', from_did: 'did:key:z6MkWren', to: 'Weft', did: ME, due: at(15, 40), waiting: [
+      { id: 'u1', from: 'Wren', says: 'Two approvals, please', at: at(9, 0), from_did: 'did:key:z6MkWren', a2ui: surface },
+    ] },
+  ] })
+  engine(on, ran, kept)
+  const ui = await mounted($)
+  await press(ui, 'pill:c-ask')
+  expect(await has(ui, '[approve devkq]')).toBe(true)
+  await press(ui, 'a2ui:u1:ask:root')
+  const said = ran.find(a => a[0] === 'ground' && a[1] === 'say')
+  expect(said).toEqual(['ground', 'say', 'Wren', '--a2ui', '/Users/s.b.vanhouten/.local/state/ug/ag-action.json', 'approved devkq'])
+  const action = JSON.parse(written.get('/Users/s.b.vanhouten/.local/state/ug/ag-action.json') ?? '{}')
+  expect(action.action).toMatchObject({ name: 'approve', surfaceId: 'ask', sourceComponentId: 'root', context: { node: 'devkq' } })
   await ui.unmount()
 })
 
