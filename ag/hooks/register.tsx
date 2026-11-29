@@ -364,7 +364,8 @@ async function askPulls($: EngineInterface, sessionId: string) {
     // 「[Opus 5.5] What GitHub says now is drawn still, of what Provenance last said: a pull」
     // 「[Opus 5.5] request merged stood on as open while Provenance answered 401 (laye#51).」
     const last = new Set((await read($, mine)) ?? [])
-    await update($, pulled, () => pulls.filter(p => last.has(keyOf(p))))
+    const still = await withLanded($, pulls.filter(p => last.has(keyOf(p))))
+    await update($, pulled, () => still)
     return
   }
   const [, ...said] = asking.answered.split('\n')
@@ -378,7 +379,23 @@ async function askPulls($: EngineInterface, sessionId: string) {
   }
   await update($, mine, () => keys)
   const named = new Set(keys)
-  await update($, pulled, () => pulls.filter(p => named.has(keyOf(p))))
+  const drawn = await withLanded($, pulls.filter(p => named.has(keyOf(p))))
+  await update($, pulled, () => drawn)
+}
+
+// "but its merged"
+// "recently merged may linger for a day though"
+// 「[Fable 5.2] The pull requests a press here merged or closed, and when. Each stands on for」
+// 「[Fable 5.2] a day as what it became: mycelia#28 stood as [MERGE] [cancel] after it was」
+// 「[Fable 5.2] merged, as GitHub's search still listed it open (2026-11-29 22:51).」
+const landed = atom({ plugin: 'ag', key: 'landed' } as const, null)
+const A_DAY_MS = 24 * 60 * 60 * 1000
+// 「[Fable 5.2] What GitHub says is open, less what a press here landed, and those after it.」
+async function withLanded($: EngineInterface, open: Pull[]): Promise<Pull[]> {
+  const now = await $.clock.now()
+  const kept = ((await read($, landed)) ?? []).filter(l => now - l.at < A_DAY_MS)
+  const keys = new Set(kept.map(l => keyOf(l.pull)))
+  return [...open.filter(p => !keys.has(keyOf(p))), ...kept.map(l => l.pull)]
 }
 
 // "When i press Merge Twice i expect it to force through"
@@ -389,6 +406,11 @@ async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'c
   const r = await $.process.run(argv, { timeoutMs: 60000 })
   const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
   await update($, refused, () => shown)
+  if (r.exitCode === 0 && (what === 'force' || what === 'cancel')) {
+    const at = await $.clock.now()
+    const became: Pull = { ...p, waiting: false, landed: what === 'force' ? 'merged' : 'closed' }
+    await update($, landed, was => [...(was ?? []).filter(l => keyOf(l.pull) !== keyOf(p) && at - l.at < A_DAY_MS), { pull: became, at }])
+  }
   await askPulls($, sessionId)
 }
 

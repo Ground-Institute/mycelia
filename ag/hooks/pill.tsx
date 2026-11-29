@@ -360,6 +360,10 @@ export function pills(given: Given): Drawn {
         // 「[Fable 5.2] The presses of every pull request in the same columns: one that stands on」
         // 「[Fable 5.2] another is set in after them, at its number, and its presses stay put.」
         gap(2),
+        // "but it needs to be clear its merged vs not"
+        // 「[Fable 5.2] Merged or closed from here: that word stands where its presses stood, as」
+        // 「[Fable 5.2] wide as they were, and nothing is pressed on it.」
+        ...(p.landed ? [{ text: p.landed.padEnd(16), dim: true }] : [
         // "because you cant merghe a draft"
         p.draft
           ? once(`ready:${key}`, '[ready]', () => given.pull('ready', p))
@@ -373,6 +377,7 @@ export function pills(given: Given): Drawn {
             }),
         gap(),
         twice(`cancel:${key}`, '[cancel]', '[CANCEL]', NO, () => given.pull('cancel', p)),
+        ]),
         gap(2),
         // 「[Opus 5.5] The strip a piece a segment, each in its colour, the whole of it one press.」
         ...[{ text: '[' }, ...p.checks.map(c => ({ text: SEGMENT[c.state], ...segment(c) })), { text: ']' }].map(piece => once(`checks:${key}`, piece.text, () => (listed ? given.open(p) : set({ ...view, checks: key })), piece)),
@@ -380,7 +385,7 @@ export function pills(given: Given): Drawn {
         // "clicking on the #48 here should open the pr itself in the browser in case i do want to see it as a diff"
         once(`number:${key}`, `#${p.number}`, () => given.open(p)),
         gap(),
-        { text: p.title, rest: true },
+        { text: p.title, rest: true, ...(p.landed ? { dim: true } : {}) },
       ])
       if (listed) rows.push([gap(4), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
     }

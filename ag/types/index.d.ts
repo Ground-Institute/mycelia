@@ -60,10 +60,14 @@ export type Pull = {
   // 「[Opus 5.5] another's head stands on that one.」
   base: string
   head: string
+  // "recently merged may linger for a day though"
+  // "but it needs to be clear its merged vs not"
+  // 「[Fable 5.2] Merged or closed by a press here: it stands on for a day, saying which.」
+  landed?: 'merged' | 'closed'
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null }
+    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null }
   }
 }

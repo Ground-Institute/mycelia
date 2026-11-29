@@ -902,14 +902,29 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   await press(ui, 'ready:Ground-Institute/laye#46')
   expect(ran).toContainEqual(['gh', 'pr', 'ready', '46', '-R', 'Ground-Institute/laye'])
 
+  await press(ui, 'checks:Ground-Institute/laye#48')
+  await press(ui, 'checks:Ground-Institute/laye#48')
+  expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
+  // "clicking on the #48 here should open the pr itself in the browser"
+  await press(ui, 'number:Ground-Institute/laye#47')
+  expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/47'])
+
   await press(ui, 'merge:Ground-Institute/laye#48')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
   // "and merge should be green after press 1"
   expect(await worn(ui, '[MERGE]', 0)).toEqual([undefined, 'green'])
   await press(ui, 'merge:Ground-Institute/laye#48')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
+  // "but its merged"
+  // "recently merged may linger for a day though"
+  // "but it needs to be clear its merged vs not"
+  // 「[Fable 5.2] Merged by this press, #48 stands on and says merged; its presses are gone,」
+  // 「[Fable 5.2] though GitHub's search still lists it as open.」
+  expect(await has(ui, '#48')).toBe(true)
+  expect(await has(ui, 'merged          ')).toBe(true)
+  expect((await pieces(ui)).filter(t => t.text === '[MERGE]').length).toBe(1)
   // 「[Opus 5.5] #47's merge already waits, with a check running and one failed: orange.」
-  expect(await worn(ui, '[MERGE]', 1)).toEqual([undefined, 'orange'])
+  expect(await worn(ui, '[MERGE]', 0)).toEqual([undefined, 'orange'])
   await press(ui, 'merge:Ground-Institute/laye#47')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
   // 「[Opus 5.5] #46 stands on #47's branch: moved onto main before #47 is merged and its branch goes.」
@@ -918,16 +933,12 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   expect(moved).toBeGreaterThan(-1)
   expect(moved).toBeLessThan(merged)
   // "yes, cancel you need to press on twice"
-  await press(ui, 'cancel:Ground-Institute/laye#47')
+  await press(ui, 'cancel:Ground-Institute/laye#46')
   expect(ran.some(argv => argv[2] === 'close')).toBe(false)
   expect(await worn(ui, '[CANCEL]')).toEqual([undefined, 'red'])
-  await press(ui, 'cancel:Ground-Institute/laye#47')
-  expect(ran).toContainEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
-  await press(ui, 'checks:Ground-Institute/laye#48')
-  await press(ui, 'checks:Ground-Institute/laye#48')
-  expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
-  // "clicking on the #48 here should open the pr itself in the browser"
-  await press(ui, 'number:Ground-Institute/laye#47')
-  expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/47'])
+  await press(ui, 'cancel:Ground-Institute/laye#46')
+  expect(ran).toContainEqual(['gh', 'pr', 'close', '46', '-R', 'Ground-Institute/laye'])
+  // 「[Fable 5.2] Closed by this press, #46 stands on and says closed.」
+  expect(await has(ui, 'closed          ')).toBe(true)
   await ui.unmount()
 })
