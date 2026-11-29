@@ -132,6 +132,52 @@ export const cancelArgv = (p: Pull): string[] => pr(p, 'close')
 // 「[Opus 5.5] [ready] pressed: the draft is marked ready for review.」
 export const readyArgv = (p: Pull): string[] => pr(p, 'ready')
 
+// "that is our contract, nothing should be outside of contract"
+// 「[Opus 5.5] The pull requests as A2UI, said by ag's own agent for them (PULLS): a surface a」
+// 「[Opus 5.5] repository, its root elements' Pill saying the repository's name, holding a Roll」
+// 「[Opus 5.5] of Approvals, a pull request each, stacked as they stand on one another. merge」
+// 「[Opus 5.5] merges when the checks pass, and pressed again forces it through; cancel pressed」
+// 「[Opus 5.5] again closes it; a draft's first is ready. Its checks a segment each; its number」
+// 「[Opus 5.5] opens it.」
+export const PULLS = 'ag:pulls'
+const ELEMENTS = 'https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json'
+
+// 「[Opus 5.5] What each press of an option says, and so what is done.」
+export const SAYS = { ready: 'ready for review', merge: 'merge when the checks pass', force: 'force merge', arm: 'press cancel again to close it', cancel: 'close the pull request' } as const
+const CANCEL = { label: 'cancel', means: 'no', steps: [{ says: SAYS.arm }, { says: SAYS.cancel, settles: 'now' }] }
+
+export function pullsSaid(pulls: Pull[]): unknown[] {
+  return byRepository(pulls).map(r => ({
+    version: '1.0',
+    createSurface: {
+      surfaceId: `pulls:${r.repo}`,
+      catalogId: ELEMENTS,
+      components: [
+        { id: 'root', component: 'Pill', title: r.repo.slice(r.repo.indexOf('/') + 1), child: 'roll' },
+        { id: 'roll', component: 'Roll', children: r.pulls.map(({ pull }) => `pr-${pull.number}`) },
+        ...r.pulls.map(({ pull: p, depth }) => ({
+          id: `pr-${p.number}`,
+          component: 'Approval',
+          title: `${depth > 0 ? `${'  '.repeat(depth - 1)}↳ ` : ''}${p.title}`,
+          link: { label: `#${p.number}`, href: p.url },
+          checks: p.checks.map(c => ({ name: c.name, state: c.state })),
+          options: p.draft
+            ? [{ label: 'ready', means: 'yes', steps: [{ says: SAYS.ready, settles: 'now' }] }, CANCEL]
+            : [{ label: 'merge', means: 'yes', steps: p.waiting ? [{ says: SAYS.force, settles: 'now' }] : [{ says: SAYS.merge, settles: 'when-ready' }, { says: SAYS.force, settles: 'now' }] }, CANCEL],
+          merges: { label: 'its checks pass' },
+          value: { '@path': `/decided/${p.number}` },
+          action: { event: { name: 'pull', context: { repo: p.repo, number: p.number, decided: { '@path': `/decided/${p.number}` } } } },
+        })),
+      ],
+    },
+  }))
+}
+
+// 「[Opus 5.5] What a press on a pull request's Approval asks done, from what its step says.」
+export function pullAsked(says: unknown): 'ready' | 'merge' | 'force' | 'cancel' | undefined {
+  return says === SAYS.ready ? 'ready' : says === SAYS.merge ? 'merge' : says === SAYS.force ? 'force' : says === SAYS.cancel ? 'cancel' : undefined
+}
+
 // 「[Opus 5.5] A pull request by its key, owner/repo#n.」
 export const keyOf = (p: { repo: string; number: number }): string => `${p.repo}#${p.number}`
 

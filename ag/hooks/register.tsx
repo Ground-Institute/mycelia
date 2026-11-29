@@ -5,7 +5,9 @@ import type { Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
-import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
+import { surfacesOf, type Sent } from './surface'
+import { APPROVALS, approvalsSaid, COLLECTED, collectionsSaid, FORKS, forksSaid, WRONG, wrongSaid } from './own'
+import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullAsked, pullsArgv, pullsOf, pullsSaid, PULLS, readyArgv, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -35,6 +37,9 @@ const pulled = atom({ plugin: 'ag', key: 'pulls' } as const, null)
 // 「[Opus 5.5] answers them (QNTX-Provenance#76, /api/provenance/pulls). Nothing else」
 // 「[Opus 5.5] says which they are: until it answers, there are none.」
 const mine = atom({ plugin: 'ag', key: 'mine' } as const, null)
+// 「[Opus 5.5] What ag answered an agent's surfaces already, so a redraw or a reload does not」
+// 「[Opus 5.5] answer it again.」
+const answered = atom({ plugin: 'ag', key: 'answered' } as const, null)
 // 「[Opus 5.5] How often GitHub is asked again: checks move in minutes, not seconds.」
 const PULLS_EVERY_MS = 120_000
 
@@ -112,6 +117,18 @@ async function ask($: EngineInterface, sessionId: string) {
   const r = await asked($, '/collected', { session: sessionId })
   const now: Said = 'failure' in r ? { ok: false, text: asText(r.failure), lines: [] } : saidOf(r.answered)
   await update($, said, () => now)
+  // "that is our contract, nothing should be outside of contract"
+  // 「[Opus 5.5] What an agent's surfaces ask of ag, answered once: a function done, or A2UI's」
+  // 「[Opus 5.5] error for what could not be applied.」
+  const before = new Set((await read($, answered)) ?? [])
+  for (const line of now.lines.filter(l => l.way === 'in' && l.a2ui?.length))
+    for (const a of surfacesOf([{ from: line.who, a2ui: line.a2ui ?? [] }]).answers) {
+      const key = `${line.id}:${JSON.stringify(a.message)}`
+      if (before.has(key)) continue
+      before.add(key)
+      await update($, answered, () => [...before].slice(-500))
+      await onA2ui($, { from: a.from, message: a.message, says: 'ag answers your surface' }, sessionId)
+    }
   let branched: Forks = { name: '', here: true, forks: [] }
   try {
     const r = await $.process.run(['ground', 'forks', 'json'], { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 10000 })
@@ -392,6 +409,37 @@ async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'c
   await askPulls($, sessionId)
 }
 
+// "i want A2UI"
+// 「[Opus 5.5] A Button pressed on a surface that came in: its url opened, or its event sent」
+// 「[Opus 5.5] back to whoever said the surface as A2UI's action, beside its userMessage」
+// 「[Opus 5.5] (or its name), by ground say as this session.」
+const ACTION = '/Users/s.b.vanhouten/.local/state/ug/ag-action.json'
+async function onA2ui($: EngineInterface, sent: Sent, sessionId: string) {
+  // 「[Opus 5.5] A press on what one of ag's own agents said is its to do.」
+  if ((sent.from === APPROVALS || sent.from === COLLECTED || sent.from === FORKS) && 'message' in sent) {
+    await ownAction($, sent.from, (sent.message as { action?: { name?: string; context?: Record<string, unknown> } }).action ?? {}, sessionId)
+    return
+  }
+  if (sent.from === WRONG) return
+  if (sent.from === PULLS && 'message' in sent) {
+    const action = (sent.message as { action?: { context?: { repo?: string; number?: number; decided?: { says?: string } } } }).action
+    const what = pullAsked(action?.context?.decided?.says)
+    const p = ((await read($, pulled)) ?? []).find(x => x.repo === action?.context?.repo && x.number === action?.context?.number)
+    if (what && p) await onPull($, what, p, sessionId)
+    return
+  }
+  let argv: string[]
+  if ('openUrl' in sent) argv = ['open', sent.openUrl]
+  else {
+    await $.fs.write(ACTION, JSON.stringify(sent.message))
+    argv = ['ground', 'say', sent.from, '--a2ui', ACTION, sent.says]
+  }
+  const r = await $.process.run(argv, { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 30000 })
+  await kept($, JSON.stringify({ at: await $.clock.now(), a2ui: sent, argv, exitCode: r.exitCode, stderr: r.stderr }))
+  const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
+  await update($, refused, () => shown)
+}
+
 // 「[Opus 5.5] The pull requests on p's branch moved onto its base first; false, and said,」
 // 「[Opus 5.5] when one was not, and then nothing is merged.」
 async function restacked($: EngineInterface, p: Pull, sessionId: string): Promise<boolean> {
@@ -412,51 +460,67 @@ async function restacked($: EngineInterface, p: Pull, sessionId: string): Promis
   return true
 }
 
-// 「[Opus 5.5] Open: the pull request on GitHub, to inspect it, choosing nothing.」
-async function openPull($: EngineInterface, p: Pull, sessionId: string) {
-  const r = await $.process.run(['open', p.url], { timeoutMs: 10000 })
-  if (r.exitCode === 0) return
-  const shown = await errored($, `open ${p.url}: ${(r.stderr || r.stdout).trim()}`, sessionId)
-  await update($, refused, () => shown)
-}
-
+// 「[Opus 5.5] Every surface ag holds, in the order its pills stand: what went wrong, the forks,」
+// 「[Opus 5.5] what waits to be approved, the collections, the pull requests, and what other」
+// 「[Opus 5.5] sessions said to this one as A2UI.」
 async function drawn($: EngineInterface, sessionId: string) {
   const now = await read($, said)
+  const why = await read($, refused)
   const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
   const pressed: View = (await read($, view)) ?? {}
-  const ask$ = async (d: Press) => {
-    await press($, d, sessionId)
-    await ask($, sessionId)
-  }
+  const lines = now?.ok ? now.lines : []
+  const at = await $.clock.now()
   return pills({
-    lines: now?.ok ? now.lines : [],
-    forks: branched.forks,
-    name: branched.name,
-    here: branched.here,
     view: pressed,
-    now: await $.clock.now(),
-    clock: () => $.clock.now(),
-    set: pressedNow => update($, view, () => pressedNow),
-    // What was armed or edited is done with once it is asked; a time
-    // still moving on this collection is the press's own no longer.
-    act: async press => {
-      const moving = { ...pressed.moving }
-      delete moving[press.collection ?? '']
-      await update($, view, () => ({ open: pressed.open, moving }))
-      await ask$(press)
-    },
-    // "another click resets timer, timer finishes means, you commit to this new time"
-    move: async (collection, to, until, up, pair) => {
-      const at = await $.clock.now()
-      await update($, view, () => ({ ...pressed, armed: undefined, moving: { ...pressed.moving, [collection]: { to, until, at, up, pair } } }))
-    },
-    named: (act, to) => named($, act, to, sessionId),
-    pulls: (await read($, pulled)) ?? [],
-    pull: (what, p) => onPull($, what, p, sessionId),
-    open: p => openPull($, p, sessionId),
+    now: at,
+    setUi: ui => update($, view, was => ({ ...(was ?? {}), a2ui: ui })),
+    said: [
+      { from: WRONG, a2ui: wrongSaid([now !== null && !now.ok ? now.text : null, why]) },
+      { from: FORKS, a2ui: forksSaid(branched.forks, branched.name, branched.here) },
+      { from: APPROVALS, a2ui: approvalsSaid(lines) },
+      { from: COLLECTED, a2ui: collectionsSaid(lines, pressed.moving, at) },
+      { from: PULLS, a2ui: pullsSaid((await read($, pulled)) ?? []) },
+      ...lines.filter(l => l.way === 'in' && l.a2ui?.length).map(l => ({ from: l.who, a2ui: l.a2ui ?? [] })),
+    ],
+    a2ui: sent => onA2ui($, sent, sessionId),
   })
 }
 
+// 「[Opus 5.5] A press on what ag's own agents said, done: an approval approved or denied, a」
+// 「[Opus 5.5] collection's time moved, said now, deleted, a message cancelled or edited, the」
+// 「[Opus 5.5] name given to a fork.」
+async function ownAction($: EngineInterface, from: string, action: { name?: string; context?: Record<string, unknown> }, sessionId: string) {
+  const c = action.context ?? {}
+  const to = String(c.to ?? '')
+  const collection = c.collection === undefined ? undefined : String(c.collection)
+  const id = c.id === undefined ? undefined : String(c.id)
+  // 「[Opus 5.5] Only the moving of this collection is written, on the view as it is then.」
+  const unmoved = () => update($, view, was => {
+    const moving = { ...was?.moving }
+    delete moving[collection ?? '']
+    return { ...(was ?? {}), moving }
+  })
+  if (from === APPROVALS && action.name === 'approval') {
+    const says = (c.decided as { says?: string } | undefined)?.says
+    if (says === 'approve' || says === 'deny') await press($, { act: says === 'approve' ? 'release' : 'cancel', to, collection, id }, sessionId)
+  } else if (from === COLLECTED && action.name === 'move') {
+    // "another click resets timer, timer finishes means, you commit to this new time"
+    const pressedAt = await $.clock.now()
+    await update($, view, was => ({ ...(was ?? {}), moving: { ...was?.moving, [collection ?? '']: { to, until: String(c.until), at: pressedAt, up: true, pair: 0 } } }))
+    return
+  } else if (from === COLLECTED && action.name === 'esc') {
+    await unmoved()
+    return
+  } else if (from === COLLECTED && (action.name === 'release' || action.name === 'cancel' || action.name === 'edit')) {
+    await unmoved()
+    await press($, { act: action.name, to, collection, id, ...(action.name === 'edit' ? { says: String(c.says ?? '') } : {}) }, sessionId)
+  } else if (from === FORKS && action.name === 'fork') {
+    const act = String(c.act)
+    if (act === 'take' || act === 'give' || act === 'open') await named($, act, String(c.session), sessionId)
+    return
+  } else return
+  await ask($, sessionId)
+}
 
 export const register: Register = on => {
   let sessionId = ''
@@ -471,6 +535,9 @@ export const register: Register = on => {
     // 「[Opus 5.5] Which pull requests are this session's is Provenance's to say, and nothing kept」
     // 「[Opus 5.5] from before says it: a list a removed transcript reading kept stood as [mycelia].」
     await update($, mine, () => null)
+    // 「[Opus 5.5] Nor what GitHub said before: laye#52 stood as a draft to press [ready] on after a」
+    // 「[Opus 5.5] reload, merged an hour and a half before, while the first ask was still out.」
+    await update($, pulled, () => null)
     await ask($, sessionId)
     $.clock.every(EVERY_MS, () => ask($, sessionId))
     await askPulls($, sessionId)
@@ -488,24 +555,16 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const now = await read($, said)
-    const why = await read($, refused)
-    const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
-    const pulls = (await read($, pulled)) ?? []
-    const nothing = (now === null || (now.ok && now.lines.length === 0)) && branched.forks.length === 0 && why === null && pulls.length === 0
-    if (nothing) return next(e)
-    const { Box, Text, Client, Input } = $.ui.resolve(e)
-    // 「[Opus 5.5] What was not collected is said, and the pull requests stand beside it.」
-    if (now !== null && !now.ok && pulls.length === 0) return <Box><Text color="red">{now.text}</Text></Box>
+    // 「[Opus 5.5] Nothing but surfaces: none standing, nothing is drawn.」
     const band = await drawn($, sessionId)
+    if (band.rows.length === 0) return next(e)
+    const { Box, Client, Input } = $.ui.resolve(e)
     return (
       <Box flexDirection="column">
         <Client key="pills" module="./band.tsx" props={{ rows: band.rows }} />
         {band.fields.map(field => (
           <Input key={field.key} label={field.label} value={field.value} rows={field.rows} submitLabel="save" onSubmit={(says: string) => field.save(says)} />
         ))}
-        {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
-        {why === null ? null : <Text color="red">{why}</Text>}
       </Box>
     )
   })
