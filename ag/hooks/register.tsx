@@ -6,7 +6,7 @@ import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
 import { surfacesOf, type Sent } from './surface'
-import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
+import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullAsked, pullsArgv, pullsOf, pullsSaid, PULLS, readyArgv, sessionPulls } from './pulls'
 
 // "so its like a mushroom that pop's up, and that is ag in a sense."
 // "like, ag is just spores"
@@ -414,6 +414,14 @@ async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'c
 // 「[Opus 5.5] (or its name), by ground say as this session.」
 const ACTION = '/Users/s.b.vanhouten/.local/state/ug/ag-action.json'
 async function onA2ui($: EngineInterface, sent: Sent, sessionId: string) {
+  // 「[Opus 5.5] A press on what ag's own agent for pull requests said is its to do.」
+  if (sent.from === PULLS && 'message' in sent) {
+    const action = (sent.message as { action?: { context?: { repo?: string; number?: number; decided?: { says?: string } } } }).action
+    const what = pullAsked(action?.context?.decided?.says)
+    const p = ((await read($, pulled)) ?? []).find(x => x.repo === action?.context?.repo && x.number === action?.context?.number)
+    if (what && p) await onPull($, what, p, sessionId)
+    return
+  }
   let argv: string[]
   if ('openUrl' in sent) argv = ['open', sent.openUrl]
   else {
@@ -444,14 +452,6 @@ async function restacked($: EngineInterface, p: Pull, sessionId: string): Promis
     }
   }
   return true
-}
-
-// 「[Opus 5.5] Open: the pull request on GitHub, to inspect it, choosing nothing.」
-async function openPull($: EngineInterface, p: Pull, sessionId: string) {
-  const r = await $.process.run(['open', p.url], { timeoutMs: 10000 })
-  if (r.exitCode === 0) return
-  const shown = await errored($, `open ${p.url}: ${(r.stderr || r.stdout).trim()}`, sessionId)
-  await update($, refused, () => shown)
 }
 
 async function drawn($: EngineInterface, sessionId: string) {
@@ -485,9 +485,7 @@ async function drawn($: EngineInterface, sessionId: string) {
       await update($, view, () => ({ ...pressed, armed: undefined, moving: { ...pressed.moving, [collection]: { to, until, at, up, pair } } }))
     },
     named: (act, to) => named($, act, to, sessionId),
-    pulls: (await read($, pulled)) ?? [],
-    pull: (what, p) => onPull($, what, p, sessionId),
-    open: p => openPull($, p, sessionId),
+    said: [{ from: PULLS, a2ui: pullsSaid((await read($, pulled)) ?? []) }],
     a2ui: sent => onA2ui($, sent, sessionId),
   })
 }

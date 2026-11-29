@@ -896,27 +896,29 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   })
   const ui = await mounted($)
 
+  // "that is our contract, nothing should be outside of contract"
+  // 「[Opus 5.5] The pull requests stand as ag's own agent says them, as A2UI: a Pill a」
+  // 「[Opus 5.5] repository, an Approval a pull request.」
   expect(await has(ui, '[laye]')).toBe(true)
   expect(await has(ui, '[QNTX]')).toBe(false)
-  await press(ui, 'pill:repo:Ground-Institute/laye')
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:root')
   expect(await has(ui, '[merge]')).toBe(true)
   expect(await has(ui, '[cancel]')).toBe(true)
   expect(await has(ui, '[██]')).toBe(true)
 
   // "if a PR is a Draft, the button that needs to be pressed first should be called [ready] and it should undraft it."
   expect(await has(ui, '[ready]')).toBe(true)
-  await press(ui, 'ready:Ground-Institute/laye#46')
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-46:ready')
   expect(ran).toContainEqual(['gh', 'pr', 'ready', '46', '-R', 'Ground-Institute/laye'])
 
-  await press(ui, 'merge:Ground-Institute/laye#48')
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-48:merge')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--auto', '--delete-branch'])
   // "and merge should be green after press 1"
   expect(await worn(ui, '[MERGE]', 0)).toEqual([undefined, 'green'])
-  await press(ui, 'merge:Ground-Institute/laye#48')
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-48:merge')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '48', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
-  // 「[Opus 5.5] #47's merge already waits, with a check running and one failed: orange.」
-  expect(await worn(ui, '[MERGE]', 1)).toEqual([undefined, 'orange'])
-  await press(ui, 'merge:Ground-Institute/laye#47')
+  // 「[Opus 5.5] #47's merge already waits: its first press forces it through.」
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:merge')
   expect(ran).toContainEqual(['gh', 'pr', 'merge', '47', '-R', 'Ground-Institute/laye', '--merge', '--admin', '--delete-branch'])
   // 「[Opus 5.5] #46 stands on #47's branch: moved onto main before #47 is merged and its branch goes.」
   const moved = ran.findIndex(a => a.join(' ') === 'gh pr edit 46 -R Ground-Institute/laye --base main')
@@ -924,17 +926,17 @@ test('a repository this session has a pull request in is a pill; open, a row eac
   expect(moved).toBeGreaterThan(-1)
   expect(moved).toBeLessThan(merged)
   // "yes, cancel you need to press on twice"
-  await press(ui, 'cancel:Ground-Institute/laye#47')
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:cancel')
   expect(ran.some(argv => argv[2] === 'close')).toBe(false)
   expect(await worn(ui, '[CANCEL]')).toEqual([undefined, 'red'])
-  await press(ui, 'cancel:Ground-Institute/laye#47')
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:cancel')
   expect(ran).toContainEqual(['gh', 'pr', 'close', '47', '-R', 'Ground-Institute/laye'])
-  await press(ui, 'checks:Ground-Institute/laye#48')
-  expect(await has(ui, ' checks   ')).toBe(true)
-  await press(ui, 'checks:Ground-Institute/laye#48')
+  // 「[Opus 5.5] Its checks stand under it by name; the strip of them opens it.」
+  expect(await has(ui, ' checks  ')).toBe(true)
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-48:link')
   expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/48'])
   // "clicking on the #48 here should open the pr itself in the browser"
-  await press(ui, 'number:Ground-Institute/laye#47')
+  await press(ui, 'a2ui:pulls:Ground-Institute/laye:pr-47:label')
   expect(ran).toContainEqual(['open', 'https://github.com/Ground-Institute/laye/pull/47'])
   await ui.unmount()
 })

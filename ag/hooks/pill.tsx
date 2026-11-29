@@ -1,5 +1,4 @@
-import type { Fork, Line, Pull, View } from '../types'
-import { byRepository, keyOf, SEGMENT } from './pulls'
+import type { Fork, Line, View } from '../types'
 import { drawn as surfaceDrawn, surfacesOf, type Sent } from './surface'
 
 // "IN ELEMENTS THERE IS THE CHAT"
@@ -34,13 +33,10 @@ export type Given = {
   // A +- press: the collection, on whom, the time it is moved to, up or down, and which +-.
   move: (collection: string, to: string, until: string, up: boolean, pair: number) => unknown
   named: (act: 'take' | 'give' | 'open', session: string) => unknown
-  // 「[Opus 5.5] The person's open pull requests, and a press on one (pulls.tsx).」
-  pulls: Pull[]
-  // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
-  // 「[Opus 5.5] A Button on a surface a message said, pressed.」
+  // 「[Opus 5.5] What ag's own agents say, as A2UI, each with its name (pulls.tsx PULLS).」
+  said: Array<{ from: string; a2ui: unknown[] }>
+  // 「[Opus 5.5] A press on a surface: what it sends, to whoever said the surface.」
   a2ui: (sent: Sent) => unknown
-  pull: (what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull) => unknown
-  open: (p: Pull) => unknown
 }
 
 // How long an armed press waits for its second (elements ARMED_FOR_MS).
@@ -187,53 +183,14 @@ export function pills(given: Given): Drawn {
     rows.push(row)
   }
 
-  // "repo pills with pr per repo in it, with buttons the way Rubidium has thought it out"
-  // 「[Opus 5.5] A pill a repository, in ag's own form: [laye].」
-  const repos = byRepository(given.pulls)
-  if (repos.length > 0) {
-    const row: Piece[] = []
-    for (const r of repos) {
-      const key = `repo:${r.repo}`
-      const open = view.open === key
-      row.push(once(`pill:${key}`, `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, () => set(open ? {} : { open: key }), { bold: open, inverse: open }))
-      row.push(gap())
-    }
-    rows.push(row)
-  }
-  // "I want the button that makes me be ablet ot merge on pressign twice and the cancel"
-  // 「[Opus 5.5] Open, a row a pull request: [merge] [cancel], its checks a segment each, its」
-  // 「[Opus 5.5] number and title. The checks pressed list them; pressed again, it opens.」
-  for (const r of repos.filter(r => `repo:${r.repo}` === view.open)) {
-    for (const { pull: p, depth } of r.pulls) {
-      const key = keyOf(p)
-      const listed = view.checks === key
-      const segment = (c: Pull['checks'][number]): Partial<Piece> => ({ color: c.state === 'failed' ? NO : c.state === 'done' ? 'white' : 'gray' })
-      rows.push([
-        gap(2 + 2 * depth),
-        // "because you cant merghe a draft"
-        p.draft
-          ? once(`ready:${key}`, '[ready]', () => given.pull('ready', p))
-        // "and merge should be green after press 1"
-        : p.waiting || view.merging?.[key]
-          // "and merge can be orange when not all checks are done, another press will still merge it through"
-          ? once(`merge:${key}`, '[MERGE]', () => given.pull('force', p), { color: p.checks.every(c => c.state === 'done') ? YES : 'orange', bold: true })
-          : once(`merge:${key}`, '[merge]', () => {
-              set({ ...view, merging: { ...view.merging, [key]: true } })
-              return given.pull('merge', p)
-            }),
-        gap(),
-        twice(`cancel:${key}`, '[cancel]', '[CANCEL]', NO, () => given.pull('cancel', p)),
-        gap(2),
-        once(`checks:${key}`, `[${p.checks.map(c => SEGMENT[c.state]).join('')}]`, () => (listed ? given.open(p) : set({ ...view, checks: key }))),
-        gap(),
-        // "clicking on the #48 here should open the pr itself in the browser in case i do want to see it as a diff"
-        once(`number:${key}`, `#${p.number}`, () => given.open(p)),
-        gap(),
-        { text: p.title, rest: true },
-      ])
-      if (listed) rows.push([gap(4 + 2 * depth), ...p.checks.flatMap(c => [{ text: SEGMENT[c.state], ...segment(c) }, { text: ` ${c.name}   ` }])])
-    }
-  }
+  // "that is our contract, nothing should be outside of contract"
+  // 「[Opus 5.5] What ag's own agents say, as A2UI (the pull requests: pulls.tsx), drawn by the」
+  // 「[Opus 5.5] renderer alone: their pills in a row of their own, what is open under it.」
+  const own = surfaceDrawn(surfacesOf(given.said).surfaces, view.a2ui ?? {}, now, ui => set({ ...view, a2ui: ui }), sent => given.a2ui(sent))
+  Object.assign(does, own.does)
+  fields.push(...own.fields)
+  if (own.pills.length) rows.push(own.pills)
+  rows.push(...own.rows)
 
   // What the open pill holds, under the line of pills, as the person knows it.
   for (const p of all.filter(p => p.key === view.open)) {

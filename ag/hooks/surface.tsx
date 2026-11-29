@@ -285,16 +285,19 @@ export function drawn(
     const written = ui.written?.[s.id] ?? {}
     let data = s.data
     for (const [path, value] of Object.entries(written)) data = put(data, path, value)
-    const write = (path: string, value: unknown) => set({ ...ui, editing: undefined, written: { ...ui.written, [s.id]: { ...written, [path]: value } } })
+    const write = (path: string, value: unknown, also: Partial<Ui> = {}) => set({ ...ui, ...also, editing: undefined, written: { ...ui.written, [s.id]: { ...written, [path]: value } } })
     const said = (v: unknown, scope: string): string => {
       const x = evaluated(v, data, scope)
       return x === undefined || x === null ? '' : typeof x === 'string' ? x : JSON.stringify(x)
     }
 
     // 「[Opus 5.5] An action, its context read from the data as it stands, writing first.」
-    const act = (c: Component, action: unknown, scope: string, writing?: { path: string; value: unknown }) => {
+    // 「[Opus 5.5] What the press changes of the renderer's own (an option's step) is written with」
+    // 「[Opus 5.5] it, in one, so neither is lost to the other.」
+    const act = (c: Component, action: unknown, scope: string, writing?: { path: string; value: unknown }, also: Partial<Ui> = {}) => {
       let d = data
-      if (writing) { d = put(d, writing.path, writing.value); write(writing.path, writing.value) }
+      if (writing) { d = put(d, writing.path, writing.value); write(writing.path, writing.value, also) }
+      else if (Object.keys(also).length) set({ ...ui, ...also })
       if (isObject(action) && isObject(action.event) && typeof action.event.name === 'string') {
         const context: Record<string, unknown> = {}
         if (isObject(action.event.context)) for (const [k, v] of Object.entries(action.event.context)) context[k] = evaluated(v, d, scope)
@@ -489,8 +492,7 @@ export function drawn(
             const says = steps.length ? String(steps[next].says) : label
             const settles = steps.length && typeof steps[next].settles === 'string' ? { settles: steps[next].settles } : {}
             const value = { option: label, says, ...settles }
-            set({ ...ui, steps: { ...ui.steps, [k]: next }, ...(valuePath ? { written: { ...ui.written, [s.id]: { ...written, [valuePath]: value } } } : {}) })
-            return act(c, c.action, scope, valuePath ? { path: valuePath, value } : undefined)
+            return act(c, c.action, scope, valuePath ? { path: valuePath, value } : undefined, { steps: { ...ui.steps, [k]: next } })
           }, worn))
         row.push({ text: ' ' })
       }
@@ -498,8 +500,10 @@ export function drawn(
       const link = isObject(c.link) ? c.link : undefined
       if (link) {
         const strip = checks.length ? `[${checks.map(ch => (SEGMENT[said(ch.state, scope)] ?? { text: '?' }).text).join('')}]` : String(link.label)
-        row.push(press(`${key}:link`, strip, () => send({ from: s.from, openUrl: String(link.href) })))
-        if (checks.length) row.push({ text: ` ${String(link.label)}` })
+        const open = () => send({ from: s.from, openUrl: String(link.href) })
+        row.push(press(`${key}:link`, strip, open))
+        // 「[Opus 5.5] The link's label opens it too, beside the strip of its checks.」
+        if (checks.length) row.push({ text: ' ' }, press(`${key}:label`, String(link.label), open))
       } else if (checks.length) row.push({ text: '[' }, ...checks.map(ch => ({ ...(SEGMENT[said(ch.state, scope)] ?? { text: '?' }) })), { text: ']' })
       row.push({ text: ` ${said(c.title, scope)}`, bold: true })
       if (ago !== undefined) row.push({ text: `  ${ago}m ago`, dim: true })
