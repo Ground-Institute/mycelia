@@ -640,8 +640,8 @@ test('an answer that is no Error is ag\'s finding, drawn with the answer whole',
   }
 })
 
-// What mycelia answers a press ag makes, as mycelia's refused.d writes it:
-// the status, then the Error whole.
+// 「[Opus 5.5] What mycelia answers a press ag makes, as mycelia's refused.d writes it:」
+// 「[Opus 5.5] the status, then the Error whole.」
 function myceliaAnswers(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], release: () => string) {
   on('clock.now', () => ({ value: NOW }))
   on('fs.write', () => ({ value: {} }))
@@ -662,9 +662,9 @@ function myceliaAnswers(on: Parameters<Parameters<typeof test>[1]>[1], asked: As
 }
 
 // "maybe make mycelia use like sacred error"
-// laye answered a release 401 through mycelia, and ag took it for mycelia not
-// holding its secret: it paired again, with a finger, 47 times in a row
-// (2026-11-28, 21:56). laye's 401 is laye's, and is drawn as laye said it.
+// 「[Opus 5.5] laye answered a release 401 through mycelia, and ag took it for mycelia not」
+// 「[Opus 5.5] holding its secret: it paired again, with a finger, 47 times in a row」
+// 「[Opus 5.5] (2026-11-28, 21:56). laye's 401 is laye's, and is drawn as laye said it.」
 test('laye\'s 401, passed on by mycelia, is laye\'s refusal, and ag does not pair again for it', async ($, on) => {
   const asked: Asked[] = []
   const laye = from('laye').make({ severity: 'error', context: { surface: 'laye' }, title: 'no person is signed in at this laye', why: 'the session mycelia carried has ended' })
@@ -680,7 +680,7 @@ test('laye\'s 401, passed on by mycelia, is laye\'s refusal, and ag does not pai
   await ui.unmount()
 })
 
-// mycelia's own not-paired, by its code, is the one answer ag pairs again on.
+// 「[Opus 5.5] mycelia's own not-paired, by its code, is the one answer ag pairs again on.」
 test('mycelia not holding ag\'s secret, by its code, pairs ag again once and the press is made', async ($, on) => {
   const asked: Asked[] = []
   const notPaired = from('mycelia').make({ severity: 'error', context: { surface: '/api/collected/release' }, title: 'this is no click in ag paired with the person\'s finger', why: 'its secret (64 bytes) is none of the 16 paired', code: { domain: 'mycelia', reason: 'not-paired' } })
@@ -697,9 +697,9 @@ test('mycelia not holding ag\'s secret, by its code, pairs ag again once and the
   await ui.unmount()
 })
 
-// mycelia kept "laye 401" in place of laye's collect, and ag drew
+// 「[Opus 5.5] mycelia kept "laye 401" in place of laye's collect, and ag drew」
 // "mycelia could not ask the node: laye 401 (SyntaxError: JSON Parse error ...)"
-// (2026-11-28, 22:10). What it keeps now is the Error, drawn as one.
+// 「[Opus 5.5] (2026-11-28, 22:10). What it keeps now is the Error, drawn as one.」
 test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($, on) => {
   const laye = from('laye').make({ severity: 'error', context: { surface: 'laye' }, title: 'no person is signed in at this laye', why: 'the session mycelia carried has ended' })
   engine(on, [], JSON.stringify(laye))
