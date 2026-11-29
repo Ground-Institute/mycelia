@@ -1,4 +1,5 @@
-import type { Fork, Line, View } from '../types'
+import type { Fork, Line, Pull, View } from '../types'
+import { byRepository, MARK } from './pulls'
 import { surfaceLines } from './surface'
 
 // "IN ELEMENTS THERE IS THE CHAT"
@@ -33,6 +34,9 @@ export type Given = {
   // A +- press: the collection, on whom, the time it is moved to, up or down, and which +-.
   move: (collection: string, to: string, until: string, up: boolean, pair: number) => unknown
   named: (act: 'take' | 'give' | 'open', session: string) => unknown
+  // The person's open pull requests, and a press on one (pulls.tsx).
+  pulls: Pull[]
+  pull: (what: 'merge' | 'cancel' | 'open', p: Pull) => unknown
 }
 
 // How long an armed press waits for its second (elements ARMED_FOR_MS).
@@ -177,6 +181,39 @@ export function pills(given: Given): Drawn {
       row.push(gap())
     }
     rows.push(row)
+  }
+
+  // "repo pills with pr per repo in it"
+  // 「[Opus 5.5] A pill a repository, how many of the person's pull requests it holds.」
+  const repos = byRepository(given.pulls)
+  if (repos.length > 0) {
+    const row: Piece[] = []
+    for (const r of repos) {
+      const key = `repo:${r.repo}`
+      const open = view.open === key
+      row.push(once(`pill:${key}`, `⑃ ${r.repo} ${r.pulls.length}`, () => set(open ? {} : { open: key }), { bold: open, inverse: open }))
+      row.push(gap())
+    }
+    rows.push(row)
+  }
+  // "its checks, a way to open it anyways to inspect, and Merge, or Cancel"
+  // 「[Opus 5.5] Open, a row a pull request: Merge, Cancel, open, its number and title, and」
+  // 「[Opus 5.5] a mark a check. A merge that waits is drawn green, and pressed forces it.」
+  for (const r of repos.filter(r => `repo:${r.repo}` === view.open)) {
+    for (const p of r.pulls) {
+      const merge = p.waiting
+        ? once(`merge:${p.repo}#${p.number}`, '[MERGE]', () => given.pull('merge', p), { color: YES, bold: true })
+        : once(`merge:${p.repo}#${p.number}`, '[merge]', () => given.pull('merge', p))
+      const cancel = p.waiting
+        ? once(`cancel:${p.repo}#${p.number}`, '[cancel]', () => given.pull('cancel', p))
+        : twice(`cancel:${p.repo}#${p.number}`, '[cancel]', '[CLOSE]', NO, () => given.pull('cancel', p))
+      const marks: Piece[] = p.checks.map(c => ({ text: MARK[c.state], color: c.state === 'done' ? YES : c.state === 'failed' ? NO : c.state === 'running' ? 'yellow' : undefined }))
+      rows.push([
+        gap(2), merge, gap(), cancel, gap(), once(`open:${p.repo}#${p.number}`, '[open]', () => given.pull('open', p)), gap(2),
+        ...marks, gap(), { text: `#${p.number}`, bold: true }, gap(), ...(p.draft ? [{ text: 'draft ', dim: true }] : []),
+        { text: p.title, rest: true },
+      ])
+    }
   }
 
   // What the open pill holds, under the line of pills, as the person knows it.

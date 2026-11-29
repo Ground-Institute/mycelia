@@ -36,8 +36,23 @@ export type Fork = { session: string; name: string; title: string; holds: boolea
 // This session's own name, and the sessions that branched from it.
 export type Forks = { name: string; here: boolean; forks: Fork[] }
 
+// "repo pills with pr per repo in it"
+// The segment a check is drawn as, and a pull request as ag draws it (hooks/pulls.tsx).
+export type CheckState = 'waiting' | 'running' | 'done' | 'failed'
+export type Check = { name: string; state: CheckState }
+export type Pull = {
+  repo: string
+  number: number
+  title: string
+  url: string
+  draft: boolean
+  // A merge asked for, waiting on the checks (GitHub's auto-merge).
+  waiting: boolean
+  checks: Check[]
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null }
+    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null }
   }
 }
