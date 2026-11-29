@@ -1,7 +1,0 @@
-elements' catalog v1: what @teranos/elements draws of an A2UI surface, A2UI's
-basic catalog and its own (Pill, Roll, Approval, Table, Press).
-
-The file is at its path under
-https://raw.githubusercontent.com/teranos/elements/77c96b9ea0e6a098dbbf503528bf2e953fcef813/ (main on 2026-11-29, merged with teranos/elements#121)
-
-a351d3eb4d371fe6e246978ddbed13640efe405046390ae7f4b2b9660821e487  catalog/v1/catalog.json

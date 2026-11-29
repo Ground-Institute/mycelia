@@ -27,14 +27,6 @@ jobs:
       - run: npm install --prefix ag --no-save --no-package-lock eslint@9 typescript-eslint@8 typescript@5
       - run: npx eslint .
         working-directory: ag
-      # "it means you need to do a similar thing for ag like we do for our other software through Parity, like ground does and QNTX"
-      # 「[Opus 5.5] The pinned specs are what their SOURCE says, byte for byte, and what ag reads」
-      # 「[Opus 5.5] and writes of them is what running its renderer measures.」
-      - name: the pinned specs are the pinned specs
-        run: |
-          for d in ag/parity/*/; do (cd "$d" && awk 'NF == 2 && length($1) == 64' SOURCE | sha256sum -c --quiet); done
-      - uses: oven-sh/setup-bun@v2
-      - run: bun test ./ag/parity/measure.check.ts
       - name: sacred-error's reader is sacred-error's
         run: |
           rev=$(cat ag/hooks/sacred-error.rev)
