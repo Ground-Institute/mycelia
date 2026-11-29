@@ -212,29 +212,60 @@ __gshared const(char)* self;
 
 // 「[Opus 5.5] `mycelia pulls <session>`: Provenance's answer as mycelia answers ag, on stdout.」
 int pullsMain(const(char)[] session) {
-    import core.sys.posix.unistd : write;
-    import core.stdc.stdio : fprintf, stderr;
+    import core.sys.posix.unistd : write, close;
+    import core.stdc.stdio : fprintf, stderr, fopen, fread, fwrite, fclose, rename;
     import core.sys.posix.sys.time : gettimeofday, timeval;
+    // 「[Opus 5.5] k answered /pulls in 38 s (19:5x) and ag's fetch gives up at 30 s, which the」
+    // 「[Opus 5.5] engine fixes. The last good answer for the session is kept: when there is one,」
+    // 「[Opus 5.5] ag is answered it at once, and k is asked for the next poll.」
+    __gshared char[512] keptAt = 0, writing = 0;
+    import core.stdc.stdio : snprintf;
+    snprintf(keptAt.ptr, keptAt.length, "%.*s/.local/state/ug/pulls-%.*s", cast(int) homeHeld.length, homeHeld.ptr, cast(int) session.length, session.ptr);
+    snprintf(writing.ptr, writing.length, "%s.new", keptAt.ptr);
+    bool answered = false;
+    void say(const(char)[] body_) {
+        __gshared zbuf.ZBuf head;
+        head.reset();
+        head.put("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: ");
+        head.putUint(body_.length);
+        head.put("\r\n\r\n");
+        write(1, head.ptr(), head.len);
+        write(1, body_.ptr, body_.length);
+        close(1);
+        answered = true;
+    }
+    {
+        __gshared char[262144 + 16] was = void;
+        auto f = fopen(keptAt.ptr, "rb");
+        if (f !is null) {
+            auto n = fread(was.ptr, 1, was.length, f);
+            fclose(f);
+            if (n > 0 && n < was.length) say(was[0 .. n]);
+        }
+    }
     __gshared Reply reply;
     reply.reset();
     timeval from, to;
     gettimeofday(&from, null);
     pulls(session, reply);
     gettimeofday(&to, null);
-    // 「[Opus 5.5] Each ask said in mycelia's log: the session, what is answered first, and how」
-    // 「[Opus 5.5] long it took. ag gave up on one after 30 s (19:46), and nothing said why.」
     auto ms = (to.tv_sec - from.tv_sec) * 1000 + (to.tv_usec - from.tv_usec) / 1000;
     auto said = reply.slice();
     size_t nl = 0;
     while (nl < said.length && said[nl] != '\n') nl++;
-    fprintf(stderr, "mycelia pulls %.*s: answered %.*s in %ld ms\n", cast(int) session.length, session.ptr, cast(int) nl, said.ptr, cast(long) ms);
-    __gshared zbuf.ZBuf head;
-    head.reset();
-    head.put("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: ");
-    head.putUint(reply.len);
-    head.put("\r\n\r\n");
-    write(1, head.ptr(), head.len);
-    write(1, reply.ptr(), reply.len);
+    // 「[Opus 5.5] Each ask said in mycelia's log: the session, what is answered first, how long」
+    // 「[Opus 5.5] it took, and whether ag had the kept answer while k was asked.」
+    fprintf(stderr, "mycelia pulls %.*s: answered %.*s in %ld ms%s\n", cast(int) session.length, session.ptr,
+        cast(int) nl, said.ptr, cast(long) ms, answered ? " (ag had the kept answer)".ptr : "".ptr);
+    if (said.length > 4 && said[0 .. 4] == "200\n") {
+        auto f = fopen(writing.ptr, "wb");
+        if (f !is null) {
+            auto put = fwrite(said.ptr, 1, said.length, f);
+            fclose(f);
+            if (put == said.length) rename(writing.ptr, keptAt.ptr);
+        }
+    }
+    if (!answered) say(said);
     return 0;
 }
 
