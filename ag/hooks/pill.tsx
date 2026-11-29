@@ -231,7 +231,7 @@ export function pills(given: Given): Drawn {
   // 「[Fable 5.2] The presses of the collection being edited, as a row of their own.」
   let pressesUnder: Piece[] | null = null
 
-  // What the open pill holds, under the line of pills, as the person knows it.
+  // 「[Opus 5.5, Fable 5.2] What the open pill holds, under the line of pills, as the person knows it.」
   const collectionHeld = (p: Pill): Held => {
     const moving = view.moving?.[p.key]
     const flashing = moving !== undefined && now - moving.at < FLASH_MS
