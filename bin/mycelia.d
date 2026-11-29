@@ -184,7 +184,7 @@ bool pullsApart(const(char)[] session, int client, ref Reply reply) {
     scope (exit) posix_spawn_file_actions_destroy(&acts);
     posix_spawn_file_actions_adddup2(&acts, client, 1);
     pid_t pid;
-    auto st = posix_spawn(&pid, self, &acts, null, cast(char**) argv.ptr, environ);
+    auto st = posix_spawn(&pid, self, &acts, null, cast(char**) argv.ptr, environOf());
     if (st != 0) {
         import core.stdc.string : strerror;
         auto why = strerror(st);
@@ -196,7 +196,18 @@ bool pullsApart(const(char)[] session, int client, ref Reply reply) {
     return true;
 }
 
-extern (C) __gshared char** environ;
+// 「[Opus 5.5] The environment this process was given, handed to what it starts. Declared」
+// 「[Opus 5.5] `extern (C) __gshared` alone, D defined a new one, empty: mycelia pulls ran」
+// 「[Opus 5.5] without HOME, found no key, and k answered 401 no session.」
+version (OSX) {
+    char** environOf() {
+        import core.sys.darwin.crt_externs : _NSGetEnviron;
+        return *_NSGetEnviron();
+    }
+} else {
+    extern (C) extern __gshared char** environ;
+    char** environOf() { return environ; }
+}
 __gshared const(char)* self;
 
 // 「[Opus 5.5] `mycelia pulls <session>`: Provenance's answer as mycelia answers ag, on stdout.」
