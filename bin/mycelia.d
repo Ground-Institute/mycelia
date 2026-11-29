@@ -161,6 +161,30 @@ int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
 // 「[Opus 5.5] Error of why not, Provenance's received or mycelia's own (refused.d).」
 // 「[Opus 5.5] ag's ask for the pull requests, handed to `mycelia pulls <session>` with the」
 // 「[Opus 5.5] client as its stdout: it asks Provenance and answers ag, and mycelia goes on.」
+// 「[Opus 5.5] A pass of the node's row as a process of its own, one at a time: started when」
+// 「[Opus 5.5] none is out, and the one out is let be. False when none could start: then」
+// 「[Opus 5.5] myceliaMain passes in its own loop, as it did.」
+bool passApart() {
+    import core.sys.posix.spawn : posix_spawn;
+    import core.sys.posix.sys.types : pid_t;
+    import core.sys.posix.signal : kill;
+    import core.sys.posix.sys.wait : waitpid, WNOHANG;
+    __gshared pid_t out_ = 0;
+    if (self is null) return false;
+    if (out_ > 0) {
+        int ended;
+        // 「[Opus 5.5] Reaped here or already by the loop's reaping: either way it is no longer out.」
+        auto r = waitpid(out_, &ended, WNOHANG);
+        if (r == 0 && kill(out_, 0) == 0) return true;
+        out_ = 0;
+    }
+    const(char)*[3] argv = [self, "pass\0".ptr, null];
+    pid_t pid;
+    if (posix_spawn(&pid, self, null, null, cast(char**) argv.ptr, environOf()) != 0) return false;
+    out_ = pid;
+    return true;
+}
+
 bool pullsApart(const(char)[] session, int client, ref Reply reply) {
     import core.sys.posix.spawn : posix_spawn, posix_spawn_file_actions_t, posix_spawn_file_actions_init,
         posix_spawn_file_actions_adddup2, posix_spawn_file_actions_destroy;
@@ -627,6 +651,15 @@ extern (C) int main(int argc, char** argv) {
     final switch (verbOf(verb)) {
         case Verb.connect:
             return connectMain(h[0 .. hl]);
+        case Verb.pass: {
+            import mycelia : passInto, keep;
+            import core.stdc.time : time;
+            auto now = cast(long) time(null);
+            __gshared char[8192] line = void;
+            auto n = passInto(h[0 .. hl], now, line[]);
+            keep(h[0 .. hl], now, line[0 .. n]);
+            return 0;
+        }
         case Verb.pulls: {
             if (argc < 3 || argv[2] is null) {
                 fputs(USAGE.ptr, stderr);
@@ -676,6 +709,8 @@ extern (C) int main(int argc, char** argv) {
             {
                 import mycelia : pullsAsked;
                 pullsAsked = &pullsApart;
+                import mycelia : passAsked;
+                passAsked = &passApart;
             }
             return myceliaMain(h[0 .. hl], &press, &door, &pair, &collects);
     }

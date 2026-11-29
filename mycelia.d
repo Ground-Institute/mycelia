@@ -372,12 +372,13 @@ Kept readKept(const(char)[] home) {
 // With no verb mycelia asks the node, pass after pass. connect sends the
 // person home for the passkey, and the mycelia that is running collects the
 // session the node sends back.
-enum Verb { ask, connect, pulls, unknown }
+enum Verb { ask, connect, pulls, pass, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
     if (verb == "connect") return Verb.connect;
     if (verb == "pulls") return Verb.pulls;
+    if (verb == "pass") return Verb.pass;
     return Verb.unknown;
 }
 
@@ -662,6 +663,14 @@ enum PULLS_PATH = "/pulls";
 alias Pulls = bool function(const(char)[] session, int client, ref Reply reply);
 __gshared Pulls pullsAsked;
 
+// "why isnt ag FAST"
+// 「[Opus 5.5] The node's row asked for, each pass: 1.4 s of q's, then its news, in the loop that」
+// 「[Opus 5.5] answers ag, which waited 1.8 to 3.4 s every five (l, 2026-11-29 20:2x). Handed to」
+// 「[Opus 5.5] `mycelia pass` when bin hands the starting of it in: true when one was started.」
+// 「[Opus 5.5] One at a time; a pass still out is not started again.」
+alias Passes = bool function();
+__gshared Passes passAsked;
+
 // How many bytes an HTTP request holds in all, once its headers are read; 0
 // while they are not.
 private size_t wholeOf(const(char)[] got) {
@@ -890,8 +899,10 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     while (true) {
         auto now = cast(long) time(null);
         __gshared char[8192] line = void;
-        auto n = passInto(home, now, line[]);
-        keep(home, now, line[0 .. n]);
+        if (passAsked is null || !passAsked()) {
+            auto n = passInto(home, now, line[]);
+            keep(home, now, line[0 .. n]);
+        }
         if (!watched && collectedDue(collectedAt, now, pressed)) {
             if (atLaye) collects(home, now);
             else collectedPass(home, now);
