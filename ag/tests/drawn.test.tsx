@@ -23,7 +23,7 @@ const PULLS: Pull[] = [
   pull(46, 'a draft', { draft: true, base: 'b47' }),
 ]
 
-type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean; width?: number }
+type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean }
 function band(has: Has) {
   const nothing = () => undefined
   return pills({
@@ -32,7 +32,6 @@ function band(has: Has) {
     name: 'Mycelia',
     here: true,
     view: has.view ?? {},
-    width: has.width,
     now: NOW,
     clock: async () => NOW,
     set: nothing,
@@ -80,7 +79,7 @@ const SITUATIONS: Record<string, Has> = {
   'three messages in a collection: its +- and presses stay on the line over the pills': { lines: [IN, IN2, IN3, OUT], view: { open: 'c-in' } },
   'something to approve, and pills: the row stays last, next to the prompt': { lines: [approve('k1', 'admit the key of ramen'), IN, OUT] },
   'a collection being edited: [edit] wears what an open pill wears': { lines: [IN, OUT], view: { open: 'c-in', editing: 'c-in' } },
-  'a long message: on one line, its time directly over its +-': { lines: [{ ...IN, says: 'Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so it waits.' }, OUT], view: { open: 'c-in' }, width: 60 },
+  'a long message: on one line, its time directly over its +-': { lines: [{ ...IN, says: 'Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so it waits.' }, OUT], view: { open: 'c-in' } },
   'the hours + just pressed': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(16, 40), at: NOW, up: true, pair: 0 } } } },
   'the minutes - pressed two seconds ago': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(15, 35), at: NOW - 2000, up: false, pair: 1 } } } },
 }

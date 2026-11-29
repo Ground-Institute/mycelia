@@ -420,9 +420,6 @@ async function openPull($: EngineInterface, p: Pull, sessionId: string) {
   await update($, refused, () => shown)
 }
 
-// 「[Fable 5.2] The band's width as the engine last said it; a press is found in rows laid」
-// 「[Fable 5.2] out to the same.」
-let bandWidth = 0
 async function drawn($: EngineInterface, sessionId: string) {
   const now = await read($, said)
   const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
@@ -437,7 +434,6 @@ async function drawn($: EngineInterface, sessionId: string) {
     name: branched.name,
     here: branched.here,
     view: pressed,
-    width: bandWidth,
     now: await $.clock.now(),
     clock: () => $.clock.now(),
     set: pressedNow => update($, view, () => pressedNow),
@@ -501,7 +497,6 @@ export const register: Register = on => {
     const { Box, Text, Client, Input } = $.ui.resolve(e)
     // 「[Opus 5.5] What was not collected is said, and the pull requests stand beside it.」
     if (now !== null && !now.ok && pulls.length === 0) return <Box><Text color="red">{now.text}</Text></Box>
-    bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const band = await drawn($, sessionId)
     return (
       <Box flexDirection="column">

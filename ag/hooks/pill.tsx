@@ -27,9 +27,6 @@ export type Given = {
   name: string
   here: boolean
   view: View
-  // 「[Fable 5.2] The band's width in cells, where the engine has said it: what a message says」
-  // 「[Fable 5.2] is wrapped inside it.」
-  width?: number
   now: number // this clock when drawn, in milliseconds
   clock: () => Promise<number> // this clock when pressed
   set: (view: View) => unknown
@@ -272,15 +269,15 @@ export function pills(given: Given): Drawn {
         // what this one says, and sends nothing.
         // "but it jumps , the text moves after edit which is weird"
         // 「[Fable 5.2] Edited, the message is not a row of the band: it is its lead and the field」
-        // 「[Fable 5.2] beside it (register.tsx), the words where they stood. Its room is the」
-        // 「[Fable 5.2] room they were wrapped in, so the field is as many lines as they took.」
-        const room = (given.width ?? 0) - (2 + time.text.length + 1 + 4 + line.who.length + 2)
+        // 「[Fable 5.2] beside it (register.tsx), the words where they stood.」
         if (view.editing === p.key) {
           fields.push({
             key: `says:${line.id}`,
             label: '',
             value: line.says,
-            rows: Math.min(8, Math.max(1, wrapped(line.says, room).split('\n').length)),
+            // "why cant they at any moment be separated ?"
+            // 「[Fable 5.2] One line, as the message is: the time stays directly over its +- while it is edited.」
+            rows: 1,
             save: (says: string) => act({ act: 'edit', to: p.to, collection: p.key, id: line.id, says }),
             lead: [gap(2), time, gap(), { text: p.way === 'in' ? '<-- ' : '--> ' }, { text: line.who, bold: true }, { text: ': ' }],
           })
@@ -397,23 +394,6 @@ function monthed(at: string, months: number): string {
   const t = new Date(at)
   t.setMonth(t.getMonth() + months)
   return t.toISOString().replace('.000Z', 'Z')
-}
-
-// 「[Fable 5.2] Text wrapped at spaces to a room: how many lines a message's words take in the」
-// 「[Fable 5.2] field they are edited in. With no room known, as said.」
-function wrapped(text: string, room: number): string {
-  if (room < 20) return text
-  const lines: string[] = []
-  for (const para of text.split('\n')) {
-    let line = ''
-    for (let word of para.split(' ')) {
-      if (line && line.length + 1 + word.length > room) { lines.push(line); line = '' }
-      while (word.length > room) { lines.push(word.slice(0, room)); word = word.slice(room) }
-      line = line ? `${line} ${word}` : word
-    }
-    lines.push(line)
-  }
-  return lines.join('\n')
 }
 
 // What moves, less the one of this collection.
