@@ -295,7 +295,8 @@ export function pills(given: Given): Drawn {
             twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
             { text: line.who, bold: true },
             { text: ': ' },
-            { text: wrapped(line.says, room), dim: true, rest: true },
+            // 「[Fable 5.2] On one line, cut at the band's edge: the time stays directly over its +-.」
+            { text: line.says, dim: true, rest: true },
           ],
           // "Getting A2UI pieces to show up in another session from this one"
           // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
@@ -398,9 +399,8 @@ function monthed(at: string, months: number): string {
   return t.toISOString().replace('.000Z', 'Z')
 }
 
-// 「[Fable 5.2] What a message says, wrapped at spaces to the room it has, so it is read whole」
-// 「[Fable 5.2] and not cut at the band's edge: Rowan's stood 849 characters past it. A line」
-// 「[Fable 5.2] of it is a row of the screen, which band.tsx counts. With no room known, as said.」
+// 「[Fable 5.2] Text wrapped at spaces to a room: how many lines a message's words take in the」
+// 「[Fable 5.2] field they are edited in. With no room known, as said.」
 function wrapped(text: string, room: number): string {
   if (room < 20) return text
   const lines: string[] = []

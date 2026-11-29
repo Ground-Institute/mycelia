@@ -277,28 +277,6 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   await ui.unmount()
 })
 
-// 「[Fable 5.2] A message of three lines: the presses are on the fourth row and the pills on the」
-// 「[Fable 5.2] fifth, and a click lands on what is drawn there.」
-test('under a message wrapped over three lines, a click still lands on the press drawn there', async ($, on) => {
-  const long = `${'a'.repeat(50)} ${'b'.repeat(50)} ${'c'.repeat(50)}`
-  const kept = JSON.stringify({ collected: [
-    { id: 'c-in', from: 'Shiitake', from_did: 'did:key:z6MkOther', to: 'Mycelia', did: ME, due: at(15, 40), waiting: [
-      { id: 'l1', from: 'Shiitake', says: long, at: at(9, 40), from_did: 'did:key:z6MkOther' },
-    ] },
-  ] })
-  engine(on, [], kept)
-  const ui = await mounted($)
-  const down = (x: number, y: number) => ui.pointer({ type: 'down', x, y, button: 'left', in: 'pills' })
-  await down(3, 0)
-  expect((await pieces(ui)).find(t => t.text.startsWith('aaaa'))?.text.split('\n').length).toBe(3)
-  await down(8, 3)
-  expect(await has(ui, '[NOW]')).toBe(true)
-  await down(3, 4)
-  expect(await has(ui, '[now]')).toBe(false)
-  expect(await has(ui, '[NOW]')).toBe(false)
-  await ui.unmount()
-})
-
 // "i cant edit a message, i have to backspace a bunch of times and rewrite the message itself."
 test('edit puts what a message says in the engine\'s own field; Enter saves it and sends nothing', async ($, on) => {
   const asked: Asked[] = []
