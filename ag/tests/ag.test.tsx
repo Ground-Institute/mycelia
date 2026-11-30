@@ -269,7 +269,7 @@ test('a press is the mouse going down, where it is drawn: + and - over the time,
   expect(await ui.find({ type: 'Input', key: `says:${HELLO}` })).toBeUndefined()
   await down(42, 1)
   expect(await has(ui, '[DELETE]')).toBe(true)
-  // The arrow of the message, two after its time, on the line over the +-: once is XXXX.
+  // 「[Fable 5.2] The arrow of the message, two after its time, on the line over the +-: once is XXXX.」
   await down(9, 0)
   expect(await has(ui, 'XXXX')).toBe(true)
   await down(51, 1)
