@@ -88,6 +88,12 @@ export const DRAWINGS = {
   +- +- [now]         [edit]              [delete] [esc]
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
+  'a pull request merged from here says merged, and one closed says closed': `
+  merged            [██] #48 A wake in the person's night rolls over to their 08:00
+  [MERGE] [cancel]  [▒█] #47 What is done to a Live Activity is told to Provenance
+  closed            []   #46 a draft
+15:40<-[Shiitake] [laye]
+`,
 } as const
 
 // "the color needs to not be something else suddently"
@@ -178,5 +184,17 @@ export const WORN = {
 "Shiitake" - - bold
 "[edit]" - - bold inverse
 "15:40<-[Shiitake]" - - bold inverse
+`,
+  'a pull request merged from here says merged, and one closed says closed': `
+"merged          " - - dim
+"█" green -
+"█" green -
+"A wake in the person's night rolls over to their 08:00" - - dim
+"[MERGE]" orange - bold
+"▒" gray -
+"█" red -
+"closed          " - - dim
+"a draft" - - dim
+"[laye]" - - bold inverse
 `,
 } as const
