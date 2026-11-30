@@ -94,6 +94,10 @@ export const DRAWINGS = {
   closed            []   #46 a draft
 15:40<-[Shiitake] [laye]
 `,
+  'an approval approved here stands on, saying so, on the line it had': `
+[approve] [deny]  admit the key of ramen
+approved          REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
+`,
 } as const
 
 // "the color needs to not be something else suddently"
@@ -196,5 +200,10 @@ export const WORN = {
 "closed          " - - dim
 "a draft" - - dim
 "[laye]" - - bold inverse
+`,
+  'an approval approved here stands on, saying so, on the line it had': `
+"admit the key of ramen" - - bold
+"approved        " - - dim
+"REACH is 'lines:scene' of TOKEN on kapteyn, for ramen" - - dim
 `,
 } as const

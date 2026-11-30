@@ -1,4 +1,4 @@
-import type { Fork, Line, Pull, View } from '../types'
+import type { Decided, Fork, Line, Pull, View } from '../types'
 import { byRepository, keyOf, SEGMENT } from './pulls'
 import { surfaceLines } from './surface'
 
@@ -38,6 +38,8 @@ export type Given = {
   named: (act: 'take' | 'give' | 'open', session: string) => unknown
   // 「[Opus 5.5] The person's open pull requests, and a press on one (pulls.tsx).」
   pulls: Pull[]
+  // 「[Opus 5.5] Approvals pressed here in the last half hour: they stand on, saying which.」
+  decided: Decided[]
   // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
   pull: (what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull) => unknown
   open: (p: Pull) => unknown
@@ -217,7 +219,19 @@ export function pills(given: Given): Drawn {
   // 「[Fable 5.2] The newest on top: one that arrives stands over those already there, and」
   // 「[Fable 5.2] theirs stay on the lines they were on.」
   const arrived = (l: Line) => Date.parse(l.at ?? '') || 0
-  for (const line of given.lines.filter(l => l.way === 'approve').sort((a, b) => arrived(b) - arrived(a))) {
+  // "you would think it would be more usefull if that approval also lingered, for like 30min"
+  // 「[Opus 5.5] One pressed here stands on its own line for half an hour: approved or denied」
+  // 「[Opus 5.5] where its presses stood, as wide as they were, dim, with nothing to press.」
+  // 「[Opus 5.5] Answered here, it says so even while the node still lists it, as GitHub's」
+  // 「[Opus 5.5] search still listed a pull request merged from here.」
+  const answered = given.decided
+  const waiting = given.lines.filter(l => l.way === 'approve' && !answered.some(d => d.line.id === l.id))
+  const approvals = [...waiting.map(line => ({ line, said: undefined as Decided['said'] | undefined })), ...answered.map(d => ({ line: d.line, said: d.said }))]
+  for (const { line, said } of approvals.sort((a, b) => arrived(b.line) - arrived(a.line))) {
+    if (said) {
+      rows.push([{ text: said.padEnd(16), dim: true }, gap(2), { text: line.says, dim: true, rest: true }])
+      continue
+    }
     rows.push([
       twice(`approve:${line.id}`, '[approve]', '[APPROVE]', YES, () => act({ act: 'release', to: line.to, collection: line.collection, id: line.id })),
       gap(),

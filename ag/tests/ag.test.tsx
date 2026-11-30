@@ -573,6 +573,9 @@ test('an approval is the thing itself: approve twice approves it, deny twice den
   expect(asked.some(a => a[0] === '/api/collected/release')).toBe(false)
   await press(ui, 'approve:r1')
   expect(asked).toContainEqual(['/api/collected/release', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"r1"}'])
+  // "you would think it would be more usefull if that approval also lingered, for like 30min"
+  // 「[Opus 5.5] Approved here, it stands on, saying so, though the node no longer holds it.」
+  expect(await has(ui, 'approved        ')).toBe(true)
   await press(ui, 'deny:k1')
   await press(ui, 'deny:k1')
   expect(asked).toContainEqual(['/api/collected/cancel', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"k1"}'])

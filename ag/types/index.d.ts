@@ -66,8 +66,12 @@ export type Pull = {
   landed?: 'merged' | 'closed'
 }
 
+// "you would think it would be more usefull if that approval also lingered, for like 30min"
+// 「[Opus 5.5] An approval pressed here, what it was answered with, and when.」
+export type Decided = { line: Line; said: 'approved' | 'denied'; at: number }
+
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null }
+    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null }
   }
 }
