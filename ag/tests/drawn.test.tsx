@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { Line, Pull, View } from '../types'
+import type { Decided, Line, Pull, View } from '../types'
 import { pills, type Piece } from '../hooks/pill'
 import { DRAWINGS, WORN } from './drawings'
 
@@ -23,7 +23,7 @@ const PULLS: Pull[] = [
   pull(46, 'a draft', { draft: true, base: 'b47' }),
 ]
 
-type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean }
+type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean; decided?: Decided[] }
 function band(has: Has) {
   const nothing = () => undefined
   return pills({
@@ -39,6 +39,7 @@ function band(has: Has) {
     move: nothing,
     named: nothing,
     pulls: has.pulls ?? [],
+    decided: has.decided ?? [],
     pull: nothing,
     open: nothing,
   })
@@ -88,6 +89,7 @@ const SITUATIONS: Record<string, Has> = {
   'a collection being edited: [edit] wears what an open pill wears': { lines: [IN, OUT], view: { open: 'c-in', editing: 'c-in' } },
   'a long message: on one line, its time directly over its +-': { lines: [{ ...IN, says: 'Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so it waits.' }, OUT], view: { open: 'c-in' } },
   'a pull request merged from here says merged, and one closed says closed': { lines: [IN], pulls: [{ ...PULLS[0], landed: 'merged' }, PULLS[1], { ...PULLS[2], landed: 'closed' }], view: { open: 'repo:Ground-Institute/laye' } },
+  'an approval approved here stands on, saying so, on the line it had': { lines: [approve('k1', 'admit the key of ramen')], decided: [{ line: approve('r1', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen"), said: 'approved', at: NOW }] },
   'the hours + just pressed': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(16, 40), at: NOW, up: true, pair: 0 } } } },
   'the minutes - pressed two seconds ago': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(15, 35), at: NOW - 2000, up: false, pair: 1 } } } },
 }

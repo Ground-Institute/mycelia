@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface } from 'claude-code'
 
-import type { Forks, Line, Pull, Said, View } from '../types'
+import type { Decided, Forks, Line, Pull, Said, View } from '../types'
 import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
@@ -389,6 +389,9 @@ async function askPulls($: EngineInterface, sessionId: string) {
 // 「[Fable 5.2] a day as what it became: mycelia#28 stood as [MERGE] [cancel] after it was」
 // 「[Fable 5.2] merged, as GitHub's search still listed it open (2026-11-29 22:51).」
 const landed = atom({ plugin: 'ag', key: 'landed' } as const, null)
+// 「[Opus 5.5] The approvals a press here answered, and when: drawn on for half an hour.」
+const decided = atom({ plugin: 'ag', key: 'decided' } as const, null)
+const HALF_AN_HOUR_MS = 30 * 60 * 1000
 const A_DAY_MS = 24 * 60 * 60 * 1000
 // 「[Fable 5.2] What GitHub says is open, less what a press here landed, and those after it.」
 async function withLanded($: EngineInterface, open: Pull[]): Promise<Pull[]> {
@@ -448,18 +451,27 @@ async function drawn($: EngineInterface, sessionId: string) {
   const now = await read($, said)
   const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
   const pressed: View = (await read($, view)) ?? {}
+  const lines = now?.ok ? now.lines : []
+  const at = await $.clock.now()
   const ask$ = async (d: Press) => {
-    await press($, d, sessionId)
+    const done = await press($, d, sessionId)
+    // 「[Opus 5.5] An approval the node did as pressed is kept, with what it was answered.」
+    const line = lines.find(l => l.way === 'approve' && l.id === d.id && l.collection === d.collection)
+    if (done && line && (d.act === 'release' || d.act === 'cancel')) {
+      const when = await $.clock.now()
+      const answered: Decided = { line, said: d.act === 'release' ? 'approved' : 'denied', at: when }
+      await update($, decided, was => [...(was ?? []).filter(k => k.line.id !== line.id && when - k.at < HALF_AN_HOUR_MS), answered])
+    }
     await ask($, sessionId)
   }
   return pills({
-    lines: now?.ok ? now.lines : [],
+    lines,
     forks: branched.forks,
     name: branched.name,
     here: branched.here,
     view: pressed,
     width: bandWidth,
-    now: await $.clock.now(),
+    now: at,
     clock: () => $.clock.now(),
     set: pressedNow => update($, view, () => pressedNow),
     // What was armed or edited is done with once it is asked; a time
@@ -477,6 +489,7 @@ async function drawn($: EngineInterface, sessionId: string) {
     },
     named: (act, to) => named($, act, to, sessionId),
     pulls: (await read($, pulled)) ?? [],
+    decided: ((await read($, decided)) ?? []).filter(k => at - k.at < HALF_AN_HOUR_MS),
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
   })
