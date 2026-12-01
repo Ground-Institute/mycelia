@@ -31,7 +31,7 @@ The (pill) can be:
 
 ### Repository
 
-Single repository view, from a session's perspective
+Single repository view, from the active session's perspective.
 Can be entered into from it's pill form.
 Displays PR's, one PR per row
 
