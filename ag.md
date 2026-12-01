@@ -1,0 +1,20 @@
+# ag
+
+"it is how you interface with your A2A across any Agentic Harness"
+
+"In ag there are pills the way we understand them in conventional ui,
+the way you may see them in claude.ai or chatGPT or Manus, or the existing Chat Component in /teranos/elements 
+they are sorted by when they would consequence the active session, urgent pill placed most leftside, "
+
+"the (pill) can be: 
+- relevant repo, 
+- permission request, 
+- an A2A from or to another session from/to this session 
+- room membership, 
+- longer running task like an ongoing backfill or model being trained, 
+- a piece of A2UI coming from some Agent rendered and interactable directly, 
+- a ui artifact that is being worked on, 
+- relevant time-sensitive items from Sentry, Linear, etc."
+
+"Permission requests reach the user through ag, 
+Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval"
