@@ -18,7 +18,7 @@ the (pill) can be:
 - longer running tasks like an ongoing backfill or model being trained, 
 - a piece of A2UI coming from some Agent rendered and interact-able directly, 
 - a ui artifact that is relevant to the session, 
-- relevant time-sensitive items from Sentry, Linear, etc."
+- any kind of relevant time-sensitive (active) items from Sentry, Linear, etc."
 
 "Permission requests reach the user through ag, 
 Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval"
