@@ -36,7 +36,7 @@ Displays PR's, one PR per row
 
 ### PR
 
-What branch does it tar
+See what branch is being 
 Can be entered into from a PR row in Repository view
 
 Here, you see the PR description, and you can `[edit]` it.
