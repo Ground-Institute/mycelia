@@ -39,8 +39,9 @@ You see the PR description, and you can `[edit]` it.
 or `[merge]`, `[cancel]` the entire PR
 
 ### Agent
-An individual Agent view in relationship to the active session (Agent)
+An individual Agent view in relationship to the active session.
 
 Two col
 
-Messages received to this session and sent to that se Agent.
+Messages received to this session and sent to that session Agent.
+
