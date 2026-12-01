@@ -50,3 +50,4 @@ Primarily:
 in addition, what is also shown are the 
 - Collections received by this session from that agent.
 - And any collections which have been sent to that session Agent by anything.
+
