@@ -34,7 +34,7 @@ The (pill) can be:
 Single repository view, from the active session's perspective.
 Can be entered into from it's pill form.
 Displays PR's, one PR per row
-
+See immediately actions status for the mian
 ### PR
 
 See what branch is being targeted. 
