@@ -14,6 +14,7 @@ the (pill) can be:
 - a permission request, 
 - an A2A from or to another session from/to this session 
 - room membership and activity, 
+- host's and ss
 - longer running task like an ongoing backfill or model being trained, 
 - a piece of A2UI coming from some Agent rendered and interactable directly, 
 - a ui artifact that is being worked on, 
