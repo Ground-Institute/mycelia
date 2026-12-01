@@ -34,7 +34,6 @@ five minutes, is read again whole. What etcd did not answer is kept in
 `collected` in its place, as a refusal of the node's is.
 
 "i see, so the tmux row, would just be named like, ground_tmux"
-
 ground_tmux draws the row from the store and asks the node nothing.
 
 "yeah, I guess this is the clean way"
