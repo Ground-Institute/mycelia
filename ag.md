@@ -15,8 +15,8 @@ the (pill) can be:
 - repo relevant to the session, 
 - room membership and activity, 
 - related host's and active ssh,
-- longer running task like an ongoing backfill or model being trained, 
-- a piece of A2UI coming from some Agent rendered and interactable directly, 
+- longer running tasks like an ongoing backfill or model being trained, 
+- a piece of A2UI coming from some Agent rendered and interact-able directly, 
 - a ui artifact that is being worked on, 
 - relevant time-sensitive items from Sentry, Linear, etc."
 
