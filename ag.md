@@ -38,3 +38,5 @@ Change it's target.
 You see the PR description, and you can `[edit]` it.
 or `[merge]`, `[cancel]` the entire PR
 
+### Agent
+An individual Agent 
