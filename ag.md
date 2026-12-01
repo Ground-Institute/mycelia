@@ -39,4 +39,4 @@ You see the PR description, and you can `[edit]` it.
 or `[merge]`, `[cancel]` the entire PR
 
 ### Agent
-An individual Agent 
+An individual Agent view in relationship to the active 
