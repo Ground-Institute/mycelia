@@ -37,9 +37,8 @@ See immediately checks status for the main/master of the repo.
 See what branch or PR is being targeted. 
 Change it's target.
 
-R: You see the PR description, 
-L: And you can `[edit]` it.
-or `[merge]`, `[cancel]` the entire PR
+- R: You see the PR description, 
+- L: And you can `[edit]` it, or `[merge]`, or `[cancel]` the entire PR
 
 ### Agent
 An individual Agent view in relationship to the active session.
