@@ -38,4 +38,5 @@ Displays PR's, one PR per row
 
 Can be entered into from a PR row in Repository view
 
-Here, you could edit
+Here, you see the PR description, and you can `[edit]` it.
+or []
