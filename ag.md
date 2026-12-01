@@ -33,3 +33,8 @@ The (pill) can be:
 
 Can be entered into from it's pill form.
 Displays PR's, one PR per row
+
+### PR
+
+Can be entered into from a PR row in Repository view
+
