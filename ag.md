@@ -5,8 +5,6 @@
 
 "Permission requests reach the user through ag, 
 Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval"
-
-
 ## Views
 
 ### Pills
@@ -34,7 +32,7 @@ The (pill) can be:
 Single repository view, from the active session's perspective.
 Can be entered into from it's pill form.
 Displays PR's, one PR per row
-See immediately actions status for the main/master of the repo.
+See immediately checks status for the main/master of the repo.
 ### PR
 
 See what branch is being targeted. 
