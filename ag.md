@@ -10,7 +10,7 @@ Agent's can work on and request more reach grants for themselves or other's, and
 ### Pills
 
 "
-In ag there are pills the way we understand them in conventional ui,
+In ag there are pills the way we understand them in conventional UI/UX,
 the way you may see them in claude.ai or chatGPT or Manus, 
 or the existing Chat Component in [[Elements]] 
 they (the pills) are sorted by when they would 
