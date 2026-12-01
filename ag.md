@@ -46,7 +46,7 @@ Two col:
 Primarily: 
 - Waking collection items pending reception to this session coming from that agent.
 - And pending waking collections sent to that session Agent by anything.
-in addition if space, what is also shown are the:
+in addition if space permits it, what is also shown are the:
 - Collections received by this session from that agent.
 - And any collections which have been sent to that session Agent by anything.
 
