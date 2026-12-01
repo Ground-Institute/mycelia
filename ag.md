@@ -7,12 +7,8 @@
 Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval"
 
 
+## Views
 
-```
-
-
-
-```
 ### Pills
 
 "In ag there are pills the way we understand them in conventional ui,
@@ -32,3 +28,8 @@ The (pill) can be:
 - a piece of A2UI coming from some Agent rendered and interact-able directly, 
 - a ui artifact that is relevant to the session, 
 - any kind of relevant time-sensitive (active) items from Sentry, Linear, etc."
+
+### Repository
+
+Can be entered into from it's pill form.
+Displays PR's, one PR per row
