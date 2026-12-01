@@ -39,6 +39,7 @@ Change it's target.
 
 - R: You see the PR description, 
 - L: And you can `[edit]` it, or `[merge]`, or `[cancel]` the entire PR
+- L: You may click []
 
 ### Agent
 An individual Agent view in relationship to the active session.
