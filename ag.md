@@ -1,6 +1,7 @@
 # ag
 
 
+"it's how you interface with laye, your A2A, and QNTX across any Agentic Harness"
 
 "Permission requests reach the user through ag, 
 Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval"
@@ -13,7 +14,7 @@ they (the pills) are sorted by when they would
 consequence (affect) the active session, 
 most urgent pills placed left-side of the row
 
-the (pill) can be: 
+The (pill) can be: 
 - A permission request, 
 - an A2A from/to this session 
 - repo relevant to the session, 
