@@ -35,6 +35,6 @@ See immediately checks status for the main/master of the repo.
 See what branch or PR is being targeted. 
 Change it's target.
 
-Here, you see the PR description, and you can `[edit]` it.
+You see the PR description, and you can `[edit]` it.
 or `[merge]`, `[cancel]` the entire PR
 
