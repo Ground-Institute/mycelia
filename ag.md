@@ -32,7 +32,8 @@ Can be entered into from it's pill form.
 Displays PR's, one PR per row
 See immediately checks status for the main/master of the repo.
 ### PR
-See what branch is being targeted. 
+See what branch or PR is being targeted. 
+Change it's target.
 
 Here, you see the PR description, and you can `[edit]` it.
 or `[merge]`, `[cancel]` the entire PR
