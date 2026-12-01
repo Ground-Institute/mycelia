@@ -47,4 +47,4 @@ Two col:
 
 in addition, what is also shown are the 
 - Collection items pending reception to this session coming from that agent.
-- And collections sent to that session Agent by anyone and pending a waking collect.
+- And pending waking collections sent to that session Agent by anyone and pending a waking collect.
