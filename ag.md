@@ -1,9 +1,8 @@
 # ag
+"
+it's how you interface with laye, your A2A, and QNTX across any Agentic Harness
 
-
-"it's how you interface with laye, your A2A, and QNTX across any Agentic Harness"
-
-"Permission requests reach the user through ag, 
+Permission requests reach the user through ag, 
 Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval
 "
 ## Views
