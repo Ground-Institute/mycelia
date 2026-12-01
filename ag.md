@@ -3,7 +3,8 @@
 "it's how you interface with laye, your A2A, and QNTX across any Agentic Harness"
 
 "In ag there are pills the way we understand them in conventional ui,
-the way you may see them in claude.ai or chatGPT or Manus, or the existing Chat Component in /teranos/elements 
+the way you may see them in claude.ai or chatGPT or Manus, 
+or the existing Chat Component in [[]] 
 they are sorted by when they would consequence the active session, urgent pill placed most leftside, "
 
 "the (pill) can be: 
