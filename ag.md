@@ -12,7 +12,7 @@ most urgent pills placed left-side of the row
 the (pill) can be: 
 - A permission request, 
 - an A2A from/to this session 
-- repo relevant to that session now, 
+- repo relevant to the session, 
 - room membership and activity, 
 - related host's and active ssh,
 - longer running task like an ongoing backfill or model being trained, 
