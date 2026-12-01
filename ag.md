@@ -42,10 +42,11 @@ or `[merge]`, `[cancel]` the entire PR
 An individual Agent view in relationship to the active session.
 
 Two col:
-- Collections received by this session from that agent.
-- And any collections sent to that session Agent by anything.
 
-in addition, what is also shown are the 
+Primarily:
 - Waking collection items pending reception to this session coming from that agent.
 - And pending waking collections sent to that session Agent by anything.
 
+in addition, what is also shown are the 
+- Collections received by this session from that agent.
+- And any collections sent to that session Agent by anything.
