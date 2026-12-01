@@ -10,14 +10,14 @@ Agent's can work on and request more reach grants for themselves or other's, and
 ### Pills
 
 "
-In ag there are pills the way we understand them in conventional UI/UX,
+In **ag** there are pills the way we understand them in conventional UI/UX,
 the way you may see them in claude.ai or chatGPT or Manus, 
 or the existing Chat Component in [[Elements]] 
 they (the pills) are sorted by when they would 
 consequence (affect) the active session, 
 most urgent pills placed left-side of the row
 
-The pill can be: 
+The **pill** can be: 
 - A permission request, 
 - an A2A from/to this session 
 - repo relevant to the session, 
