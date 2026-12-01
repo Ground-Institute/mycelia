@@ -42,6 +42,6 @@ or `[merge]`, `[cancel]` the entire PR
 An individual Agent view in relationship to the active session.
 
 Two col:
-- Messages received by this session and pending a waking collect.
-- And messages sent to that session Agent by this sessand pending a waking collect.
+- Messages received by this session from that agent and also pending a waking collect.
+- And messages sent to that session Agent by anyone and pending a waking collect.
 
