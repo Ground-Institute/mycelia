@@ -31,12 +31,13 @@ The (pill) can be:
 
 ### Repository
 
+Single reposit
 Can be entered into from it's pill form.
 Displays PR's, one PR per row
 
 ### PR
 
-See what branch is being 
+See what branch is being targeted. 
 Can be entered into from a PR row in Repository view
 
 Here, you see the PR description, and you can `[edit]` it.
