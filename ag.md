@@ -1,6 +1,10 @@
 # ag
 
-"it's how you interface with laye, your A2A, and QNTX across any Agentic Harness"
+
+
+"Permission requests reach the user through ag, 
+Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval"
+### Pills
 
 "In ag there are pills the way we understand them in conventional ui,
 the way you may see them in claude.ai or chatGPT or Manus, 
