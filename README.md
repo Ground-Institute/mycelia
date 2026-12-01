@@ -23,8 +23,6 @@ It asks the node for:
   `collected`: what waits for each session, and what each session said that
   waits for another
 
-"our gap is kv"
-
 Where `QNTX_ETCD_ENDPOINT` names the etcd the node keeps what is collected in
 (QNTX `[etcd] endpoint`, a key for each agent under `/collected/`), mycelia
 does not ask the node for it: it reads the keys once, watches them from the
