@@ -26,15 +26,12 @@ The (pill) can be:
 - a piece of A2UI coming from some Agent rendered and interact-able directly, 
 - a ui artifact that is relevant to the session, 
 - any kind of relevant time-sensitive (active) items from Sentry, Linear, etc."
-
 ### Repository
-
 Single repository view, from the active session's perspective.
 Can be entered into from it's pill form.
 Displays PR's, one PR per row
 See immediately checks status for the main/master of the repo.
 ### PR
-
 See what branch is being targeted. 
 Can be entered into from a PR row in Repository view
 
