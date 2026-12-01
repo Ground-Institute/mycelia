@@ -19,13 +19,13 @@ most urgent pills placed left-side of the row
 
 The **pill** can be: 
 - A permission request, 
-- an A2A from/to this session 
+- A2A from/to this session,
 - repo relevant to the session, 
 - room membership and activity, 
 - related host's and active ssh,
 - longer running tasks like an ongoing backfill or model being trained, 
 - a piece of A2UI coming from some Agent rendered and interact-able directly, 
-- a ui artifact that is relevant to the session, 
+- an artifact that is relevant to the session, 
 - any kind of relevant time-sensitive (active) items from Sentry, Linear, etc.
 
 "
