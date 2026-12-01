@@ -43,3 +43,4 @@ An individual Agent view in relationship to the active session (Agent)
 
 Two col
 
+Messages received and sent to Agent
