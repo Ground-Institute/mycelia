@@ -7,10 +7,10 @@ the way you may see them in claude.ai or chatGPT or Manus,
 or the existing Chat Component in [[Elements]] 
 they (the pills) are sorted by when they would 
 consequence (affect) the active session, 
-most urgent pills placed left-side of the row"
+most urgent pills placed left-side of the row
 
-"the (pill) can be: 
-- relevant repo, 
+the (pill) can be: 
+- rrepo relevant to that session now, 
 - permission request, 
 - an A2A from or to another session from/to this session 
 - room membership, 
