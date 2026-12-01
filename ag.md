@@ -5,6 +5,10 @@
 
 "Permission requests reach the user through ag, 
 Agent's can work on and request more reach grants for themselves or other's, and it goes through ag for human click approval"
+
+
+
+
 ### Pills
 
 "In ag there are pills the way we understand them in conventional ui,
