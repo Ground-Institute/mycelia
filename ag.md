@@ -17,7 +17,7 @@ the (pill) can be:
 - related host's and active ssh,
 - longer running tasks like an ongoing backfill or model being trained, 
 - a piece of A2UI coming from some Agent rendered and interact-able directly, 
-- a ui artifact that is being worked on, 
+- a ui artifact that is relevant to the session, 
 - relevant time-sensitive items from Sentry, Linear, etc."
 
 "Permission requests reach the user through ag, 
