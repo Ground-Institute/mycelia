@@ -45,3 +45,4 @@ Two col:
 - Messages received by this session from that agent and also pending a waking collect.
 - And messages sent to that session Agent by anyone and pending a waking collect.
 
+in addition, what is also shown are the 
