@@ -334,7 +334,10 @@ export function pills(given: Given): Drawn {
           { text: line.who, bold: true },
           { text: ': ' },
           // 「[Fable 5.2] On one line, cut at the band's edge; edited, they are in the field.」
-          ...(editing ? [] : [{ text: line.says, dim: true, rest: true }]),
+          // "i cant click it"
+          // 「[Opus 5.5] Its own line breaks too: the lines it says follow one another on the one line, so」
+          // 「[Opus 5.5] nothing stands between the time and its +-, where they are pressed.」
+          ...(editing ? [] : [{ text: line.says.split('\n').filter(said => said.length > 0).join(' '), dim: true, rest: true }]),
         ],
         // "Getting A2UI pieces to show up in another session from this one"
         // 「[Opus 5.5] The surface said beside it stands under it, a row of the screen a line.」
