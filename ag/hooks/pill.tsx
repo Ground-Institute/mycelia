@@ -397,10 +397,12 @@ export function pills(given: Given): Drawn {
         ]),
         gap(2),
         // 「[Opus 5.5] The strip a piece a segment, each in its colour, the whole of it one press.」
-        ...[{ text: '[' }, ...p.checks.map(c => ({ text: SEGMENT[c.state], ...segment(c) })), { text: ']' }].map(piece => once(`checks:${key}`, piece.text, () => (listed ? given.open(p) : set({ ...view, checks: key })), piece)),
+        // "checks arent relevant anymore, and itshould have no bright colors in my opinion"
+        // 「[Opus 5.5] Landed, its checks are blanks as wide as they were, so its number keeps its column.」
+        ...(p.landed ? [gap(2 + p.checks.length)] : [{ text: '[' }, ...p.checks.map(c => ({ text: SEGMENT[c.state], ...segment(c) })), { text: ']' }].map(piece => once(`checks:${key}`, piece.text, () => (listed ? given.open(p) : set({ ...view, checks: key })), piece))),
         gap(1 + 2 * depth),
         // "clicking on the #48 here should open the pr itself in the browser in case i do want to see it as a diff"
-        once(`number:${key}`, `#${p.number}`, () => given.open(p)),
+        once(`number:${key}`, `#${p.number}`, () => given.open(p), p.landed ? { dim: true } : {}),
         gap(),
         { text: p.title, rest: true, ...(p.landed ? { dim: true } : {}) },
       ])
@@ -421,7 +423,9 @@ export function pills(given: Given): Drawn {
     if (list.length === 0) return { row: null, held: [] }
     const row = list.flatMap(pill => {
       const open = view.open === pill.key
-      return [once(`pill:${pill.key}`, pill.title, () => set(open ? {} : { open: pill.key }), { bold: open, inverse: open }), gap()]
+      // "and [mycelia] if everything is merged, should not look bright"
+      // 「[Opus 5.5] A quiet pill is dim, and open, dim and inverse rather than bold.」
+      return [once(`pill:${pill.key}`, pill.title, () => set(open ? {} : { open: pill.key }), pill.quiet ? { dim: true, inverse: open } : { bold: open, inverse: open }), gap()]
     })
     return { row: row as PillRow, held: list.find(pill => pill.key === view.open)?.holds() ?? [] }
   }
@@ -429,7 +433,7 @@ export function pills(given: Given): Drawn {
     above,
     ...pillRow([
       ...all.map(c => ({ key: c.key, title: titleOf(c, now), holds: () => heldRows(collectionHeld(c)) })),
-      ...repos.map(r => ({ key: `repo:${r.repo}`, title: `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, holds: () => repoHeld(r) })),
+      ...repos.map(r => ({ key: `repo:${r.repo}`, title: `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, holds: () => repoHeld(r), quiet: r.pulls.every(({ pull }) => pull.landed) })),
     ]),
   }
 
@@ -439,7 +443,7 @@ export function pills(given: Given): Drawn {
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
-type PillOf = { key: string; title: string; holds: () => Piece[][] }
+type PillOf = { key: string; title: string; holds: () => Piece[][]; quiet?: boolean }
 
 // 「[Fable 5.2] A time moved by months, RFC3339 in and out, the day of the month kept.」
 function monthed(at: string, months: number): string {
