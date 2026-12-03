@@ -1,0 +1,197 @@
+// "the linux reading is actually important"
+// "maybe that should just be the thing that owns this actually,"
+//
+// 「[Fable 5.2] What Linux's kernel says of the machine, read from the kernel's own files」
+// 「[Fable 5.2] under /proc and /sys: no other program is started. The same struct and the」
+// 「[Fable 5.2] same meanings as the Mac's (machine_mac.c), so k and q say what l says.」
+// 「[Fable 5.2] One part has no like here: the Mac's kernel gives its own level of how tight」
+// 「[Fable 5.2] memory is, and Linux gives none, so that part is said unread, not made up.」
+
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/statvfs.h>
+#include <time.h>
+#include <unistd.h>
+
+// 「[Fable 5.2] The same fields in the same order as machine.d's MachineRead, each 64 bits.」
+struct machine_read {
+    double load;
+    unsigned long long mem_free;
+    long long mem_pressure;
+    unsigned long long swap_used;
+    unsigned long long swap_outs;
+    unsigned long long disk_read;
+    unsigned long long disk_written;
+    unsigned long long net_in;
+    unsigned long long net_out;
+};
+
+// 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32 };
+
+// 「[Fable 5.2] A file of the kernel's, whole, zero-terminated. Its length; -1 when it did not」
+// 「[Fable 5.2] open, did not read, or is longer than `into`: a part of it is no reading.」
+static long whole(const char *path, char *into, size_t room) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    size_t n = 0;
+    while (n + 1 < room) {
+        ssize_t got = read(fd, into + n, room - 1 - n);
+        if (got < 0) { close(fd); return -1; }
+        if (got == 0) break;
+        n += (size_t) got;
+    }
+    close(fd);
+    if (n + 1 >= room) return -1;
+    into[n] = 0;
+    return (long) n;
+}
+
+// 「[Fable 5.2] The number on the line that starts with `name`. 0, or -1 when no line does.」
+static int named(const char *text, const char *name, unsigned long long *value) {
+    size_t len = strlen(name);
+    for (const char *line = text; line != NULL && *line != 0; line = strchr(line, '\n'), line = line ? line + 1 : NULL) {
+        if (strncmp(line, name, len) != 0) continue;
+        char *end;
+        *value = strtoull(line + len, &end, 10);
+        return end == line + len ? -1 : 0;
+    }
+    return -1;
+}
+
+// 「[Fable 5.2] The bytes every disk read and wrote since boot: /sys/block/<disk>/stat, whose」
+// 「[Fable 5.2] third and seventh numbers are sectors of 512 bytes read and written. A disk is」
+// 「[Fable 5.2] what stands on a device; a loop, a ram disk or a mapping over other disks does」
+// 「[Fable 5.2] not, and would count the same bytes again.」
+static int disks(unsigned long long *read_, unsigned long long *written) {
+    DIR *blocks = opendir("/sys/block");
+    if (blocks == NULL) return -1;
+    int found = 0;
+    struct dirent *one;
+    while ((one = readdir(blocks)) != NULL) {
+        if (one->d_name[0] == '.') continue;
+        char path[384];
+        snprintf(path, sizeof path, "/sys/block/%s/device", one->d_name);
+        if (access(path, F_OK) != 0) continue;
+        snprintf(path, sizeof path, "/sys/block/%s/stat", one->d_name);
+        char text[512];
+        if (whole(path, text, sizeof text) < 0) continue;
+        unsigned long long n[7];
+        char *at = text;
+        int got = 0;
+        while (got < 7) {
+            char *end;
+            n[got] = strtoull(at, &end, 10);
+            if (end == at) break;
+            at = end;
+            got++;
+        }
+        if (got < 7) continue;
+        *read_ += n[2] * 512;
+        *written += n[6] * 512;
+        found++;
+    }
+    closedir(blocks);
+    return found > 0 ? 0 : -1;
+}
+
+// 「[Fable 5.2] Whether the kernel flags an interface as the loopback (IFF_LOOPBACK, 0x8).」
+static int loopback(const char *name) {
+    char path[384], text[32];
+    snprintf(path, sizeof path, "/sys/class/net/%s/flags", name);
+    if (whole(path, text, sizeof text) < 0) return 0;
+    return (strtoul(text, NULL, 16) & 0x8) != 0;
+}
+
+// 「[Fable 5.2] The bytes in and out of every interface but the loopback, since boot:」
+// 「[Fable 5.2] /proc/net/dev, where after an interface's name the first number is bytes」
+// 「[Fable 5.2] received and the ninth bytes sent, each in 64 bits.」
+static int interfaces(unsigned long long *in, unsigned long long *out) {
+    static char text[65536];
+    if (whole("/proc/net/dev", text, sizeof text) < 0) return -1;
+    int found = 0;
+    for (char *line = text; line != NULL && *line != 0;) {
+        char *next = strchr(line, '\n');
+        char *colon = strchr(line, ':');
+        if (colon != NULL && (next == NULL || colon < next)) {
+            char *name = line;
+            while (*name == ' ') name++;
+            char held[64];
+            size_t len = (size_t) (colon - name);
+            if (len > 0 && len < sizeof held) {
+                memcpy(held, name, len);
+                held[len] = 0;
+                unsigned long long n[9];
+                char *at = colon + 1;
+                int got = 0;
+                while (got < 9) {
+                    char *end;
+                    n[got] = strtoull(at, &end, 10);
+                    if (end == at) break;
+                    at = end;
+                    got++;
+                }
+                if (got == 9 && !loopback(held)) {
+                    *in += n[0];
+                    *out += n[8];
+                    found++;
+                }
+            }
+        }
+        line = next ? next + 1 : NULL;
+    }
+    return found > 0 ? 0 : -1;
+}
+
+// 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」
+// 「[Fable 5.2] of `into` is then 0 and is not a reading.」
+int machine_read(struct machine_read *into) {
+    int unread = NO_PRESSURE;
+    *into = (struct machine_read) { 0 };
+
+    double loads[3];
+    if (getloadavg(loads, 3) >= 1) into->load = loads[0];
+    else unread |= NO_LOAD;
+
+    static char text[32768];
+    unsigned long long free_kib = 0, swap_kib = 0, swap_free_kib = 0;
+    if (whole("/proc/meminfo", text, sizeof text) >= 0) {
+        if (named(text, "MemFree:", &free_kib) == 0) into->mem_free = free_kib * 1024;
+        else unread |= NO_MEMORY;
+        if (named(text, "SwapTotal:", &swap_kib) == 0 && named(text, "SwapFree:", &swap_free_kib) == 0 && swap_kib >= swap_free_kib)
+            into->swap_used = (swap_kib - swap_free_kib) * 1024;
+        else unread |= NO_SWAP;
+    } else unread |= NO_MEMORY | NO_SWAP;
+
+    // 「[Fable 5.2] Pages swapped out since boot. They are read with the memory on the Mac, so」
+    // 「[Fable 5.2] without them the memory is said unread here too.」
+    if (whole("/proc/vmstat", text, sizeof text) < 0 || named(text, "pswpout ", &into->swap_outs) != 0) {
+        into->swap_outs = 0;
+        into->mem_free = 0;
+        unread |= NO_MEMORY;
+    }
+
+    if (disks(&into->disk_read, &into->disk_written) != 0) unread |= NO_DISK_RATE;
+    if (interfaces(&into->net_in, &into->net_out) != 0) unread |= NO_NET;
+    return unread;
+}
+
+// 「[Fable 5.2] The bytes free to this user on the volume that holds path. 0, or -1 when the」
+// 「[Fable 5.2] kernel did not say.」
+int machine_disk_free(const char *path, unsigned long long *free_bytes) {
+    struct statvfs fs;
+    if (statvfs(path, &fs) != 0) return -1;
+    *free_bytes = (unsigned long long) fs.f_bavail * fs.f_frsize;
+    return 0;
+}
+
+// 「[Fable 5.2] Seconds on a clock that only goes forward, for what happened between two readings.」
+double machine_seconds(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0;
+    return (double) t.tv_sec + (double) t.tv_nsec / 1e9;
+}

@@ -200,14 +200,124 @@ version (OSX) {
         near("disk free, MiB", freeBefore / 1048576.0, freeAfter / 1048576.0, available / 1024.0, 16);
     }
 } else {
-    // 「[Fable 5.2] Where the kernel is not read yet, every part says so, and none is a zero.」
+    // "the linux reading is actually important"
+    // 「[Fable 5.2] Linux: each part held against a tool that gets it another way than mycelia」
+    // 「[Fable 5.2] does: uptime, free and vmstat (procps), the interfaces' own counters under」
+    // 「[Fable 5.2] /sys where mycelia reads /proc/net/dev, /proc/diskstats where mycelia reads」
+    // 「[Fable 5.2] /sys/block, and df. A tool that is not there prints nothing, and that fails.」
+
+    // 「[Fable 5.2] The nth number after `after` in text, 1 the first; -1 when it is not there.」
+    double nthAfter(const(char)* text, const(char)* after, int n) {
+        auto at = strstr(text, after);
+        if (at is null) return -1;
+        char* rest = cast(char*) at + strlen(after);
+        double v = -1;
+        foreach (_; 0 .. n) {
+            char* end;
+            v = strtod(rest, &end);
+            if (end is rest) return -1;
+            rest = end;
+        }
+        return v;
+    }
+
+    // 「[Fable 5.2] The number that starts the line `ending` is on; -1 when no line holds it.」
+    double numberBefore(const(char)* text, const(char)* ending) {
+        auto at = strstr(text, ending);
+        if (at is null) return -1;
+        auto line = at;
+        while (line > text && *(line - 1) != '\n') line--;
+        return strtod(line, null);
+    }
+
+    // 「[Fable 5.2] Numbers as a tool printed them, in pairs: the first of each summed into a,」
+    // 「[Fable 5.2] the second into b. How many pairs.」
+    int pairs(const(char)* text, out double a, out double b) {
+        a = 0;
+        b = 0;
+        char* rest = cast(char*) text;
+        int n = 0;
+        while (true) {
+            char* end;
+            auto first = strtod(rest, &end);
+            if (end is rest) break;
+            rest = end;
+            auto second = strtod(rest, &end);
+            if (end is rest) break;
+            rest = end;
+            a += first;
+            b += second;
+            n++;
+        }
+        return n;
+    }
+
+    // 「[Fable 5.2] Bytes in and out of every interface but lo, as each interface's own files say.」
+    enum NET = "for i in /sys/class/net/*; do [ \"${i##*/}\" = lo ] || echo $(cat $i/statistics/rx_bytes) $(cat $i/statistics/tx_bytes); done";
+    // 「[Fable 5.2] Sectors read and written by every disk that stands on a device, as /proc/diskstats says.」
+    enum DISKS = "while read a b name r1 r2 rs r4 w1 w2 ws rest; do [ -e /sys/block/$name/device ] && echo $rs $ws; done < /proc/diskstats";
+
     void against(const(char)* home) {
-        MachineRead got;
-        auto unread = cast(uint) machine_read(&got);
-        enum every = Unread.load | Unread.memory | Unread.pressure | Unread.swap | Unread.diskRate | Unread.net;
-        check(unread == every, "every part is said unread", every, every, unread);
-        ulong free;
-        check(machine_disk_free(home, &free) != 0, "the disk's free is unread", 0, 0, 0);
+        __gshared char[65536] out_ = void;
+        MachineRead before, after;
+
+        // 「[Fable 5.2] Linux's kernel gives no level of memory pressure as the Mac's does.」
+        auto first = cast(uint) machine_read(&before);
+        check(first == Unread.pressure, "every part but the pressure was read", Unread.pressure, Unread.pressure, first);
+
+        printed("LC_ALL=C uptime", out_[]);
+        machine_read(&after);
+        // 「[Fable 5.2] uptime prints the load to two places.」
+        near("load", before.load, after.load, numberAfter(out_.ptr, "load average: "), 0.02);
+
+        machine_read(&before);
+        printed("LC_ALL=C free -b", out_[]);
+        machine_read(&after);
+        // 「[Fable 5.2] free -b: on Mem:, total, used, free; on Swap:, total, used.」
+        near("memory free, MiB", before.memFree / 1048576.0, after.memFree / 1048576.0, nthAfter(out_.ptr, "Mem:", 3) / 1048576.0,
+            most(32, 2 * apart(before.memFree / 1048576.0, after.memFree / 1048576.0)));
+        near("swap in use, MiB", before.swapUsed / 1048576.0, after.swapUsed / 1048576.0, nthAfter(out_.ptr, "Swap:", 2) / 1048576.0,
+            most(1, 2 * apart(before.swapUsed / 1048576.0, after.swapUsed / 1048576.0)));
+
+        machine_read(&before);
+        printed("LC_ALL=C vmstat -s", out_[]);
+        machine_read(&after);
+        between("pages swapped out", before.swapOuts, after.swapOuts, numberBefore(out_.ptr, " pages swapped out"));
+
+        double saidIn, saidOut;
+        machine_read(&before);
+        auto interfaces = pairs(printed(NET, out_[]).ptr, saidIn, saidOut);
+        check(machine_read(&after) == Unread.pressure, "the net was read", 0, 0, 0);
+        check(interfaces > 0, "the interfaces said their bytes", 1, 1, interfaces);
+        between("net bytes in", before.netIn, after.netIn, saidIn);
+        between("net bytes out", before.netOut, after.netOut, saidOut);
+
+        double sectorsRead, sectorsWritten;
+        machine_read(&before);
+        auto disks = pairs(printed(DISKS, out_[]).ptr, sectorsRead, sectorsWritten);
+        machine_read(&after);
+        check(disks > 0, "the disks said their sectors", 1, 1, disks);
+        between("disk bytes read", before.diskRead, after.diskRead, sectorsRead * 512);
+        between("disk bytes written", before.diskWritten, after.diskWritten, sectorsWritten * 512);
+
+        ulong freeBefore, freeAfter;
+        check(machine_disk_free(home, &freeBefore) == 0, "the disk's free was read", 0, 0, 0);
+        __gshared char[1200] df = 0;
+        import core.stdc.stdio : snprintf;
+        snprintf(df.ptr, df.length, "LC_ALL=C df -k '%s'", home);
+        printed(df.ptr, out_[]);
+        machine_disk_free(home, &freeAfter);
+        // 「[Fable 5.2] df -k: the second line's fourth word is the kibibytes available.」
+        double available = -1;
+        {
+            auto line = strstr(out_.ptr, "\n");
+            if (line !is null) {
+                char* rest = cast(char*) line + 1;
+                while (*rest != 0 && *rest != ' ') rest++;
+                foreach (_; 0 .. 3) available = strtod(rest, &rest);
+            }
+        }
+        near("disk free, MiB", freeBefore / 1048576.0, freeAfter / 1048576.0, available / 1024.0, 16);
     }
 }
 
@@ -241,7 +351,7 @@ extern (C) int main() {
     if (home is null) { printf("FAIL no HOME\n"); return 1; }
     against(home);
 
-    // 「[Fable 5.2] Two beats: the second holds the rates, and none of it is unread on a Mac.」
+    // 「[Fable 5.2] Two beats: the second holds the rates.」
     import core.sys.posix.unistd : usleep;
     auto h = home[0 .. strlen(home)];
     beat(h, 1_800_000_000);
@@ -250,8 +360,11 @@ extern (C) int main() {
     usleep(200_000);
     beat(h, 1_800_000_001);
     auto two = machineNow();
-    version (OSX) {
-        check(two.unread == 0, "the second beat read every part", 0, 0, two.unread);
+    {
+        // 「[Fable 5.2] Every part on a Mac; on Linux every part but the pressure, which its kernel gives no level of.」
+        version (OSX) enum uint expected = 0;
+        else enum uint expected = Unread.pressure;
+        check(two.unread == expected, "the second beat read every part", expected, expected, two.unread);
         check(two.netInRate >= 0 && two.netOutRate >= 0 && two.diskReadRate >= 0 && two.diskWriteRate >= 0 && two.swapOutRate >= 0,
             "the second beat says each rate", 0, 0, two.netInRate);
         check(two.diskAt == 1_800_000_000 && two.diskFree > 0, "the disk's free is held from the first", 0, 0, two.diskFree / 1048576.0);
