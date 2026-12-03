@@ -29,6 +29,9 @@ function holder(row: Piece[]): { x: number; piece: Piece } | undefined {
   return undefined
 }
 
+// 「[Opus 5.5] How many rows of the screen the rows take, together (end.ts).」
+export const heightOf = (rows: Piece[][]): number => rows.reduce((n, row) => n + tall(row), 0)
+
 // The press at column x, row y of the band, if one is drawn there.
 export function pressedAt(rows: Piece[][], x: number, y: number): string | undefined {
   let top = 0
