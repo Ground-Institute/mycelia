@@ -1,0 +1,265 @@
+module machine_read_test;
+
+// "Net also means throughput"
+//
+// 「[Fable 5.2] Each part of a reading, held against what the system's own tools say of the」
+// 「[Fable 5.2] same thing at the same moment, and what a reading costs. Built and run: ldc2」
+// 「[Fable 5.2] -betterC, as mycelia is. The machine is read before and after each tool is」
+// 「[Fable 5.2] asked: a counter the tool says must stand between the two, and a level near them.」
+
+import machine;
+import core.stdc.stdio : printf, FILE, fread;
+import core.stdc.stdlib : strtod, strtoull, getenv;
+import core.stdc.string : strstr, strlen;
+
+extern (C) FILE* popen(const(char)* command, const(char)* mode);
+extern (C) int pclose(FILE* f);
+
+__gshared int failed;
+
+void check(bool ok, const(char)* what, double low, double high, double system) {
+    printf("%s %-22s mycelia %.2f to %.2f, the system %.2f\n", ok ? "ok  ".ptr : "FAIL".ptr, what, low, high, system);
+    if (!ok) failed++;
+}
+
+// 「[Fable 5.2] What a tool printed, zero-terminated; empty when it did not run.」
+char[] printed(const(char)* command, char[] into) {
+    into[0] = 0;
+    auto f = popen(command, "r");
+    if (f is null) return into[0 .. 0];
+    auto n = fread(into.ptr, 1, into.length - 1, f);
+    pclose(f);
+    into[n] = 0;
+    return into[0 .. n];
+}
+
+// 「[Fable 5.2] The number after `after` in text; -1 when it is not there.」
+double numberAfter(const(char)* text, const(char)* after) {
+    auto at = strstr(text, after);
+    if (at is null) return -1;
+    return strtod(at + strlen(after), null);
+}
+
+double least(double a, double b) { return a < b ? a : b; }
+double most(double a, double b) { return a > b ? a : b; }
+double apart(double a, double b) { return a > b ? a - b : b - a; }
+
+// 「[Fable 5.2] A counter the system said must stand between the readings before and after.」
+void between(const(char)* what, double before, double after, double system, double slack = 0) {
+    check(before - slack <= system && system <= after + slack, what, before, after, system);
+}
+
+// 「[Fable 5.2] A level the system said must be within `slack` of the readings around it.」
+void near(const(char)* what, double before, double after, double system, double slack) {
+    check(least(before, after) - slack <= system && system <= most(before, after) + slack, what, least(before, after), most(before, after), system);
+}
+
+version (OSX) {
+    // 「[Fable 5.2] The words of a line, from its end: the nth, 1 the last. Empty when there are fewer.」
+    const(char)[] wordFromEnd(const(char)[] line, int n) {
+        size_t end = line.length;
+        while (true) {
+            while (end > 0 && (line[end - 1] == ' ' || line[end - 1] == '\t')) end--;
+            if (end == 0) return null;
+            size_t start = end;
+            while (start > 0 && line[start - 1] != ' ' && line[start - 1] != '\t') start--;
+            if (--n == 0) return line[start .. end];
+            end = start;
+        }
+    }
+
+    double numberOf(const(char)[] word) {
+        char[64] z = 0;
+        if (word.length == 0 || word.length >= z.length) return -1;
+        foreach (i, c; word) z[i] = c;
+        return strtod(z.ptr, null);
+    }
+
+    // 「[Fable 5.2] netstat -ibn: the bytes in and out of every interface but lo0, from its」
+    // 「[Fable 5.2] <Link#> row. Ibytes is the fifth word from the end, Obytes the second.」
+    void netstatSaid(const(char)[] text, out double bytesIn, out double bytesOut) {
+        bytesIn = 0;
+        bytesOut = 0;
+        size_t at = 0;
+        while (at < text.length) {
+            size_t eol = at;
+            while (eol < text.length && text[eol] != '\n') eol++;
+            auto line = text[at .. eol];
+            at = eol + 1;
+            bool link = false;
+            foreach (i; 0 .. line.length) if (i + 6 <= line.length && line[i .. i + 6] == "<Link#") link = true;
+            if (!link || (line.length >= 3 && line[0 .. 3] == "lo0")) continue;
+            bytesIn += numberOf(wordFromEnd(line, 5));
+            bytesOut += numberOf(wordFromEnd(line, 2));
+        }
+    }
+
+    void against(const(char)* home) {
+        __gshared char[65536] out_ = void;
+        MachineRead before, after;
+
+        check(machine_read(&before) == 0, "every part was read", 0, 0, 0);
+
+        printed("/usr/sbin/sysctl -n vm.loadavg", out_[]);
+        machine_read(&after);
+        near("load", before.load, after.load, numberAfter(out_.ptr, "{ "), 0.01);
+
+        machine_read(&before);
+        printed("/usr/sbin/sysctl -n kern.memorystatus_vm_pressure_level", out_[]);
+        machine_read(&after);
+        near("memory pressure level", before.memPressure, after.memPressure, strtod(out_.ptr, null), 0);
+
+        machine_read(&before);
+        printed("/usr/sbin/sysctl -n vm.swapusage", out_[]);
+        machine_read(&after);
+        // 「[Fable 5.2] sysctl prints megabytes to two places.」
+        near("swap in use, MiB", before.swapUsed / 1048576.0, after.swapUsed / 1048576.0, numberAfter(out_.ptr, "used = "), 0.01);
+
+        machine_read(&before);
+        printed("/usr/bin/vm_stat", out_[]);
+        // 「[Fable 5.2] Asked again within the same moment, the kernel gave this process the」
+        // 「[Fable 5.2] memory it had given it just before: on l on 2026-12-03 the reading after」
+        // 「[Fable 5.2] vm_stat said 180 fewer pages swapped out than vm_stat had. A second on,」
+        // 「[Fable 5.2] it is a reading of its own.」
+        {
+            import core.sys.posix.unistd : usleep;
+            usleep(1_200_000);
+        }
+        machine_read(&after);
+        auto page = numberAfter(out_.ptr, "page size of ");
+        // 「[Fable 5.2] The kernel counts speculative pages among the free; vm_stat prints them apart.」
+        auto freeSaid = (numberAfter(out_.ptr, "Pages free:") + numberAfter(out_.ptr, "Pages speculative:")) * page / 1048576.0;
+        // 「[Fable 5.2] Free memory moves by the millisecond: within what it moved between the」
+        // 「[Fable 5.2] two readings and 32 MiB, which a wrong unit or a wrong field is far outside.」
+        near("memory free, MiB", before.memFree / 1048576.0, after.memFree / 1048576.0, freeSaid,
+            most(32, 2 * apart(before.memFree / 1048576.0, after.memFree / 1048576.0)));
+        between("pages swapped out", before.swapOuts, after.swapOuts, numberAfter(out_.ptr, "Swapouts:"));
+
+        // 「[Fable 5.2] The net is counted by what moved between two readings, so what moved」
+        // 「[Fable 5.2] is what is held against netstat: at least what netstat saw move inside」
+        // 「[Fable 5.2] the two readings, and at most what it saw move around them. The kernel」
+        // 「[Fable 5.2] gives this process each interface's counter to the kibibyte.」
+        {
+            import core.sys.posix.unistd : usleep;
+            double[4] sawIn = 0, sawOut = 0;
+            netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[0], sawOut[0]);
+            machine_read(&before);
+            netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[1], sawOut[1]);
+            usleep(1_000_000);
+            netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[2], sawOut[2]);
+            check(machine_read(&after) == 0, "the net was read", 0, 0, 0);
+            netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[3], sawOut[3]);
+            enum rounding = 64 * 1024.0;
+            check(sawIn[2] - sawIn[1] - rounding <= after.netIn - before.netIn && after.netIn - before.netIn <= sawIn[3] - sawIn[0] + rounding,
+                "net bytes in, moved", sawIn[2] - sawIn[1], sawIn[3] - sawIn[0], cast(double)(after.netIn - before.netIn));
+            check(sawOut[2] - sawOut[1] - rounding <= after.netOut - before.netOut && after.netOut - before.netOut <= sawOut[3] - sawOut[0] + rounding,
+                "net bytes out, moved", sawOut[2] - sawOut[1], sawOut[3] - sawOut[0], cast(double)(after.netOut - before.netOut));
+        }
+
+        machine_read(&before);
+        printed("/usr/sbin/iostat -Id -n 64", out_[]);
+        machine_read(&after);
+        // 「[Fable 5.2] iostat -I, every disk: for each, on the third line, KB a transfer, transfers,」
+        // 「[Fable 5.2] and mebibytes moved since boot, read and written together.」
+        double moved = 0;
+        {
+            auto line = out_.ptr;
+            foreach (_; 0 .. 2) { line = strstr(line, "\n"); if (line is null) break; line++; }
+            if (line !is null) {
+                char* rest = cast(char*) line;
+                int n = 0;
+                while (true) {
+                    char* end;
+                    auto v = strtod(rest, &end);
+                    if (end is rest) break;
+                    if (n % 3 == 2) moved += v;
+                    n++;
+                    rest = end;
+                }
+            }
+        }
+        between("disk MiB moved", (before.diskRead + before.diskWritten) / 1048576.0, (after.diskRead + after.diskWritten) / 1048576.0, moved, 0.01);
+
+        ulong freeBefore, freeAfter;
+        check(machine_disk_free(home, &freeBefore) == 0, "the disk's free was read", 0, 0, 0);
+        __gshared char[1200] df = 0;
+        import core.stdc.stdio : snprintf;
+        snprintf(df.ptr, df.length, "/bin/df -k '%s'", home);
+        printed(df.ptr, out_[]);
+        machine_disk_free(home, &freeAfter);
+        // 「[Fable 5.2] df -k: the second line's fourth word is the kibibytes available.」
+        double available = -1;
+        {
+            auto line = strstr(out_.ptr, "\n");
+            if (line !is null) {
+                char* rest = cast(char*) line + 1;
+                while (*rest != 0 && *rest != ' ') rest++;
+                foreach (_; 0 .. 3) available = strtod(rest, &rest);
+            }
+        }
+        near("disk free, MiB", freeBefore / 1048576.0, freeAfter / 1048576.0, available / 1024.0, 16);
+    }
+} else {
+    // 「[Fable 5.2] Where the kernel is not read yet, every part says so, and none is a zero.」
+    void against(const(char)* home) {
+        MachineRead got;
+        auto unread = cast(uint) machine_read(&got);
+        enum every = Unread.load | Unread.memory | Unread.pressure | Unread.swap | Unread.diskRate | Unread.net;
+        check(unread == every, "every part is said unread", every, every, unread);
+        ulong free;
+        check(machine_disk_free(home, &free) != 0, "the disk's free is unread", 0, 0, 0);
+    }
+}
+
+// "is it possible to having something that is just ike minimal, doesnt really affect the system in a negative way"
+// 「[Fable 5.2] What a reading costs this process: its processor time, and the memory it holds」
+// 「[Fable 5.2] after many. Said, and held to a ceiling.」
+extern (C) int machine_weight(double* microseconds, double* mebibytes);
+
+void weighed(const(char)[] home) {
+    enum READINGS = 500;
+    double usedBefore = 0, usedAfter = 0, heldBefore = 0, held = 0;
+    check(machine_weight(&usedBefore, &heldBefore) == 0, "this process was weighed", 0, 0, 0);
+    auto began = machine_seconds();
+    foreach (i; 0 .. READINGS) beat(home, 1_800_000_000 + i);
+    auto took = machine_seconds() - began;
+    machine_weight(&usedAfter, &held);
+    auto each = (usedAfter - usedBefore) / READINGS;
+    printf("     a reading costs %.1f microseconds of processor, %.1f of the clock; the process holds %.2f MiB, %.2f more than before %d readings\n",
+        each, took * 1e6 / READINGS, held, held - heldBefore, READINGS);
+    check(each <= MICROSECONDS_A_READING, "processor a reading", each, each, MICROSECONDS_A_READING);
+    check(held <= MEBIBYTES_HELD, "memory held", held, held, MEBIBYTES_HELD);
+}
+
+// 「[Fable 5.2] The ceilings. On l (M1, 8 GB) on 2026-12-03 a reading took the processor」
+// 「[Fable 5.2] time and the process held the memory said in the pull request that added this.」
+enum MICROSECONDS_A_READING = 1000.0;
+enum MEBIBYTES_HELD = 16.0;
+
+extern (C) int main() {
+    auto home = getenv("HOME");
+    if (home is null) { printf("FAIL no HOME\n"); return 1; }
+    against(home);
+
+    // 「[Fable 5.2] Two beats: the second holds the rates, and none of it is unread on a Mac.」
+    import core.sys.posix.unistd : usleep;
+    auto h = home[0 .. strlen(home)];
+    beat(h, 1_800_000_000);
+    auto one = machineNow();
+    check(one.at == 1_800_000_000 && one.netInRate == NO_RATE, "the first beat says no rate", 0, 0, one.netInRate);
+    usleep(200_000);
+    beat(h, 1_800_000_001);
+    auto two = machineNow();
+    version (OSX) {
+        check(two.unread == 0, "the second beat read every part", 0, 0, two.unread);
+        check(two.netInRate >= 0 && two.netOutRate >= 0 && two.diskReadRate >= 0 && two.diskWriteRate >= 0 && two.swapOutRate >= 0,
+            "the second beat says each rate", 0, 0, two.netInRate);
+        check(two.diskAt == 1_800_000_000 && two.diskFree > 0, "the disk's free is held from the first", 0, 0, two.diskFree / 1048576.0);
+        printf("     load %.2f, memory free %.0f MiB, pressure %ld, swap %.0f MiB, swapping %.0f pages/s, disk free %.0f MiB, disk %.0f read %.0f written B/s, net %.0f in %.0f out B/s\n",
+            two.load, two.memFree / 1048576.0, cast(long) two.memPressure, two.swapUsed / 1048576.0, two.swapOutRate,
+            two.diskFree / 1048576.0, two.diskReadRate, two.diskWriteRate, two.netInRate, two.netOutRate);
+    }
+    weighed(h);
+    printf("machine: %d failed\n", failed);
+    return failed == 0 ? 0 : 1;
+}
