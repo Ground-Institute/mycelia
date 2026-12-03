@@ -785,7 +785,8 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
     import core.sys.posix.fcntl : open, O_RDONLY;
     import core.sys.posix.unistd : read, close;
     import json : jsonString;
-    import signed : keptKey, putDID;
+    import sacred_error : SacredError;
+    import signed : keptKey, putDID, putError;
     size_t o = 0;
     void put(const(char)[] t) { foreach (c; t) if (o < dest.length) dest[o++] = c; }
     auto session = jsonString(body_, "session");
@@ -794,10 +795,18 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
     size_t k = 0;
     foreach (part; [home, "/.qntx/sessions/", session, "/key"])
         foreach (c; part) if (k + 1 < keyPath.length) keyPath[k++] = c;
-    auto key = keptKey(keyPath.ptr);
-    if (!key.held) { put("0\nground keeps no key for this session"); return o; }
+    SacredError unkept;
+    scope (exit) unkept.release();
+    auto key = keptKey(keyPath.ptr, unkept);
+    if (!key.held) {
+        ZBuf why;
+        putError(why, unkept);
+        put("0\nground keeps no key for this session: ");
+        put(why.slice());
+        return o;
+    }
     ZBuf did;
-    putDID(did, key.public_[]);
+    putDID(did, key.public_);
     char[512] kept = 0;
     auto cp = collectedPathInto(home, kept[]);
     put("200\n");
