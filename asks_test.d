@@ -17,8 +17,8 @@ import core.sys.posix.unistd : fork, read, write, close, _exit;
 import core.sys.posix.signal : kill, SIGKILL;
 import core.sys.posix.sys.wait : waitpid;
 
-// The far end: each connection served apart, every request on it answered with
-// the connection's number until its asker closes it.
+// 「[Fable 5.2] The far end: each connection served apart, every request on it answered with」
+// 「[Fable 5.2] the connection's number until its asker closes it.」
 private void serve(int listener) {
     import core.sys.posix.signal : signal, SIGCHLD, SIG_IGN;
     signal(SIGCHLD, SIG_IGN);
@@ -37,7 +37,7 @@ private void serve(int listener) {
             auto got = read(c, &asked_[n], asked_.length - n);
             if (got <= 0) break;
             n += got;
-            // A GET is whole at its empty line.
+            // 「[Fable 5.2] A GET is whole at its empty line.」
             if (n < 4 || asked_[n - 4 .. n] != "\r\n\r\n") {
                 if (n == asked_.length) break;
                 continue;
@@ -82,7 +82,7 @@ extern (C) int main() {
     auto listener = socket(AF_INET, SOCK_STREAM, 0);
     sockaddr_in at;
     at.sin_family = AF_INET;
-    // 127.0.0.1, as the wire carries it; the port is the kernel's to pick.
+    // 「[Fable 5.2] 127.0.0.1, as the wire carries it; the port is the kernel's to pick.」
     auto address = cast(ubyte*) &at.sin_addr;
     address[0] = 127;
     address[1] = 0;
@@ -120,7 +120,7 @@ extern (C) int main() {
             printf("FAIL ask %d was not started\n", i);
             return 1;
         }
-        // Each waited for before the next, as a pass asks.
+        // 「[Fable 5.2] Each waited for before the next, as a pass asks.」
         foreach (_; 0 .. 100) {
             turn();
             if (ended > i) break;
@@ -139,7 +139,7 @@ extern (C) int main() {
     check(opened() == 1, "connections libcurl says it opened for them", cast(long) opened(), 1);
     check(numberOf(got[0 .. len]) == 1, "the connection the far end says the last ask came in on", numberOf(got[0 .. len]), 1);
 
-    // The way each ask was made before: a handle of its own, and a connection with it.
+    // 「[Fable 5.2] The way each ask was made before: a handle of its own, and a connection with it.」
     enum BEFORE = 5;
     long last = 0;
     foreach (i; 0 .. BEFORE) {
