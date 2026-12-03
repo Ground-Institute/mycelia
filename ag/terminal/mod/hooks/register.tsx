@@ -2,6 +2,8 @@ import type { Register } from 'claude-code'
 
 import type { View } from '../types'
 import { pills } from './pill'
+import { heldOf, toItsEnd } from './end'
+import { heightOf } from './band'
 import { SITUATION } from './situation'
 
 // "i am not following, is the test realistic or not?"
@@ -34,11 +36,17 @@ export const register: Register = on => {
   on('ui.message', async ($, e, next) => {
     const key = (e.data as { press?: string }).press
     if (key === undefined) return next(e)
+    // 「[Opus 5.5] As ag's pill press does: open it, or put it to rest.」
+    if (key.startsWith('pill:')) view = view.open === key.slice(5) ? {} : { open: key.slice(5) }
     $.ui.status(`press ${++n}: ${key}`)
     return next(e)
   })
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
     const { Client } = $.ui.resolve(e)
-    return <Client key="pills" module="./band.tsx" props={{ rows: drawn().rows }} />
+    const { rows } = drawn()
+    // 「[Opus 5.5] As ag's own register.tsx does: the band's window to its end when what it holds changed.」
+    const high = heightOf(rows)
+    toItsEnd($, e.requestId, heldOf(view.open, view.editing, high), high, (e.props as { maxRows?: number }).maxRows ?? high, why => $.ui.status(why))
+    return <Client key="pills" module="./band.tsx" props={{ rows }} />
   })
 }

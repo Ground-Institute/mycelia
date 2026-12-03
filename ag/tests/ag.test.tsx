@@ -3,6 +3,7 @@ import { surfaceLines } from '../hooks/surface'
 import { asText, failureOf } from '../hooks/register'
 import { unwrapped, wrapped } from '../hooks/pill'
 import { from } from '../hooks/sacred-error'
+import { heldOf, toEnd } from '../hooks/end'
 import { pullsOf, mergeArgv, cancelArgv, byRepository } from '../hooks/pulls'
 
 // A time on this clock, as laye keeps it: RFC3339.
@@ -113,6 +114,18 @@ test('what waits stands as a line of pills above the prompt: when, which way, wh
   // 「[Opus 5.5] ground is asked only for the forks, and gh only for the open pull requests.」
   expect(ran.every(argv => argv[1] === 'forks' || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
   await ui.unmount()
+})
+
+// "i think ag isn t aware of scrolling, maybe that is why i cant seem to be able to release things"
+// 「[Opus 5.5] Taller than its room and holding something new, the band goes to its end; it is」
+// 「[Opus 5.5] left where the person put it while it holds the same, and a band that fits never moves.」
+test('a band taller than its room goes to its end when what it holds changes, and only then', () => {
+  const closed = heldOf(undefined, undefined, 1)
+  const open = heldOf('c-in', undefined, 42)
+  expect(toEnd(closed, open, 42, 20)).toBe(true)
+  expect(toEnd(open, open, 42, 20)).toBe(false)
+  expect(toEnd(open, heldOf('c-in', undefined, 43), 43, 20)).toBe(true)
+  expect(toEnd(closed, heldOf('c-in', undefined, 6), 6, 20)).toBe(false)
 })
 
 // "the fact that we dont do full collections per session anyore"
