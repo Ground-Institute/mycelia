@@ -386,14 +386,15 @@ private __gshared bool collecting;
 private __gshared long collectingAt;
 private __gshared const(char)[] collectingHome;
 
-void collectedPass(const(char)[] home, long now) {
+bool collectedPass(const(char)[] home, long now) {
     import probe : fetchThen, Lane;
-    if (collecting) return;
+    if (collecting) return false;
     collecting = true;
     collectingAt = now;
     collectingHome = home;
     Answer notAsked;
     if (!fetchThen(home, COLLECTED, &collectedAnswered, notAsked, Lane.collected)) collectedAnswered(notAsked);
+    return true;
 }
 
 private void collectedAnswered(Answer answer) {
@@ -444,6 +445,12 @@ void keepAt(const(char)[] at, long now, const(char)[] text_) {
     auto t = keptInto(now, text_, text[]);
     auto f = fopen(&beside[0], "wb");
     if (f is null) return;
+    // 「[Fable 5.2] What mycelia keeps is its person's: nobody else on the machine reads it.」
+    {
+        import core.stdc.stdio : fileno;
+        import core.sys.posix.sys.stat : fchmod;
+        fchmod(fileno(f), 384); // 0600
+    }
     fwrite(text.ptr, 1, t, f);
     fclose(f);
     rename(&beside[0], &path[0]);
@@ -678,7 +685,9 @@ __gshared Turns alsoTurn;
 enum CALLER_SECONDS = 2;
 // What is collected, asked of laye in the person's session and kept where ag
 // reads it; given by the binary that holds the session.
-alias Collects = void function(const(char)[] home, long now);
+// 「[Fable 5.2] False when it was not asked because the ask before it is still out: what」
+// 「[Fable 5.2] was wanted is then still owed, and is asked for again the next pass.」
+alias Collects = bool function(const(char)[] home, long now);
 
 // The socket, made owner-only. -1 when it could not be.
 private int listenAt(const(char)[] home) {
@@ -879,17 +888,27 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         if (!called) continue;
         auto c = accept(fd, null, null);
         if (c < 0) continue;
+        import core.sys.posix.sys.socket : setsockopt, SOL_SOCKET, SO_RCVTIMEO, SO_SNDTIMEO;
+        import core.sys.posix.sys.time : timeval;
+        import machine : machine_seconds;
         {
-            import core.sys.posix.sys.socket : setsockopt, SOL_SOCKET, SO_RCVTIMEO, SO_SNDTIMEO;
-            import core.sys.posix.sys.time : timeval;
             timeval limit;
             limit.tv_sec = CALLER_SECONDS;
-            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &limit, timeval.sizeof);
             setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &limit, timeval.sizeof);
         }
+        // 「[Fable 5.2] CALLER_SECONDS is for the whole of what a caller sends, not for each」
+        // 「[Fable 5.2] part of it: one that sends a byte a second is left as one that sends none.」
+        auto callerUntil = machine_seconds() + CALLER_SECONDS;
         __gshared char[65536] asked = void;
         size_t n = 0;
         while (n < asked.length) {
+            auto leftToSend = callerUntil - machine_seconds();
+            if (leftToSend <= 0) break;
+            timeval limit;
+            limit.tv_sec = cast(typeof(limit.tv_sec)) leftToSend;
+            limit.tv_usec = cast(typeof(limit.tv_usec)) ((leftToSend - cast(long) leftToSend) * 1_000_000);
+            if (limit.tv_sec == 0 && limit.tv_usec == 0) limit.tv_usec = 1;
+            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &limit, timeval.sizeof);
             auto got = read(c, &asked[n], asked.length - n);
             if (got <= 0) break;
             n += got;
@@ -1013,11 +1032,15 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
         passStart(home, now);
+        // 「[Fable 5.2] A press asks for what is collected again. While the ask before it is」
+        // 「[Fable 5.2] still out it is not asked, and stays owed: that answer may be from before」
+        // 「[Fable 5.2] the press.」
         if (!watched && collectedDue(collectedAt, now, pressed)) {
-            if (atLaye) collects(home, now);
-            else collectedPass(home, now);
-            collectedAt = now;
-        }
-        pressed = waitPresses(fd, PASS, presses, doors, pairs);
+            if (atLaye ? collects(home, now) : collectedPass(home, now)) {
+                collectedAt = now;
+                pressed = false;
+            }
+        } else pressed = false;
+        if (waitPresses(fd, PASS, presses, doors, pairs)) pressed = true;
     }
 }

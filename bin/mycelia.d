@@ -84,20 +84,23 @@ enum TICKET = "spent the door's ticket at";
 // 「[Fable 5.2] or, for the door's ticket, as nobody. It is started in mycelia's loop (asks.d),」
 // 「[Fable 5.2] and `done` is handed laye's answer when it ends; the loop waits for neither.」
 // 「[Fable 5.2] False, with mycelia's own Error of why, when it was not started.」
+// 「[Fable 5.2] `named` is what an Error says was asked, where the url itself is not to be」
+// 「[Fable 5.2] written down.」
 bool askLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson, char[] dest, int seconds,
-             Done done, void* who, out SacredError failed) {
+             Done done, void* who, out SacredError failed, const(char)[] named = null) {
+    if (named is null) named = url;
     import asks : askAs;
     import http : ToNode;
     import refused : ownError;
     __gshared zbuf.ZBuf why;
     why.reset();
     if (asThePerson && !takeSession(why)) {
-        failed = ownError(url, "the person's session was not taken out of the Keychain", why.slice());
+        failed = ownError(named, "the person's session was not taken out of the Keychain", why.slice());
         return false;
     }
     const(char)[] token = asThePerson ? session[0 .. sessionLen] : null;
     if (askAs(url, post, body_, token, false, ToNode(), dest, seconds, done, who)) return true;
-    failed = ownError(url, "laye was not asked", "mycelia has as many asks out as it holds");
+    failed = ownError(named, "laye was not asked", "mycelia has as many asks out as it holds");
     return false;
 }
 
@@ -526,16 +529,16 @@ private void keepNotCollected(long now, ref SacredError failed) {
     free(text.ptr);
 }
 
-void collects(const(char)[] home, long now) {
+bool collects(const(char)[] home, long now) {
     import refused : ownError;
     import mycelia : collectedPathInto;
     import pushed : live;
     // laye says each change as it happens while its watch is held.
-    if (live()) return;
+    if (live()) return true;
     // 「[Fable 5.2] One ask at a time: laye is asked again when it has answered the last.」
-    if (collectsOut) return;
+    if (collectsOut) return false;
     __gshared char[512] path = void;
-    if (collectedPathInto(home, path[]) == 0) return;
+    if (collectedPathInto(home, path[]) == 0) return true;
     auto url = collectsUrl();
     SacredError failed;
     // 「[Opus 5.5] A session the person did not let out is not asked for again every few」
@@ -547,11 +550,12 @@ void collects(const(char)[] home, long now) {
         collectsAt = now;
         if (askLaye(false, url, null, true, collectsGot[], 30, &collectsAnswered, null, failed)) {
             collectsOut = true;
-            return;
+            return true;
         }
         if (sessionLen == 0) takeRefused = true;
     }
     keepNotCollected(now, failed);
+    return true;
 }
 
 private void collectsAnswered(ref const Http r, void*) {
@@ -592,6 +596,13 @@ private __gshared char[8192] doorGot = void;
 // 「[Opus 5.5] As large as an Error with the node's whole answer in it.」
 private __gshared Reply doorSaid;
 
+// 「[Fable 5.2] Where the ticket is spent, without the ticket: what is said of the door is」
+// 「[Fable 5.2] written beside the row, and a ticket not yet spent buys the session.」
+private const(char)[] doorNamed() {
+    foreach (i, c; doorAt[0 .. doorAtLen]) if (c == '?') return doorAt[0 .. i];
+    return doorAt[0 .. doorAtLen];
+}
+
 bool door(const(char)[] url, int client, ref Reply reply) {
     import probe : host, laye;
     if (doorClient >= 0) {
@@ -609,7 +620,7 @@ bool door(const(char)[] url, int client, ref Reply reply) {
     }
     doorAtLen = laye() !is null ? resultUrlInto(laye(), ticket, doorAt[], true) : resultUrlInto(host(), ticket, doorAt[]);
     SacredError failed;
-    if (!askLaye(false, doorAt[0 .. doorAtLen], null, false, doorGot[], 30, &doorAnswered, null, failed)) {
+    if (!askLaye(false, doorAt[0 .. doorAtLen], null, false, doorGot[], 30, &doorAnswered, null, failed, doorNamed())) {
         import refused : kept;
         import core.stdc.stdlib : free;
         doorSaid.put("0\n");
@@ -641,7 +652,7 @@ private void doorAnswered(ref const Http r, void*) {
     const(char)[] body_;
     SacredError failed;
     char[16] statusAt = 0;
-    if (!laid(r, doorAt[0 .. doorAtLen], TICKET, doorGot[], status, body_, failed)) {
+    if (!laid(r, doorNamed(), TICKET, doorGot[], status, body_, failed)) {
         // 「[Opus 5.5] What was not done is said as its Error, which mycelia connect reads as one.」
         import refused : kept;
         import core.stdc.stdlib : free;
