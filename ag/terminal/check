@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+# "i am not following, is the test realistic or not?"
+# "can you TDD what i run into or not ?"
+# 「[Opus 5.5] ag's band in a real Claude Code, in a tmux terminal of 120 by 30: each situation is」
+# 「[Opus 5.5] drawn by ag's own pill.tsx and band.tsx, each press is found on the screen as it is」
+# 「[Opus 5.5] drawn there, clicked with the mouse input a terminal sends, and what was pressed is」
+# 「[Opus 5.5] read back off the status line. A press that is not on the screen is a failure: the」
+# 「[Opus 5.5] person cannot click it either. Run from anywhere: ag/terminal/check」
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+AG = os.path.dirname(HERE)
+# 「[Opus 5.5] One folder, kept: Claude Code asks once whether a folder is trusted.」
+MOD = os.path.expanduser('~/.local/state/ag/terminal/mod')
+SESSION = 'ag-terminal'
+COLUMNS, ROWS = 120, 30
+WAIT_S = 60
+
+AT = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:00Z')
+
+
+def line(i, says):
+    return {'way': 'out', 'to': 'did:key:z6MkDeequ', 'due': '', 'at': AT, 'collection': 'c-deequ', 'who': 'Deequ', 'says': says, 'id': f'd{i}'}
+
+
+OPEN = {'open': 'c-deequ'}
+# 「[Opus 5.5] What the person ran into, each as it was: the presses, and what each must press.」
+# 「[Opus 5.5] The + found as the first of its +-: the footer says shift+tab.」
+PRESSES = [('+-', 'h+:c-deequ'), ('[now]', 'now:c-deequ'), ('->[Deequ]', 'pill:c-deequ')]
+SITUATIONS = {
+    # "i cant click it": Weft's message to Deequ said its own line breaks (#32).
+    'a message of three lines, open': ({'lines': [line(1, 'first line\n\nthird line')], 'view': OPEN}, PRESSES),
+    # "i think ag isn t aware of scrolling, maybe that is why i cant seem to be able to release things"
+    'forty messages, open: taller than the band': ({'lines': [line(i, f'message {i}') for i in range(1, 41)], 'view': OPEN}, PRESSES),
+}
+
+
+def tmux(*args):
+    return subprocess.run(['tmux', *args], capture_output=True, text=True)
+
+
+def screen():
+    return tmux('capture-pane', '-p', '-t', SESSION).stdout.split('\n')
+
+
+def press_said():
+    for row in screen():
+        at = row.find('press ')
+        if at >= 0 and ':' in row[at:]:
+            return row[at:].strip()
+    return ''
+
+
+def click(x, y):
+    # 「[Opus 5.5] The mouse going down and up at column x, row y, both from 0, as SGR input.」
+    tmux('send-keys', '-t', SESSION, '-l', f'\x1b[<0;{x + 1};{y + 1}M')
+    time.sleep(0.3)
+    tmux('send-keys', '-t', SESSION, '-l', f'\x1b[<0;{x + 1};{y + 1}m')
+
+
+def started():
+    # 「[Opus 5.5] Claude Code drawn, with ag's band in it; what it asks on the way is answered.」
+    until = time.time() + WAIT_S
+    while time.time() < until:
+        shown = '\n'.join(screen())
+        if 'Yes, I trust this folder' in shown:
+            tmux('send-keys', '-t', SESSION, 'Down', 'Enter')
+        elif 'Esc to close' in shown or 'Esc to cancel' in shown:
+            tmux('send-keys', '-t', SESSION, 'Escape')
+        elif 'Deequ' in shown and '────' in shown:
+            time.sleep(2)
+            return True
+        time.sleep(1)
+    return False
+
+
+def laid_out(has):
+    shutil.rmtree(MOD, ignore_errors=True)
+    shutil.copytree(os.path.join(HERE, 'mod'), MOD)
+    for name in ('band.tsx', 'pill.tsx', 'pulls.tsx', 'surface.tsx'):
+        shutil.copy(os.path.join(AG, 'hooks', name), os.path.join(MOD, 'hooks', name))
+    shutil.copytree(os.path.join(AG, 'types'), os.path.join(MOD, 'types'))
+    with open(os.path.join(MOD, 'hooks', 'situation.ts'), 'w') as f:
+        f.write("import type { Line, View } from '../types'\n\n")
+        f.write(f'export const SITUATION: {{ lines: Line[]; view: View }} = {json.dumps(has)}\n')
+
+
+def checked(name, has, presses):
+    laid_out(has)
+    tmux('kill-session', '-t', SESSION)
+    tmux('new-session', '-d', '-s', SESSION, '-x', str(COLUMNS), '-y', str(ROWS), f'cd {MOD} && claude --plugin-dir {MOD}')
+    failed = []
+    try:
+        if not started():
+            return [f'{name}: Claude Code did not draw the band within {WAIT_S} s']
+        # 「[Opus 5.5] How many presses the status line has said: a click that pressed nothing says none.」
+        heard = 0
+        for text, key in presses:
+            rows = screen()
+            where = next(((row.find(text), y) for y, row in enumerate(rows) if row.find(text) >= 0), None)
+            if where is None:
+                failed.append(f'{name}: {text} is not on the screen, so it cannot be clicked ({key})')
+                continue
+            click(*where)
+            time.sleep(2)
+            said = press_said()
+            pressed = said if said.startswith(f'press {heard + 1}: ') else ''
+            if pressed:
+                heard += 1
+            if pressed != f'press {heard}: {key}':
+                failed.append(f'{name}: {text} at column {where[0]}, row {where[1]} pressed {pressed or "nothing"}, not {key}')
+    finally:
+        if failed:
+            print('\n'.join(screen()).rstrip(), file=sys.stderr)
+        tmux('kill-session', '-t', SESSION)
+    return failed
+
+
+failures = []
+for name, (has, presses) in SITUATIONS.items():
+    failed = checked(name, has, presses)
+    print(f'{"(fail)" if failed else "(pass)"} clicked where it is drawn, in a terminal: {name}')
+    for f in failed:
+        print(f'  {f}')
+    failures += failed
+sys.exit(1 if failures else 0)
