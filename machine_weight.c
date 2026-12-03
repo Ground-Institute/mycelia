@@ -8,7 +8,7 @@ int machine_weight(double *microseconds, double *mebibytes) {
     if (getrusage(RUSAGE_SELF, &r) != 0) return -1;
     *microseconds = r.ru_utime.tv_sec * 1e6 + r.ru_utime.tv_usec + r.ru_stime.tv_sec * 1e6 + r.ru_stime.tv_usec;
 #ifdef __APPLE__
-    // ru_maxrss is bytes on a Mac, and kibibytes elsewhere.
+    // 「[Fable 5.2] ru_maxrss is bytes on a Mac, and kibibytes elsewhere.」
     *mebibytes = r.ru_maxrss / 1048576.0;
 #else
     *mebibytes = r.ru_maxrss / 1024.0;
