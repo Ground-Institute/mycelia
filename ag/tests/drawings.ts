@@ -89,9 +89,18 @@ export const DRAWINGS = {
 15:40<-[Shiitake] 16:00->[Shiitake]
 `,
   'a pull request merged from here says merged, and one closed says closed': `
-  merged            [██] #48 A wake in the person's night rolls over to their 08:00
+  merged                 #48 A wake in the person's night rolls over to their 08:00
   [MERGE] [cancel]  [▒█] #47 What is done to a Live Activity is told to Provenance
-  closed            []   #46 a draft
+  closed                 #46 a draft
+15:40<-[Shiitake] [laye]
+`,
+  // "and [mycelia] if everything is merged, should not look bright"
+  'a repository whose pull requests all landed, at rest': `
+15:40<-[Shiitake] [laye]
+`,
+  'a repository whose pull requests all landed, open': `
+  merged                 #48 A wake in the person's night rolls over to their 08:00
+  closed               #46 a draft
 15:40<-[Shiitake] [laye]
 `,
   'an approval approved here stands on, saying so, on the line it had': `
@@ -191,15 +200,27 @@ export const WORN = {
 `,
   'a pull request merged from here says merged, and one closed says closed': `
 "merged          " - - dim
-"█" green -
-"█" green -
+"#48" - - dim
 "A wake in the person's night rolls over to their 08:00" - - dim
 "[MERGE]" orange - bold
 "▒" gray -
 "█" red -
 "closed          " - - dim
+"#46" - - dim
 "a draft" - - dim
 "[laye]" - - bold inverse
+`,
+  'a repository whose pull requests all landed, at rest': `
+"[laye]" - - dim
+`,
+  'a repository whose pull requests all landed, open': `
+"merged          " - - dim
+"#48" - - dim
+"A wake in the person's night rolls over to their 08:00" - - dim
+"closed          " - - dim
+"#46" - - dim
+"a draft" - - dim
+"[laye]" - - dim inverse
 `,
   'an approval approved here stands on, saying so, on the line it had': `
 "admit the key of ramen" - - bold

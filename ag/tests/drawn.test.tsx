@@ -91,6 +91,8 @@ const SITUATIONS: Record<string, Has> = {
   'a long message: on one line, its time directly over its +-': { lines: [{ ...IN, says: 'Provenance on k is slow to answer, and its answer says the mirrors were not fetched, so it waits.' }, OUT], view: { open: 'c-in' } },
   'a pull request merged from here says merged, and one closed says closed': { lines: [IN], pulls: [{ ...PULLS[0], landed: 'merged' }, PULLS[1], { ...PULLS[2], landed: 'closed' }], view: { open: 'repo:Ground-Institute/laye' } },
   'an approval approved here stands on, saying so, on the line it had': { lines: [approve('k1', 'admit the key of ramen')], decided: [{ line: approve('r1', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen"), said: 'approved', at: NOW }] },
+  'a repository whose pull requests all landed, at rest': { lines: [IN], pulls: [{ ...PULLS[0], landed: 'merged' }, { ...PULLS[2], landed: 'closed' }] },
+  'a repository whose pull requests all landed, open': { lines: [IN], pulls: [{ ...PULLS[0], landed: 'merged' }, { ...PULLS[2], landed: 'closed' }], view: { open: 'repo:Ground-Institute/laye' } },
   'the hours + just pressed': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(16, 40), at: NOW, up: true, pair: 0 } } } },
   'the minutes - pressed two seconds ago': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(15, 35), at: NOW - 2000, up: false, pair: 1 } } } },
 }
