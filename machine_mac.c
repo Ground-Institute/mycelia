@@ -1,0 +1,162 @@
+// "maybe that should just be the thing that owns this actually,"
+// "Net also means throughput"
+//
+// 「[Fable 5.2] What the Mac's kernel says of the machine, asked of the kernel itself: no」
+// 「[Fable 5.2] other program is started. In C, as touch.c is, so every struct the kernel」
+// 「[Fable 5.2] fills is the one its own header declares (machine.d holds what is read).」
+
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
+#include <IOKit/storage/IOBlockStorageDriver.h>
+#include <mach/mach.h>
+#include <net/if.h>
+#include <net/route.h>
+#include <stdlib.h>
+#include <sys/mount.h>
+#include <sys/sysctl.h>
+#include <time.h>
+
+// 「[Fable 5.2] The same fields in the same order as machine.d's MachineRead, each 64 bits.」
+struct machine_read {
+    double load;
+    unsigned long long mem_free;
+    long long mem_pressure;
+    unsigned long long swap_used;
+    unsigned long long swap_outs;
+    unsigned long long disk_read;
+    unsigned long long disk_written;
+    unsigned long long net_in;
+    unsigned long long net_out;
+};
+
+// 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32 };
+
+// 「[Fable 5.2] The bytes every disk read and wrote since boot (IOBlockStorageDriver's Statistics).」
+static int disks(unsigned long long *read, unsigned long long *written) {
+    io_iterator_t drives;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kIOBlockStorageDriverClass), &drives) != KERN_SUCCESS)
+        return -1;
+    int found = 0;
+    io_registry_entry_t drive;
+    while ((drive = IOIteratorNext(drives)) != 0) {
+        CFDictionaryRef stats = IORegistryEntryCreateCFProperty(drive, CFSTR(kIOBlockStorageDriverStatisticsKey), kCFAllocatorDefault, 0);
+        if (stats != NULL) {
+            long long r = 0, w = 0;
+            CFNumberRef n = CFDictionaryGetValue(stats, CFSTR(kIOBlockStorageDriverStatisticsBytesReadKey));
+            CFNumberRef m = CFDictionaryGetValue(stats, CFSTR(kIOBlockStorageDriverStatisticsBytesWrittenKey));
+            if (n != NULL && m != NULL && CFNumberGetValue(n, kCFNumberSInt64Type, &r) && CFNumberGetValue(m, kCFNumberSInt64Type, &w)) {
+                *read += (unsigned long long) r;
+                *written += (unsigned long long) w;
+                found++;
+            }
+            CFRelease(stats);
+        }
+        IOObjectRelease(drive);
+    }
+    IOObjectRelease(drives);
+    return found > 0 ? 0 : -1;
+}
+
+// 「[Fable 5.2] The bytes in and out of every interface but the loopback, counted from this」
+// 「[Fable 5.2] process's first reading. The kernel gives a process each interface's counters」
+// 「[Fable 5.2] in 32 bits, to the kibibyte: on l on 2026-12-03 en0 read 3,092,655,104 here where」
+// 「[Fable 5.2] netstat said 88,992,001,904. So each interface is counted by what its counter」
+// 「[Fable 5.2] moved since the reading before. One that stands lower than it did either went」
+// 「[Fable 5.2] round or is a new interface under an old number: which is not known, so that」
+// 「[Fable 5.2] reading says no net, and the counting goes on from where it stands now.」
+enum { INTERFACES = 1024 };
+static unsigned int was_in[INTERFACES], was_out[INTERFACES];
+static unsigned char was_seen[INTERFACES];
+static unsigned long long counted_in, counted_out;
+
+static int interfaces(unsigned long long *in, unsigned long long *out) {
+    int mib[6] = { CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0 };
+    size_t len = 0;
+    if (sysctl(mib, 6, NULL, &len, NULL, 0) != 0 || len == 0) return -1;
+    // 「[Fable 5.2] An interface may come up between the two asks: room for a few more.」
+    len += 16 * sizeof(struct if_msghdr2);
+    char *list = malloc(len);
+    if (list == NULL) return -1;
+    if (sysctl(mib, 6, list, &len, NULL, 0) != 0) { free(list); return -1; }
+    int known = 0;
+    for (char *at = list; at < list + len;) {
+        struct if_msghdr *m = (struct if_msghdr *) at;
+        if (m->ifm_msglen == 0) break;
+        if (m->ifm_type == RTM_IFINFO2) {
+            struct if_msghdr2 *i = (struct if_msghdr2 *) at;
+            if (!(i->ifm_flags & IFF_LOOPBACK)) {
+                unsigned int now_in = (unsigned int) i->ifm_data.ifi_ibytes, now_out = (unsigned int) i->ifm_data.ifi_obytes;
+                if (i->ifm_index >= INTERFACES) known = -1;
+                else {
+                    unsigned short n = i->ifm_index;
+                    if (was_seen[n]) {
+                        if (now_in < was_in[n] || now_out < was_out[n]) known = -1;
+                        else {
+                            counted_in += now_in - was_in[n];
+                            counted_out += now_out - was_out[n];
+                        }
+                    }
+                    was_seen[n] = 1;
+                    was_in[n] = now_in;
+                    was_out[n] = now_out;
+                }
+            }
+        }
+        at += m->ifm_msglen;
+    }
+    free(list);
+    *in = counted_in;
+    *out = counted_out;
+    return known;
+}
+
+// 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」
+// 「[Fable 5.2] of `into` is then 0 and is not a reading.」
+int machine_read(struct machine_read *into) {
+    int unread = 0;
+    *into = (struct machine_read) { 0 };
+
+    double loads[3];
+    if (getloadavg(loads, 3) >= 1) into->load = loads[0];
+    else unread |= NO_LOAD;
+
+    static mach_port_t host = MACH_PORT_NULL;
+    if (host == MACH_PORT_NULL) host = mach_host_self();
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t) &vm, &count) == KERN_SUCCESS) {
+        into->mem_free = (unsigned long long) vm.free_count * vm_kernel_page_size;
+        into->swap_outs = vm.swapouts;
+    } else unread |= NO_MEMORY;
+
+    int level = 0;
+    size_t size = sizeof level;
+    if (sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, NULL, 0) == 0) into->mem_pressure = level;
+    else unread |= NO_PRESSURE;
+
+    struct xsw_usage swap;
+    size = sizeof swap;
+    if (sysctlbyname("vm.swapusage", &swap, &size, NULL, 0) == 0) into->swap_used = swap.xsu_used;
+    else unread |= NO_SWAP;
+
+    if (disks(&into->disk_read, &into->disk_written) != 0) unread |= NO_DISK_RATE;
+    if (interfaces(&into->net_in, &into->net_out) != 0) unread |= NO_NET;
+    return unread;
+}
+
+// 「[Fable 5.2] The bytes free to this user on the volume that holds path. 0, or -1 when the」
+// 「[Fable 5.2] kernel did not say.」
+int machine_disk_free(const char *path, unsigned long long *free_bytes) {
+    struct statfs fs;
+    if (statfs(path, &fs) != 0) return -1;
+    *free_bytes = (unsigned long long) fs.f_bavail * fs.f_bsize;
+    return 0;
+}
+
+// 「[Fable 5.2] Seconds on a clock that only goes forward, for what happened between two readings.」
+double machine_seconds(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0;
+    return (double) t.tv_sec + (double) t.tv_nsec / 1e9;
+}

@@ -898,6 +898,12 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     }
     while (true) {
         auto now = cast(long) time(null);
+        // "Sure we keep that beat"
+        // 「[Fable 5.2] The machine is read once a pass, and what it has is held (machine.d).」
+        {
+            import machine : beat;
+            beat(home, now);
+        }
         __gshared char[8192] line = void;
         if (passAsked is null || !passAsked()) {
             auto n = passInto(home, now, line[]);
