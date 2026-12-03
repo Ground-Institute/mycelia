@@ -4,6 +4,7 @@ module tmux_test;
 
 import tmux : isJson, sinceInto, oneLineInto;
 import tmux : GREEN, RED, DIM, PLAIN;
+import statusline : rowObject = nextObject;
 
 // The JSON row is read for news and deploys; the tmux line is printed.
 static assert(isJson(`{"items":[]}`));
@@ -341,3 +342,15 @@ static assert(() {
     char[64] b = 0;
     return stateInto(State.ok, b[]) == 0;
 }());
+
+// "but i released it via ag"
+// 「[Fable 5.2] Braces and quotes inside what an item says are its text: the item ends where」
+// 「[Fable 5.2] its own brace closes, and the one after it is found.」
+enum said_ = `[{"id":"a","note":"it answered {\"error\":\"the signature was not a"},{"id":"b","note":"} and {"}]`;
+enum saidFirst = rowObject(said_, 0);
+static assert(saidFirst.ok);
+static assert(said_[saidFirst.start .. saidFirst.end] == `{"id":"a","note":"it answered {\"error\":\"the signature was not a"}`);
+enum saidSecond = rowObject(said_, saidFirst.end);
+static assert(saidSecond.ok);
+static assert(said_[saidSecond.start .. saidSecond.end] == `{"id":"b","note":"} and {"}`);
+static assert(!rowObject(said_, saidSecond.end).ok);
