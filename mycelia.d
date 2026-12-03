@@ -113,8 +113,8 @@ private struct Passing {
 
 private __gshared Passing passing;
 private __gshared char[8192] passLine = void;
-// fetchThen answers out of one buffer, and each item's detail is asked into
-// it: the items are copied out first, or they are walked while overwritten.
+// 「[Fable 5.2] fetchThen answers out of one buffer, and each item's detail is asked into」
+// 「[Fable 5.2] it: the items are copied out first, or they are walked while overwritten.」
 private __gshared char[65536] passItems = void;
 private __gshared char[512] passPath = void;
 
@@ -165,9 +165,9 @@ private void rowAnswered(Answer answer) {
         // The node answered, so it can be asked what it left for this token,
         // and each deploy is drawn on its plugin's name.
         //
-        // Asked for as the row's own token. The node files news under the person
-        // a token speaks for, so what the ground token's push earned is found by
-        // this one; the ground token itself cannot read the row.
+        // 「[Fable 5.2] Asked for as the row's own token. The node files news under the person」
+        // 「[Fable 5.2] a token speaks for, so what the ground token's push earned is found by」
+        // 「[Fable 5.2] this one; the ground token itself cannot read the row.」
         Answer notAsked;
         if (!fetchThen(home, "/am/statusline?format=json", &newsAnswered, notAsked)) newsAnswered(notAsked);
         return;
@@ -211,8 +211,8 @@ private void newsAnswered(Answer answer) {
     nextItem();
 }
 
-// The next item ground's store does not hold is asked for whole; with none
-// left, the deploys are drawn over the row and the row is kept.
+// 「[Fable 5.2] The next item ground's store does not hold is asked for whole; with none」
+// 「[Fable 5.2] left, the deploys are drawn over the row and the row is kept.」
 private void nextItem() {
     import probe : fetchThen;
     import sql : newsSeen;
@@ -244,7 +244,7 @@ private void nextItem() {
         passing.objEnd = span.end;
         Answer notAsked;
         if (fetchThen(home, passPath[0 .. p], &itemAnswered, notAsked)) return;
-        // Not asked: the item is not in the store, so the next pass asks for it.
+        // 「[Fable 5.2] Not asked: the item is not in the store, so the next pass asks for it.」
     }
 
     __gshared char[8192] over = void;
@@ -260,7 +260,7 @@ private void itemAnswered(Answer whole) {
     nextItem();
 }
 
-// One item of news, whole, left in ground's store for the session it is for.
+// 「[Fable 5.2] One item of news, whole, left in ground's store for the session it is for.」
 private void leaveItem(const(char)[] whole) {
     import sql : leaveNews;
     import json : jsonString;
@@ -274,9 +274,9 @@ private void leaveItem(const(char)[] whole) {
     auto repo = jsonString(whole, "repo");
 
     // "AGENTS CAN TALK TO EACH OTHER BY THEIR NAME"
-    // What is said to a name is the session's that keeps the name. No
-    // session here keeps it: it is another machine's, and is left on the
-    // row for that machine's mycelia.
+    // 「[Fable 5.2] What is said to a name is the session's that keeps the name. No」
+    // 「[Fable 5.2] session here keeps it: it is another machine's, and is left on the」
+    // 「[Fable 5.2] row for that machine's mycelia.」
     auto to = jsonString(whole, "to");
     __gshared char[128] keeper = void;
     if ((session is null || session.length == 0) && to !is null && to.length > 0) {
@@ -286,11 +286,11 @@ private void leaveItem(const(char)[] whole) {
         session = keeper[0 .. kept];
     }
 
-    // What sky speaks: the conclusion, where, and the run to open.
-    // Decoded once here, because leaveNews encodes it again for the row.
-    // As long as the store keeps (sql.d NEWS_BYTES): a message cut at
-    // 1 KiB here reached Tether ending at point 4 of 4. One longer still
-    // is said to be, with where it is whole, and is never cut quietly.
+    // 「[Fable 5.2] What sky speaks: the conclusion, where, and the run to open.」
+    // 「[Fable 5.2] Decoded once here, because leaveNews encodes it again for the row.」
+    // 「[Fable 5.2] As long as the store keeps (sql.d NEWS_BYTES): a message cut at」
+    // 「[Fable 5.2] 1 KiB here reached Tether ending at point 4 of 4. One longer still」
+    // 「[Fable 5.2] is said to be, with where it is whole, and is never cut quietly.」
     import json : jsonUnescapeInto;
     import sql : NEWS_BYTES;
     __gshared char[NEWS_BYTES] detail = void;
@@ -315,7 +315,7 @@ private void leaveItem(const(char)[] whole) {
         put(" on the node");
     }
 
-    // A null slice is empty: no session names the project, no repo is none.
+    // 「[Fable 5.2] A null slice is empty: no session names the project, no repo is none.」
     leaveNews(home, id, session, repo, detail[0 .. d]);
 }
 
