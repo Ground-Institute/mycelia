@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Decided, Line, Pull, View } from '../types'
 import { pills, type Piece } from '../hooks/pill'
+import { pressedAt } from '../hooks/band'
 import { DRAWINGS, WORN } from './drawings'
 
 // 「[Fable 5.2] ag draws each situation exactly as its drawing in drawings.ts, to the character.」
@@ -102,4 +103,44 @@ for (const [name, drawing] of Object.entries(DRAWINGS))
 for (const [name, wear] of Object.entries(WORN))
   test(`worn as it is worn: ${name}`, () => {
     expect(worn(SITUATIONS[name])).toBe(wear.slice(1, -1))
+  })
+
+// "i cant click it"
+// 「[Opus 5.5] Where each press stands as laid() lays the rows out, as band.tsx draws them (seen」
+// 「[Opus 5.5] in a terminal, 2026-12-02: a message of three lines, its +- on the fourth).」
+const placed = (rows: Piece[][]): Array<{ key: string; x: number; y: number; wide: number }> => {
+  const at: Array<{ key: string; x: number; y: number; wide: number }> = []
+  let top = 0
+  for (const row of rows) {
+    const high = row.filter(p => p.rest).map(p => p.text).join('').split('\n').length
+    let x = 0
+    let under: { x: number; pieces: Piece[] } | undefined
+    for (const p of row) {
+      if (p.key) at.push({ key: p.key, x, y: top, wide: p.text.length })
+      if (p.under && !under) under = { x, pieces: [...p.under, ...(p.beside ?? [])] }
+      x += p.text.length
+    }
+    if (under) {
+      let ux = under.x
+      for (const p of under.pieces) {
+        if (p.key) at.push({ key: p.key, x: ux, y: top + high, wide: p.text.length })
+        ux += p.text.length
+      }
+    }
+    top += high + (under ? 1 : 0)
+  }
+  return at
+}
+
+// 「[Opus 5.5] A message that says its own line breaks, as Weft's to Deequ did.」
+const PRESSED: Record<string, Has> = {
+  ...SITUATIONS,
+  'a message of three lines, open': { lines: [{ ...IN, says: 'first line\n\nthird line' }, OUT], view: { open: 'c-in' } },
+}
+for (const [name, has] of Object.entries(PRESSED))
+  test(`pressed where it is drawn: ${name}`, () => {
+    const b = band(has)
+    if (b.fields.length > 0) return
+    for (const { key, x, y, wide } of placed(b.rows))
+      for (let i = 0; i < wide; i++) expect(`${pressedAt(b.rows, x + i, y)} at ${x + i},${y}`).toBe(`${key} at ${x + i},${y}`)
   })

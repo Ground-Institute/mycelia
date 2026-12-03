@@ -1,4 +1,6 @@
 #!/bin/sh
 # 「[Fable 5.2] On this machine, at once: the band's shapes compile, and ag does what its」
 # 「[Fable 5.2] tests and drawings say. Run from anywhere: ag/check」
-cd "$(dirname "$0")" && tsc -p tsconfig.shape.json && claude plugin test .
+# "can you TDD what i run into or not ?"
+# 「[Opus 5.5] Then the band in a real Claude Code, clicked where it is drawn (terminal/check).」
+cd "$(dirname "$0")" && tsc -p tsconfig.shape.json && claude plugin test . && terminal/check
