@@ -6,6 +6,7 @@ import mycelia : myceliaMain, verbOf, Verb, SOCKET, DOOR_PATH, homeUrlInto, tick
 static import zbuf;
 import refused : Reply;
 import sacred_error : SacredError;
+import http : Http;
 
 // The Keychain, behind Touch ID (touch.c).
 extern (C) int touch_keep(const(ubyte)* held, int n);
@@ -156,132 +157,168 @@ int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
 }
 
 // "repo pills with pr per repo in it"
-// 「[Opus 5.5] The open pull requests a session is part of, asked of Provenance (QNTX-Provenance」
-// 「[Opus 5.5] #76) by ground's key, for the node's own origin: its answer as it was, or the」
-// 「[Opus 5.5] Error of why not, Provenance's received or mycelia's own (refused.d).」
-// 「[Opus 5.5] ag's ask for the pull requests, handed to `mycelia pulls <session>` with the」
-// 「[Opus 5.5] client as its stdout: it asks Provenance and answers ag, and mycelia goes on.」
-// 「[Opus 5.5] A pass of the node's row as a process of its own, one at a time: started when」
-// 「[Opus 5.5] none is out, and the one out is let be. False when none could start: then」
-// 「[Opus 5.5] myceliaMain passes in its own loop, as it did.」
-bool passApart() {
-    import core.sys.posix.spawn : posix_spawn;
-    import core.sys.posix.sys.types : pid_t;
-    import core.sys.posix.signal : kill;
-    import core.sys.posix.sys.wait : waitpid, WNOHANG;
-    __gshared pid_t out_ = 0;
-    if (self is null) return false;
-    if (out_ > 0) {
-        int ended;
-        // 「[Opus 5.5] Reaped here or already by the loop's reaping: either way it is no longer out.」
-        auto r = waitpid(out_, &ended, WNOHANG);
-        if (r == 0 && kill(out_, 0) == 0) return true;
-        out_ = 0;
-    }
-    const(char)*[3] argv = [self, "pass\0".ptr, null];
-    pid_t pid;
-    if (posix_spawn(&pid, self, null, null, cast(char**) argv.ptr, environOf()) != 0) return false;
-    out_ = pid;
-    return true;
+// 「[Fable 5.2] The open pull requests a session is part of, asked of Provenance (QNTX-Provenance」
+// 「[Fable 5.2] #76) by ground's key, for the node's own origin: its answer as it was, or the」
+// 「[Fable 5.2] Error of why not, Provenance's received or mycelia's own (refused.d).」
+//
+// "Today each mycelia pulls and mycelia pass is its own process and opens its own connection"
+// "but this just sounds stupid."
+// 「[Fable 5.2] Each ask was a `mycelia pulls <session>` of its own, which opened a connection」
+// 「[Fable 5.2] to k and closed it. They are asked from mycelia's loop now (asks.d), over the」
+// 「[Fable 5.2] connection it keeps to k, one ask a session at a time.」
+enum PULLS_BYTES = 262144;
+
+private struct PullsOut {
+    bool out_;
+    char[64] session = 0;
+    size_t sessionLen;
+    // ag's connection, held until Provenance answers; -1 when ag had the kept answer.
+    int client = -1;
+    char* got;
+    long fromMs;
 }
 
-bool pullsApart(const(char)[] session, int client, ref Reply reply) {
-    import core.sys.posix.spawn : posix_spawn, posix_spawn_file_actions_t, posix_spawn_file_actions_init,
-        posix_spawn_file_actions_adddup2, posix_spawn_file_actions_destroy;
-    import core.sys.posix.sys.types : pid_t;
-    import refused : refusedHere;
-    if (self is null) {
-        refusedHere(reply, "/pulls", "the pull requests were not asked", "mycelia does not know where it was started from");
-        return false;
-    }
-    __gshared char[64] sessionZ = 0;
-    if (session.length >= sessionZ.length) {
-        refusedHere(reply, "/pulls", "the pull requests were not asked", "the session is longer than a session id");
-        return false;
-    }
-    import core.stdc.string : memcpy;
-    memcpy(sessionZ.ptr, session.ptr, session.length);
-    sessionZ[session.length] = 0;
-    const(char)*[4] argv = [self, "pulls\0".ptr, sessionZ.ptr, null];
-    posix_spawn_file_actions_t acts;
-    posix_spawn_file_actions_init(&acts);
-    scope (exit) posix_spawn_file_actions_destroy(&acts);
-    posix_spawn_file_actions_adddup2(&acts, client, 1);
-    pid_t pid;
-    auto st = posix_spawn(&pid, self, &acts, null, cast(char**) argv.ptr, environOf());
-    if (st != 0) {
-        import core.stdc.string : strerror;
-        auto why = strerror(st);
-        size_t n = 0;
-        while (why[n] != 0) n++;
-        refusedHere(reply, "/pulls", "the pull requests were not asked: mycelia pulls did not start", why[0 .. n]);
-        return false;
-    }
-    return true;
-}
+// As many sessions as ag is paired for (mycelia.d paired).
+private __gshared PullsOut[16] pullsOut;
 
-// 「[Opus 5.5] The environment this process was given, handed to what it starts. Declared」
-// 「[Opus 5.5] `extern (C) __gshared` alone, D defined a new one, empty: mycelia pulls ran」
-// 「[Opus 5.5] without HOME, found no key, and k answered 401 no session.」
-version (OSX) {
-    char** environOf() {
-        import core.sys.darwin.crt_externs : _NSGetEnviron;
-        return *_NSGetEnviron();
-    }
-} else {
-    extern (C) extern __gshared char** environ;
-    char** environOf() { return environ; }
-}
-__gshared const(char)* self;
-
-// 「[Opus 5.5] `mycelia pulls <session>`: Provenance's answer as mycelia answers ag, on stdout.」
-int pullsMain(const(char)[] session) {
-    import core.sys.posix.unistd : write, close;
-    import core.stdc.stdio : fprintf, stderr, fopen, fread, fwrite, fclose, rename;
+private long nowMs() {
     import core.sys.posix.sys.time : gettimeofday, timeval;
+    timeval t;
+    gettimeofday(&t, null);
+    return t.tv_sec * 1000L + t.tv_usec / 1000;
+}
+
+// Where the last good answer for a session is kept, and the file written beside it.
+private void keptAtInto(const(char)[] session, ref char[512] keptAt, ref char[512] writing) {
+    import core.stdc.stdio : snprintf;
+    snprintf(keptAt.ptr, keptAt.length, "%.*s/.local/state/ug/pulls-%.*s", cast(int) homeHeld.length, homeHeld.ptr,
+        cast(int) session.length, session.ptr);
+    snprintf(writing.ptr, writing.length, "%s.new", keptAt.ptr);
+}
+
+// The whole answer to ag, and its connection closed.
+private void say(int client, const(char)[] body_) {
+    import core.sys.posix.unistd : write, close;
+    __gshared zbuf.ZBuf head;
+    head.reset();
+    head.put("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: ");
+    head.putUint(body_.length);
+    head.put("\r\n\r\n");
+    write(client, head.ptr(), head.len);
+    write(client, body_.ptr, body_.length);
+    close(client);
+}
+
+private const(char)[] pullsUrl(const(char)[] session) {
+    import probe : provenance;
+    __gshared zbuf.ZBuf url;
+    url.reset();
+    url.put(provenance());
+    url.put("/api/provenance/pulls?session=");
+    url.put(session);
+    return url.slice();
+}
+
+bool pullsStart(const(char)[] session, int client, ref Reply reply) {
+    import core.stdc.stdio : fopen, fread, fclose;
+    import core.stdc.stdlib : malloc, free;
+    import asks : ask;
+    import http : ToNode;
+    import probe : provenanceAudience;
+    import refused : refusedHere;
+
     // 「[Opus 5.5] k answered /pulls in 38 s (19:5x) and ag's fetch gives up at 30 s, which the」
     // 「[Opus 5.5] engine fixes. The last good answer for the session is kept: when there is one,」
     // 「[Opus 5.5] ag is answered it at once, and k is asked for the next poll.」
-    __gshared char[512] keptAt = 0, writing = 0;
-    import core.stdc.stdio : snprintf;
-    snprintf(keptAt.ptr, keptAt.length, "%.*s/.local/state/ug/pulls-%.*s", cast(int) homeHeld.length, homeHeld.ptr, cast(int) session.length, session.ptr);
-    snprintf(writing.ptr, writing.length, "%s.new", keptAt.ptr);
     bool answered = false;
-    void say(const(char)[] body_) {
-        __gshared zbuf.ZBuf head;
-        head.reset();
-        head.put("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: ");
-        head.putUint(body_.length);
-        head.put("\r\n\r\n");
-        write(1, head.ptr(), head.len);
-        write(1, body_.ptr, body_.length);
-        close(1);
-        answered = true;
-    }
     {
-        __gshared char[262144 + 16] was = void;
+        char[512] keptAt = 0, writing = 0;
+        keptAtInto(session, keptAt, writing);
+        __gshared char[PULLS_BYTES + 16] was = void;
         auto f = fopen(keptAt.ptr, "rb");
         if (f !is null) {
             auto n = fread(was.ptr, 1, was.length, f);
             fclose(f);
-            if (n > 0 && n < was.length) say(was[0 .. n]);
+            if (n > 0 && n < was.length) {
+                say(client, was[0 .. n]);
+                answered = true;
+            }
         }
     }
+
+    bool same = false;
+    PullsOut* slot = null;
+    foreach (ref o; pullsOut) {
+        if (o.out_ && o.session[0 .. o.sessionLen] == session) same = true;
+        else if (!o.out_ && slot is null) slot = &o;
+    }
+    const(char)[] why = null;
+    if (same) why = "Provenance has not yet answered this session's ask before this one";
+    else if (slot is null) why = "mycelia has as many asks out at Provenance as it holds";
+    else if (session.length > slot.session.length) why = "the session is longer than a session id";
+    else {
+        slot.got = cast(char*) malloc(PULLS_BYTES);
+        // 「[Opus 5.5] The first ask fetches the pull requests' heads into the mirrors: 13 s on k.」
+        if (slot.got is null) why = "there is no memory to hold Provenance's answer";
+        else if (!ask(pullsUrl(session), ToNode(null, provenanceAudience()), slot.got[0 .. PULLS_BYTES], 90,
+                      &pullsAnswered, slot)) {
+            free(slot.got);
+            slot.got = null;
+            why = "the ask could not be started";
+        }
+    }
+    if (why !is null) {
+        // ag has the kept answer, and asks again in a moment.
+        if (answered) return true;
+        refusedHere(reply, "/pulls", "the pull requests were not asked", why);
+        return false;
+    }
+    slot.out_ = true;
+    foreach (i, c; session) slot.session[i] = c;
+    slot.sessionLen = session.length;
+    slot.client = answered ? -1 : client;
+    slot.fromMs = nowMs();
+    return true;
+}
+
+// Provenance's answer as mycelia answers ag: said in the log, kept when it is
+// good, and handed to ag where ag is still waiting for it.
+private void pullsAnswered(ref const Http r, void* who) {
+    import core.stdc.stdio : fprintf, stderr, fopen, fwrite, fclose, rename;
+    import core.stdc.stdlib : free;
+    import refused : answer, fromPeer, ownError;
+
+    auto o = cast(PullsOut*) who;
+    auto session = o.session[0 .. o.sessionLen];
+    auto url = pullsUrl(session);
     __gshared Reply reply;
     reply.reset();
-    timeval from, to;
-    gettimeofday(&from, null);
-    pulls(session, reply);
-    gettimeofday(&to, null);
-    auto ms = (to.tv_sec - from.tv_sec) * 1000 + (to.tv_usec - from.tv_usec) / 1000;
+    char[16] statusAt = 0;
+    if (r.overran) {
+        auto e = ownError(url, "Provenance's answer was not kept", "it is longer than mycelia keeps of one");
+        answer(reply, "0", e);
+    } else if (r.status == 0) {
+        auto e = ownError(url, "Provenance was not reached", r.why());
+        answer(reply, "0", e);
+    } else if (r.status >= 200 && r.status < 300) {
+        reply.put(statusText(r.status, statusAt));
+        reply.put("\n");
+        reply.put(o.got[0 .. r.len]);
+    } else {
+        auto e = fromPeer("Provenance", "asked for the session's pull requests from", r.status, o.got[0 .. r.len]);
+        answer(reply, statusText(r.status, statusAt), e);
+    }
+
     auto said = reply.slice();
     size_t nl = 0;
     while (nl < said.length && said[nl] != '\n') nl++;
     // 「[Opus 5.5] Each ask said in mycelia's log: the session, what is answered first, how long」
     // 「[Opus 5.5] it took, and whether ag had the kept answer while k was asked.」
     fprintf(stderr, "mycelia pulls %.*s: answered %.*s in %ld ms%s\n", cast(int) session.length, session.ptr,
-        cast(int) nl, said.ptr, cast(long) ms, answered ? " (ag had the kept answer)".ptr : "".ptr);
+        cast(int) nl, said.ptr, cast(long)(nowMs() - o.fromMs), o.client < 0 ? " (ag had the kept answer)".ptr : "".ptr);
     if (said.length > 4 && said[0 .. 4] == "200\n") {
+        char[512] keptAt = 0, writing = 0;
+        keptAtInto(session, keptAt, writing);
         auto f = fopen(writing.ptr, "wb");
         if (f !is null) {
             auto put = fwrite(said.ptr, 1, said.length, f);
@@ -289,42 +326,9 @@ int pullsMain(const(char)[] session) {
             if (put == said.length) rename(writing.ptr, keptAt.ptr);
         }
     }
-    if (!answered) say(said);
-    return 0;
-}
-
-int pulls(const(char)[] session, ref Reply reply) {
-    import http : httpGet, ToNode;
-    import probe : provenance, provenanceAudience;
-    import refused : answer, fromPeer, ownError;
-    __gshared zbuf.ZBuf url;
-    url.reset();
-    url.put(provenance());
-    url.put("/api/provenance/pulls?session=");
-    url.put(session);
-    __gshared char[262144] got = void;
-    // 「[Opus 5.5] The first ask fetches the pull requests' heads into the mirrors: 13 s on k.」
-    auto r = httpGet(url.slice(), ToNode(null, provenanceAudience()), got[], 90);
-    char[16] statusAt = 0;
-    if (r.overran) {
-        auto e = ownError(url.slice(), "Provenance's answer was not kept", "it is longer than mycelia keeps of one");
-        answer(reply, "0", e);
-        return 1;
-    }
-    if (r.status == 0) {
-        auto e = ownError(url.slice(), "Provenance was not reached", r.why());
-        answer(reply, "0", e);
-        return 1;
-    }
-    if (r.status >= 200 && r.status < 300) {
-        reply.put(statusText(r.status, statusAt));
-        reply.put("\n");
-        reply.put(got[0 .. r.len]);
-        return 0;
-    }
-    auto e = fromPeer("Provenance", "asked for the session's pull requests from", r.status, got[0 .. r.len]);
-    answer(reply, statusText(r.status, statusAt), e);
-    return 1;
+    if (o.client >= 0) say(o.client, said);
+    free(o.got);
+    *o = PullsOut.init;
 }
 
 __gshared const(char)[] homeHeld;
@@ -646,29 +650,9 @@ extern (C) int main(int argc, char** argv) {
     size_t hl = 0;
     if (h !is null) while (h[hl] != 0) hl++;
     homeHeld = h[0 .. hl];
-    // 「[Opus 5.5] launchd starts mycelia by its whole path: the pulls are asked of that.」
-    if (argc >= 1 && argv[0] !is null && argv[0][0] == '/') self = argv[0];
     final switch (verbOf(verb)) {
         case Verb.connect:
             return connectMain(h[0 .. hl]);
-        case Verb.pass: {
-            import mycelia : passInto, keep;
-            import core.stdc.time : time;
-            auto now = cast(long) time(null);
-            __gshared char[8192] line = void;
-            auto n = passInto(h[0 .. hl], now, line[]);
-            keep(h[0 .. hl], now, line[0 .. n]);
-            return 0;
-        }
-        case Verb.pulls: {
-            if (argc < 3 || argv[2] is null) {
-                fputs(USAGE.ptr, stderr);
-                return 2;
-            }
-            size_t sl = 0;
-            while (argv[2][sl] != 0) sl++;
-            return pullsMain(argv[2][0 .. sl]);
-        }
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -708,9 +692,7 @@ extern (C) int main(int argc, char** argv) {
             }
             {
                 import mycelia : pullsAsked;
-                pullsAsked = &pullsApart;
-                import mycelia : passAsked;
-                passAsked = &passApart;
+                pullsAsked = &pullsStart;
             }
             return myceliaMain(h[0 .. hl], &press, &door, &pair, &collects);
     }
@@ -718,5 +700,4 @@ extern (C) int main(int argc, char** argv) {
 
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
-       mycelia pulls <session>   the pull requests Provenance says the session is part of
 ` ~ "\0";

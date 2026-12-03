@@ -4,6 +4,7 @@ module probe;
 // frame, and the only part that can fail in ways a test cannot reach.
 
 import qntx : State, classify, indexOf;
+import http : Http, ToNode;
 
 enum HOST = "https://api.q.sbvh.nl";
 
@@ -120,6 +121,37 @@ Answer fetch(const(char)[] home, const(char)[] path) {
     // libcurl's CURLcode and the curl program's exit status carry the same
     // numbers for every step classify reads, so the reading is unchanged.
     return Answer(classify(r.code, r.status), r.status, out_[0 .. r.len]);
+}
+
+// 「[Fable 5.2] The same request, started and not waited for: `done` is handed the answer from」
+// 「[Fable 5.2] mycelia's loop (asks.d), over the connection kept to the node. One at a time,」
+// 「[Fable 5.2] as a pass asks. False when it was not started, with what to read in its place.」
+alias Fetched = void function(Answer answer);
+
+private __gshared char[BODY_BYTES] fetchedOut = void;
+private __gshared Fetched fetchedDone;
+
+private void fetched(ref const Http r, void*) {
+    auto done = fetchedDone;
+    fetchedDone = null;
+    if (r.overran) done(Answer(State.malformedBody, r.status, ""));
+    else done(Answer(classify(r.code, r.status), r.status, fetchedOut[0 .. r.len]));
+}
+
+bool fetchThen(const(char)[] home, const(char)[] path, Fetched done, out Answer notAsked) {
+    import asks : ask;
+
+    if (!keyKept(home)) { notAsked = Answer(State.noKey, 0, ""); return false; }
+
+    __gshared char[400] url = void;
+    auto u = urlInto(host(), path, url[]);
+    notAsked = Answer(State.probeError, 0, "");
+    if (u == 0 || fetchedDone !is null) return false;
+
+    fetchedDone = done;
+    if (ask(url[0 .. u], ToNode(), fetchedOut[], MAX_TIME, &fetched)) return true;
+    fetchedDone = null;
+    return false;
 }
 
 // What a POST came back with. curlExit is -1 when no key was there to sign
