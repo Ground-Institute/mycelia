@@ -38,6 +38,9 @@ SITUATIONS = {
     'a message of three lines, open': ({'lines': [line(1, 'first line\n\nthird line')], 'view': OPEN}, PRESSES),
     # "i think ag isn t aware of scrolling, maybe that is why i cant seem to be able to release things"
     'forty messages, open: taller than the band': ({'lines': [line(i, f'message {i}') for i in range(1, 41)], 'view': OPEN}, PRESSES),
+    # 「[Opus 5.5] As the person opens one: at rest, then its pill pressed. Pressed open, the band」
+    # 「[Opus 5.5] opened at its top and the pill was gone from under the mouse (2026-12-03).」
+    'forty messages, the pill pressed open': ({'lines': [line(i, f'message {i}') for i in range(1, 41)], 'view': {}}, [PRESSES[2], PRESSES[0], PRESSES[1]]),
 }
 
 
@@ -83,8 +86,10 @@ def started():
 def laid_out(has):
     shutil.rmtree(MOD, ignore_errors=True)
     shutil.copytree(os.path.join(HERE, 'mod'), MOD)
-    for name in ('band.tsx', 'pill.tsx', 'pulls.tsx', 'surface.tsx'):
-        shutil.copy(os.path.join(AG, 'hooks', name), os.path.join(MOD, 'hooks', name))
+    # 「[Opus 5.5] Every one of ag's hooks but its own register.tsx and hooks.json: the mod draws in its place.」
+    for name in os.listdir(os.path.join(AG, 'hooks')):
+        if name not in ('register.tsx', 'hooks.json'):
+            shutil.copy(os.path.join(AG, 'hooks', name), os.path.join(MOD, 'hooks', name))
     shutil.copytree(os.path.join(AG, 'types'), os.path.join(MOD, 'types'))
     with open(os.path.join(MOD, 'hooks', 'situation.ts'), 'w') as f:
         f.write("import type { Line, View } from '../types'\n\n")
