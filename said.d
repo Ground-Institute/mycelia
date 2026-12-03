@@ -7,8 +7,8 @@ module said;
 // 「[Fable 5.2] 15:29, ag was refused at mycelia's socket, and nothing in the log said what」
 // 「[Fable 5.2] mycelia was doing then: its lines carried no time.」
 
-// A line of the log: the moment, then what printf would have written. One
-// write, so a line said from another thread is not cut into this one.
+// 「[Fable 5.2] A line of the log: the moment, then what printf would have written. One」
+// 「[Fable 5.2] write, so a line said from another thread is not cut into this one.」
 extern (C) void said(const(char)* format, ...) {
     import core.stdc.stdarg : va_list, va_start, va_end;
     import core.stdc.stdio : vsnprintf, fwrite, stderr;
@@ -26,7 +26,7 @@ extern (C) void said(const(char)* format, ...) {
     auto wrote = vsnprintf(line.ptr + n, line.length - n, format, given);
     va_end(given);
     if (wrote > 0) n += wrote;
-    // A line longer than this holds is cut, and ends as a line all the same.
+    // 「[Fable 5.2] A line longer than this holds is cut, and ends as a line all the same.」
     if (n >= line.length) {
         n = line.length;
         line[n - 1] = '\n';
