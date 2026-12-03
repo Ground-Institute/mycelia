@@ -10,6 +10,7 @@
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <fcntl.h>
+#include <net/if.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -107,13 +108,24 @@ static int loopback(const char *name) {
     return (strtoul(text, NULL, 16) & 0x8) != 0;
 }
 
-// 「[Fable 5.2] The bytes in and out of every interface but the loopback, since boot:」
-// 「[Fable 5.2] /proc/net/dev, where after an interface's name the first number is bytes」
-// 「[Fable 5.2] received and the ninth bytes sent, each in 64 bits.」
+// 「[Fable 5.2] The bytes in and out of every interface but the loopback, counted from this」
+// 「[Fable 5.2] process's first reading: /proc/net/dev, where after an interface's name the」
+// 「[Fable 5.2] first number is bytes received and the ninth bytes sent, each in 64 bits.」
+// 「[Fable 5.2] Interfaces come and go here (a VPN, a container's), so their counters are not」
+// 「[Fable 5.2] summed: each is counted by what it moved since the reading before, under the」
+// 「[Fable 5.2] number the kernel gave it, which a new interface does not get again. One that」
+// 「[Fable 5.2] went takes nothing away, and one that came brings none of what it counted」
+// 「[Fable 5.2] before it was seen. One that stands lower than it did started over: that」
+// 「[Fable 5.2] reading says no net, and the counting goes on from where it stands now.」
+enum { INTERFACES = 4096 };
+static unsigned long long was_in[INTERFACES], was_out[INTERFACES];
+static unsigned char was_seen[INTERFACES];
+static unsigned long long counted_in, counted_out;
+
 static int interfaces(unsigned long long *in, unsigned long long *out) {
     static char text[65536];
     if (whole("/proc/net/dev", text, sizeof text) < 0) return -1;
-    int found = 0;
+    int found = 0, known = 0;
     for (char *line = text; line != NULL && *line != 0;) {
         char *next = strchr(line, '\n');
         char *colon = strchr(line, ':');
@@ -136,15 +148,30 @@ static int interfaces(unsigned long long *in, unsigned long long *out) {
                     got++;
                 }
                 if (got == 9 && !loopback(held)) {
-                    *in += n[0];
-                    *out += n[8];
-                    found++;
+                    unsigned int index = if_nametoindex(held);
+                    // 「[Fable 5.2] No number: it went between the kernel's file and this ask.」
+                    if (index >= INTERFACES) known = -1;
+                    else if (index != 0) {
+                        if (was_seen[index]) {
+                            if (n[0] < was_in[index] || n[8] < was_out[index]) known = -1;
+                            else {
+                                counted_in += n[0] - was_in[index];
+                                counted_out += n[8] - was_out[index];
+                            }
+                        }
+                        was_seen[index] = 1;
+                        was_in[index] = n[0];
+                        was_out[index] = n[8];
+                        found++;
+                    }
                 }
             }
         }
         line = next ? next + 1 : NULL;
     }
-    return found > 0 ? 0 : -1;
+    *in = counted_in;
+    *out = counted_out;
+    return found > 0 ? known : -1;
 }
 
 // 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」

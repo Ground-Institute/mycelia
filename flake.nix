@@ -36,7 +36,8 @@
         let pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
-            buildInputs = [ pkgs.ldc ] ++ libs pkgs;
+            # The Linux reading is tested against uptime, free and vmstat (machine_read_test.d).
+            buildInputs = [ pkgs.ldc ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
           };
         });
     };

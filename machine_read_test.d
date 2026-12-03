@@ -284,13 +284,25 @@ version (OSX) {
         machine_read(&after);
         between("pages swapped out", before.swapOuts, after.swapOuts, numberBefore(out_.ptr, " pages swapped out"));
 
-        double saidIn, saidOut;
-        machine_read(&before);
-        auto interfaces = pairs(printed(NET, out_[]).ptr, saidIn, saidOut);
-        check(machine_read(&after) == Unread.pressure, "the net was read", 0, 0, 0);
-        check(interfaces > 0, "the interfaces said their bytes", 1, 1, interfaces);
-        between("net bytes in", before.netIn, after.netIn, saidIn);
-        between("net bytes out", before.netOut, after.netOut, saidOut);
+        // 「[Fable 5.2] The net is counted by what moved between two readings, so what moved is」
+        // 「[Fable 5.2] what is held against the interfaces' own counters: at least what they」
+        // 「[Fable 5.2] moved inside the two readings, and at most what they moved around them.」
+        {
+            import core.sys.posix.unistd : usleep;
+            double[4] sawIn = 0, sawOut = 0;
+            auto interfaces = pairs(printed(NET, out_[]).ptr, sawIn[0], sawOut[0]);
+            check(interfaces > 0, "the interfaces said their bytes", 1, 1, interfaces);
+            machine_read(&before);
+            pairs(printed(NET, out_[]).ptr, sawIn[1], sawOut[1]);
+            usleep(1_000_000);
+            pairs(printed(NET, out_[]).ptr, sawIn[2], sawOut[2]);
+            check(machine_read(&after) == Unread.pressure, "the net was read", 0, 0, 0);
+            pairs(printed(NET, out_[]).ptr, sawIn[3], sawOut[3]);
+            check(sawIn[2] - sawIn[1] <= after.netIn - before.netIn && after.netIn - before.netIn <= sawIn[3] - sawIn[0],
+                "net bytes in, moved", sawIn[2] - sawIn[1], sawIn[3] - sawIn[0], cast(double)(after.netIn - before.netIn));
+            check(sawOut[2] - sawOut[1] <= after.netOut - before.netOut && after.netOut - before.netOut <= sawOut[3] - sawOut[0],
+                "net bytes out, moved", sawOut[2] - sawOut[1], sawOut[3] - sawOut[0], cast(double)(after.netOut - before.netOut));
+        }
 
         double sectorsRead, sectorsWritten;
         machine_read(&before);
