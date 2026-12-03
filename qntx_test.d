@@ -173,3 +173,15 @@ static assert(!standing(State.tlsFailure));
 // never as a state waiting to pass.
 static assert(!standing(State.unauthed));
 static assert(!standing(State.ok));
+
+// "but i released it via ag"
+// 「[Fable 5.2] Braces and quotes inside what an item says are its text: the item ends where」
+// 「[Fable 5.2] its own brace closes, and the one after it is found.」
+enum said_ = `[{"id":"a","note":"it answered {\"error\":\"the signature was not a"},{"id":"b","note":"} and {"}]`;
+enum saidFirst = nextObject(said_, 0);
+static assert(saidFirst.ok);
+static assert(said_[saidFirst.start .. saidFirst.end] == `{"id":"a","note":"it answered {\"error\":\"the signature was not a"}`);
+enum saidSecond = nextObject(said_, saidFirst.end);
+static assert(saidSecond.ok);
+static assert(said_[saidSecond.start .. saidSecond.end] == `{"id":"b","note":"} and {"}`);
+static assert(!nextObject(said_, saidSecond.end).ok);

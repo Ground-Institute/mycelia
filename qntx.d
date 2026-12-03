@@ -233,10 +233,20 @@ Span nextObject(const(char)[] text, size_t from) {
     while (i < text.length && text[i] != '{') i++;
     if (i >= text.length) return Span(false, text.length, text.length);
 
+    // "but i released it via ag"
+    // 「[Fable 5.2] A brace inside a quoted value is text, not an object's: on 2026-12-03 one」
+    // 「[Fable 5.2] message on the row held four { and two } in what it said, so its item never」
+    // 「[Fable 5.2] ended, and it and the six messages after it on the row were never handed on.」
     size_t depth = 0;
     size_t start = i;
+    bool quoted = false;
     while (i < text.length) {
-        if (text[i] == '{') depth++;
+        if (quoted) {
+            // 「[Fable 5.2] What follows a backslash is not the quote that closes.」
+            if (text[i] == '\\') i++;
+            else if (text[i] == '"') quoted = false;
+        } else if (text[i] == '"') quoted = true;
+        else if (text[i] == '{') depth++;
         else if (text[i] == '}') {
             depth--;
             if (depth == 0) return Span(true, start, i + 1);
