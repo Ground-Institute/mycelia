@@ -853,6 +853,29 @@ extern (C) int main(int argc, char** argv) {
             // system opening the door's url, and hands it over.
             auto fd = running(h[0 .. hl]);
             if (fd >= 0) return handOver(fd);
+            // "say it wants to request a grant, like k does"
+            // "why would i not be able to see q grant requests here on the ag on this machine from q?"
+            // 「[Fable 5.2] mycelia asks the node as a key of its own (signed.d), and only read one:」
+            // 「[Fable 5.2] on q, which keeps none (2026-12-03), it would have asked nothing. Where」
+            // 「[Fable 5.2] the machine keeps no key, one is made here, once. The node holds nothing」
+            // 「[Fable 5.2] for a key just made, and that is what the person is asked to admit.」
+            // 「[Fable 5.2] A key that is kept is never written over.」
+            {
+                import said : said;
+                import signed : keyFile, keptKey, keepKey, putDID;
+                if (!keptKey(keyFile()).held) {
+                    auto made = keepKey(keyFile());
+                    zbuf.ZBuf did;
+                    did.reset();
+                    if (made.held) {
+                        putDID(did, made.public_[]);
+                        said("mycelia: this machine kept no key, so one was made at ~/.qntx/key: %.*s\n",
+                            cast(int) did.len, did.ptr());
+                    } else {
+                        said("mycelia: this machine keeps no key mycelia can sign with, and none could be made at ~/.qntx/key\n");
+                    }
+                }
+            }
             // The seed kept before presses were made in the session goes,
             // said in mycelia's log when it went or could not.
             auto st = touch_forget_seed();
