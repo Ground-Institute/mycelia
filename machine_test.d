@@ -1,6 +1,6 @@
 module machine_test;
 
-// CTFE tests — failure shows as a compile error.
+// 「[Fable 5.2] CTFE tests — failure shows as a compile error.」
 
 // "Net also means throughput"
 import machine : rateOf, diskDue, readingOf, Machine, MachineRead, Unread, NO_RATE, DISK_EVERY;
@@ -31,4 +31,4 @@ private MachineRead read(ulong swapOuts, ulong diskRead, ulong diskWritten, ulon
     return r;
 }
 
-// �
+// 「[Fable 5.2] �」
