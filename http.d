@@ -7,8 +7,8 @@ import zbuf : ZBuf;
 // Everything over HTTP goes through libcurl, in this process. It was the curl
 // program behind a pipe, which cost a fork per request, put the token and the
 // body in files under /tmp, and told every failure there is as "0, no answer".
-// Written against libcurl 8.18.0, the one flake.lock pins; the numbers below
-// are read off its curl.h, not remembered.
+// Written against libcurl 8.18.0 and read again against 8.22.0, the one flake.lock
+// pins; the numbers below are read off its curl.h, not remembered.
 
 extern (C) {
     void* curl_easy_init();
@@ -114,50 +114,47 @@ struct ToNode {
     const(char)[] audience;
 }
 
-// One request. `body_` null is a GET. `protocols` is what the url may speak:
-// a caller that did not ask for files cannot be handed one by a url.
-private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
-                     const(char)[] token, bool signs, const(char)[] contentType,
-                     char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
-                     const(char)* key = null, const(char)[] audience = null) {
-    Http r;
+// 「[Fable 5.2] What a request holds while it is out: where libcurl writes the answer and its」
+// 「[Fable 5.2] own account of a failure, and the headers it reads until the transfer ends.」
+struct Held {
+    private Sink sink;
+    private char[CURL_ERROR_SIZE] errBuf = 0;
+    private void* headers;
+}
 
-    void say(const(char)[] s) {
-        r.whyLen = 0;
-        foreach (c; s) if (r.whyLen < r.whyBuf.length) r.whyBuf[r.whyLen++] = c;
-    }
+private void sayInto(ref Http r, const(char)[] s) {
+    r.whyLen = 0;
+    foreach (c; s) if (r.whyLen < r.whyBuf.length) r.whyBuf[r.whyLen++] = c;
+}
 
-    // libcurl reads C strings, and a slice carries no terminator.
+// 「[Fable 5.2] A handle made into one request. `body_` null is a GET. `protocols` is what the」
+// 「[Fable 5.2] url may speak: a caller that did not ask for files cannot be handed one by a」
+// 「[Fable 5.2] url. False, with why in r, when it could not be; `held` lives until settle.」
+bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] body_, bool isPost,
+           const(char)[] token, bool signs, const(char)[] contentType,
+           char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
+           const(char)* key = null, const(char)[] audience = null) {
+    // libcurl reads C strings, and a slice carries no terminator. It copies
+    // each as it is set, so these are free again when this returns.
     __gshared ZBuf urlZ, protoZ, authZ, typeZ;
     if (url.length + 1 >= urlZ.data.length) {
         r.code = -1;
-        say("the url is longer than ground can hand to libcurl");
-        return r;
+        sayInto(r, "the url is longer than ground can hand to libcurl");
+        return false;
     }
     urlZ.reset();
     urlZ.put(url);
     protoZ.reset();
     protoZ.put(protocols);
 
-    auto h = curl_easy_init();
-    if (h is null) {
-        r.code = -1;
-        say("libcurl could not start a handle");
-        return r;
-    }
-    scope (exit) curl_easy_cleanup(h);
-
-    void* headers = null;
-    scope (exit) if (headers !is null) curl_slist_free_all(headers);
-
     import signed : authLine;
     authLine(authZ, url, token, signs, key, audience);
-    if (authZ.len > 0) headers = curl_slist_append(headers, authZ.ptr());
+    if (authZ.len > 0) held.headers = curl_slist_append(held.headers, authZ.ptr());
     if (isPost && contentType.length > 0) {
         typeZ.reset();
         typeZ.put("Content-Type: ");
         typeZ.put(contentType);
-        headers = curl_slist_append(headers, typeZ.ptr());
+        held.headers = curl_slist_append(held.headers, typeZ.ptr());
     }
     // A node's A2A is asked in the version ground speaks: one that names none
     // is taken for 0.3 and refused.
@@ -168,24 +165,22 @@ private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
         foreach (i; 0 .. url.length) {
             if (i + a2a.length <= url.length && url[i .. i + a2a.length] == a2a) { asksA2A = true; break; }
         }
-        if (asksA2A) headers = curl_slist_append(headers, "A2A-Version: 1.0\0".ptr);
+        if (asksA2A) held.headers = curl_slist_append(held.headers, "A2A-Version: 1.0\0".ptr);
     }
 
-    Sink sink;
-    sink.dest = dest;
-    char[CURL_ERROR_SIZE] errBuf = 0;
+    held.sink.dest = dest;
 
     curl_easy_setopt(h, CURLOPT_URL, urlZ.ptr());
     curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, protoZ.ptr());
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(h, CURLOPT_TIMEOUT, cast(long) timeoutSec);
-    curl_easy_setopt(h, CURLOPT_ERRORBUFFER, &errBuf[0]);
+    curl_easy_setopt(h, CURLOPT_ERRORBUFFER, &held.errBuf[0]);
     // GitHub refuses a request that names no agent, and the curl program
     // named itself without being asked.
     curl_easy_setopt(h, CURLOPT_USERAGENT, "ground\0".ptr);
     curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &intoSink);
-    curl_easy_setopt(h, CURLOPT_WRITEDATA, &sink);
-    if (headers !is null) curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(h, CURLOPT_WRITEDATA, &held.sink);
+    if (held.headers !is null) curl_easy_setopt(h, CURLOPT_HTTPHEADER, held.headers);
     if (abort.stop !is null) {
         curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, abort.stop);
         curl_easy_setopt(h, CURLOPT_XFERINFODATA, abort.data);
@@ -197,38 +192,66 @@ private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
         curl_easy_setopt(h, CURLOPT_POSTFIELDSIZE, cast(long) body_.length);
         curl_easy_setopt(h, CURLOPT_POSTFIELDS, body_.ptr);
     }
+    return true;
+}
 
-    r.code = curl_easy_perform(h);
-
+// 「[Fable 5.2] What the request came to, once libcurl says its transfer ended with `code`.」
+void settle(void* h, int code, ref Held held, ref Http r) {
+    r.code = code;
     long status = 0;
     curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
     r.status = cast(int) status;
+    if (held.headers !is null) {
+        curl_slist_free_all(held.headers);
+        held.headers = null;
+    }
 
-    if (sink.overran) {
+    if (held.sink.overran) {
         r.overran = true;
         r.len = 0;
-        say("the answer was larger than the buffer ground read it into");
-        return r;
+        sayInto(r, "the answer was larger than the buffer ground read it into");
+        return;
     }
-    r.len = sink.len;
+    r.len = held.sink.len;
 
     if (r.code != 0) {
         // The buffer holds the specific account when libcurl wrote one, and
         // strerror the general one when it did not.
         size_t n = 0;
-        while (n < errBuf.length && errBuf[n] != 0) n++;
-        if (n > 0) say(errBuf[0 .. n]);
+        while (n < held.errBuf.length && held.errBuf[n] != 0) n++;
+        if (n > 0) sayInto(r, held.errBuf[0 .. n]);
         else {
             auto s = curl_easy_strerror(r.code);
             size_t m = 0;
             while (s !is null && s[m] != 0) m++;
-            if (m > 0) say(s[0 .. m]);
+            if (m > 0) sayInto(r, s[0 .. m]);
         }
     }
+}
+
+// One request, waited for here.
+private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
+                     const(char)[] token, bool signs, const(char)[] contentType,
+                     char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
+                     const(char)* key = null, const(char)[] audience = null) {
+    Http r;
+    auto h = curl_easy_init();
+    if (h is null) {
+        r.code = -1;
+        sayInto(r, "libcurl could not start a handle");
+        return r;
+    }
+    scope (exit) curl_easy_cleanup(h);
+    Held held;
+    if (!dress(h, held, r, url, body_, isPost, token, signs, contentType, dest, timeoutSec, protocols, abort, key, audience)) {
+        if (held.headers !is null) curl_slist_free_all(held.headers);
+        return r;
+    }
+    settle(h, curl_easy_perform(h), held, r);
     return r;
 }
 
-private enum WEB = "https,http";
+enum WEB = "https,http";
 
 // GET a url, the body into dest.
 Http httpGet(const(char)[] url, const(char)[] token, char[] dest, int timeoutSec = 10) {

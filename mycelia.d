@@ -10,6 +10,7 @@ module mycelia;
 
 import tmux : RED, PLAIN;
 import qntx : State;
+import probe : Answer;
 
 // How long between passes, and how old a kept row may be before mycelia is
 // taken to have stopped: a pass that waits out every fetch's MAX_TIME is
@@ -90,39 +91,86 @@ size_t silentInto(long since, char[] dest) {
     return o;
 }
 
+// "Today each mycelia pulls and mycelia pass is its own process and opens its own connection"
+// "but this just sounds stupid."
+// 「[Fable 5.2] A pass, asked from mycelia's own loop over the connection it keeps to the node」
+// 「[Fable 5.2] (asks.d): the row, then the news, then each item of news not yet in ground's」
+// 「[Fable 5.2] store, one after another, each started when the one before it is answered.」
+// 「[Fable 5.2] The loop goes on answering ag meanwhile. One pass at a time: a pass still out」
+// 「[Fable 5.2] is not started again.」
+private struct Passing {
+    bool out_;
+    long now;
+    const(char)[] home;
+    const(char)[] focus;
+    size_t n;         // of passLine, the row as it will be kept
+    bool news;        // the node said its items, held in passItems
+    size_t itemsLen;
+    size_t at;        // how far into the items the walk is
+    size_t objStart, objEnd;
+    size_t p;         // of passPath, where the item being asked for is whole
+}
+
+private __gshared Passing passing;
+private __gshared char[8192] passLine = void;
+// fetchThen answers out of one buffer, and each item's detail is asked into
+// it: the items are copied out first, or they are walked while overwritten.
+private __gshared char[65536] passItems = void;
+private __gshared char[512] passPath = void;
+
+void passStart(const(char)[] home, long now) {
+    import tmux : readFocus, rowPathInto;
+    if (passing.out_) return;
+    passing = Passing.init;
+    passing.out_ = true;
+    passing.now = now;
+    passing.home = home;
+    passing.focus = readFocus(home);
+    __gshared char[160] rowPath = void;
+    auto rp = rowPathInto(passing.focus, "tmux", rowPath[]);
+    askRow(rowPath[0 .. rp]);
+}
+
+private void askRow(const(char)[] path) {
+    import probe : fetchThen, Answer;
+    Answer notAsked;
+    if (!fetchThen(passing.home, path, &rowAnswered, notAsked)) rowAnswered(notAsked);
+}
+
 // The row as this pass learned it from the node.
-size_t passInto(const(char)[] home, long now, char[] dest) {
-    import probe : fetch;
+private void rowAnswered(Answer answer) {
+    import probe : fetchThen;
     import qntx : State, standing;
     import statusline : lastAnswer, keepAnswer, QUIET;
-    import tmux : readFocus, clearFocus, rowPathInto, oneLineInto, deploysOverInto,
-                  statusInto, stateInto, sinceInto;
+    import tmux : clearFocus, oneLineInto, statusInto, stateInto, sinceInto;
 
-    auto focus = readFocus(home);
-    __gshared char[160] rowPath = void;
-    auto rp = rowPathInto(focus, "tmux", rowPath[]);
-    auto answer = fetch(home, rowPath[0 .. rp]);
+    auto home = passing.home;
+    auto now = passing.now;
 
     // A plugin the node no longer holds is not a row to keep asking for.
-    if (focus !is null && answer.status == 404) {
+    if (passing.focus !is null && answer.status == 404) {
         clearFocus(home);
-        focus = null;
-        answer = fetch(home, "/am/statusline?format=tmux");
+        passing.focus = null;
+        askRow("/am/statusline?format=tmux");
+        return;
     }
 
+    auto dest = passLine[];
     size_t n = 0;
     if (answer.state == State.ok) {
         // What is kept stands in for the node's row through a short silence,
         // so a plugin's row is not what gets kept.
-        if (focus is null) keepAnswer(home, now, answer.body_);
-        n = oneLineInto(answer.body_, dest);
+        if (passing.focus is null) keepAnswer(home, now, answer.body_);
+        passing.n = oneLineInto(answer.body_, dest);
         // The node answered, so it can be asked what it left for this token,
         // and each deploy is drawn on its plugin's name.
-        auto json = newsPass(home);
-        __gshared char[8192] over = void;
-        auto on = deploysOverInto(dest[0 .. n], json, now, over[]);
-        foreach (i; 0 .. on) if (i < dest.length) dest[i] = over[i];
-        n = on < dest.length ? on : dest.length;
+        //
+        // Asked for as the row's own token. The node files news under the person
+        // a token speaks for, so what the ground token's push earned is found by
+        // this one; the ground token itself cannot read the row.
+        Answer notAsked;
+        if (!fetchThen(home, "/am/statusline?format=json", &newsAnswered, notAsked)) newsAnswered(notAsked);
+        return;
     } else if (answer.status > 0) {
         // The node answered and the answer was a refusal. That is not silence,
         // and it must not wait out the quiet window pretending it might pass.
@@ -140,7 +188,8 @@ size_t passInto(const(char)[] home, long now, char[] dest) {
                 n = sinceInto(silence, dest);
         }
     }
-    return n;
+    passing.n = n;
+    passKept();
 }
 
 // What the node left for this token, written into ground's store once each so
@@ -148,100 +197,131 @@ size_t passInto(const(char)[] home, long now, char[] dest) {
 // the spelled line, because an id does not survive being drawn. An item that
 // is already in the store costs one SELECT; a new one costs one more ask, for
 // the whole of it, which is where the session it is for is named.
-const(char)[] newsPass(const(char)[] home) {
-    import probe : fetch;
+private void newsAnswered(Answer answer) {
     import qntx : State;
-    import sql : newsSeen, leaveNews;
-    import json : jsonString;
-    import statusline : nextObject, itemsAt;
+    import statusline : itemsAt;
     import tmux : isJson;
+    if (answer.state == State.ok && isJson(answer.body_)) {
+        size_t n = 0;
+        foreach (c; answer.body_) { if (n >= passItems.length) break; passItems[n++] = c; }
+        passing.itemsLen = n;
+        passing.news = true;
+        passing.at = itemsAt(passItems[0 .. n]);
+    }
+    nextItem();
+}
 
-    // Asked for as the row's own token. The node files news under the person
-    // a token speaks for, so what the ground token's push earned is found by
-    // this one; the ground token itself cannot read the row.
-    auto answer = fetch(home, "/am/statusline?format=json");
-    if (answer.state != State.ok || !isJson(answer.body_)) return null;
+// The next item ground's store does not hold is asked for whole; with none
+// left, the deploys are drawn over the row and the row is kept.
+private void nextItem() {
+    import probe : fetchThen;
+    import sql : newsSeen;
+    import json : jsonString;
+    import statusline : nextObject;
+    import tmux : deploysOverInto;
 
-    // fetch answers out of one static buffer, and the ask for an item's
-    // detail below is a second fetch: it overwrote the items while they were
-    // being walked, and two rows went into the store with ids cut from the
-    // middle of a detail body. The items are copied out first.
-    __gshared char[65536] items = void;
-    size_t n = 0;
-    foreach (c; answer.body_) { if (n >= items.length) break; items[n++] = c; }
-    auto body_ = items[0 .. n];
-
-    size_t at = itemsAt(body_);
-    while (true) {
-        auto span = nextObject(body_, at);
+    auto home = passing.home;
+    auto body_ = passItems[0 .. passing.itemsLen];
+    while (passing.news) {
+        auto span = nextObject(body_, passing.at);
         if (!span.ok) break;
-        at = span.end;
+        passing.at = span.end;
 
         auto obj = body_[span.start .. span.end];
         auto id = jsonString(obj, "id");
         if (id is null || id.length == 0) continue;
         if (newsSeen(home, id)) continue;
 
-        __gshared char[512] path = void;
         size_t p = 0;
-        foreach (c; "/am/statusline/") path[p++] = c;
+        foreach (c; "/am/statusline/") passPath[p++] = c;
         foreach (c; id) {
-            if (p + 1 >= path.length) break;
+            if (p + 1 >= passPath.length) break;
             if (c == '/' || c == '?' || c == '#' || c == '&' || c == ' ') continue;
-            path[p++] = c;
+            passPath[p++] = c;
         }
-        auto whole = fetch(home, path[0 .. p]);
-        if (whole.state != State.ok) continue;
-
-        auto session = jsonString(whole.body_, "session");
-        auto repo = jsonString(whole.body_, "repo");
-
-        // "AGENTS CAN TALK TO EACH OTHER BY THEIR NAME"
-        // What is said to a name is the session's that keeps the name. No
-        // session here keeps it: it is another machine's, and is left on the
-        // row for that machine's mycelia.
-        auto to = jsonString(whole.body_, "to");
-        __gshared char[128] keeper = void;
-        if ((session is null || session.length == 0) && to !is null && to.length > 0) {
-            import named : sessionKeeping;
-            auto kept = sessionKeeping(home, to, keeper[]);
-            if (kept == 0) continue;
-            session = keeper[0 .. kept];
-        }
-
-        // What sky speaks: the conclusion, where, and the run to open.
-        // Decoded once here, because leaveNews encodes it again for the row.
-        // As long as the store keeps (sql.d NEWS_BYTES): a message cut at
-        // 1 KiB here reached Tether ending at point 4 of 4. One longer still
-        // is said to be, with where it is whole, and is never cut quietly.
-        import json : jsonUnescapeInto;
-        import sql : NEWS_BYTES;
-        __gshared char[NEWS_BYTES] detail = void;
-        size_t d = 0;
-        bool full = false;
-        void put(const(char)[] s) { foreach (c; s) { if (d < detail.length) detail[d++] = c; else full = true; } }
-        void putDecoded(const(char)[] raw) {
-            if (raw.length > detail.length - d) full = true;
-            d += jsonUnescapeInto(raw, detail[d .. $]);
-        }
-        auto name = jsonString(obj, "name");
-        auto note = jsonString(obj, "note");
-        if (name is null) put("news"); else putDecoded(name);
-        if (note !is null && note.length > 0) { put(": "); putDecoded(note); }
-        auto url = jsonString(whole.body_, "url");
-        if (url !is null && url.length > 0) { put(" "); putDecoded(url); }
-        if (full) {
-            d = 0;
-            full = false;
-            put("this item is longer than mycelia keeps, and is whole at ");
-            put(path[0 .. p]);
-            put(" on the node");
-        }
-
-        // A null slice is empty: no session names the project, no repo is none.
-        leaveNews(home, id, session, repo, detail[0 .. d]);
+        passing.p = p;
+        passing.objStart = span.start;
+        passing.objEnd = span.end;
+        Answer notAsked;
+        if (fetchThen(home, passPath[0 .. p], &itemAnswered, notAsked)) return;
+        // Not asked: the item is not in the store, so the next pass asks for it.
     }
-    return body_;
+
+    __gshared char[8192] over = void;
+    auto on = deploysOverInto(passLine[0 .. passing.n], passing.news ? body_ : null, passing.now, over[]);
+    foreach (i; 0 .. on) if (i < passLine.length) passLine[i] = over[i];
+    passing.n = on < passLine.length ? on : passLine.length;
+    passKept();
+}
+
+private void itemAnswered(Answer whole) {
+    import qntx : State;
+    if (whole.state == State.ok) leaveItem(whole.body_);
+    nextItem();
+}
+
+// One item of news, whole, left in ground's store for the session it is for.
+private void leaveItem(const(char)[] whole) {
+    import sql : leaveNews;
+    import json : jsonString;
+
+    auto home = passing.home;
+    auto obj = passItems[passing.objStart .. passing.objEnd];
+    auto path = passPath[0 .. passing.p];
+    auto id = jsonString(obj, "id");
+
+    auto session = jsonString(whole, "session");
+    auto repo = jsonString(whole, "repo");
+
+    // "AGENTS CAN TALK TO EACH OTHER BY THEIR NAME"
+    // What is said to a name is the session's that keeps the name. No
+    // session here keeps it: it is another machine's, and is left on the
+    // row for that machine's mycelia.
+    auto to = jsonString(whole, "to");
+    __gshared char[128] keeper = void;
+    if ((session is null || session.length == 0) && to !is null && to.length > 0) {
+        import named : sessionKeeping;
+        auto kept = sessionKeeping(home, to, keeper[]);
+        if (kept == 0) return;
+        session = keeper[0 .. kept];
+    }
+
+    // What sky speaks: the conclusion, where, and the run to open.
+    // Decoded once here, because leaveNews encodes it again for the row.
+    // As long as the store keeps (sql.d NEWS_BYTES): a message cut at
+    // 1 KiB here reached Tether ending at point 4 of 4. One longer still
+    // is said to be, with where it is whole, and is never cut quietly.
+    import json : jsonUnescapeInto;
+    import sql : NEWS_BYTES;
+    __gshared char[NEWS_BYTES] detail = void;
+    size_t d = 0;
+    bool full = false;
+    void put(const(char)[] s) { foreach (c; s) { if (d < detail.length) detail[d++] = c; else full = true; } }
+    void putDecoded(const(char)[] raw) {
+        if (raw.length > detail.length - d) full = true;
+        d += jsonUnescapeInto(raw, detail[d .. $]);
+    }
+    auto name = jsonString(obj, "name");
+    auto note = jsonString(obj, "note");
+    if (name is null) put("news"); else putDecoded(name);
+    if (note !is null && note.length > 0) { put(": "); putDecoded(note); }
+    auto url = jsonString(whole, "url");
+    if (url !is null && url.length > 0) { put(" "); putDecoded(url); }
+    if (full) {
+        d = 0;
+        full = false;
+        put("this item is longer than mycelia keeps, and is whole at ");
+        put(path);
+        put(" on the node");
+    }
+
+    // A null slice is empty: no session names the project, no repo is none.
+    leaveNews(home, id, session, repo, detail[0 .. d]);
+}
+
+private void passKept() {
+    keep(passing.home, passing.now, passLine[0 .. passing.n]);
+    passing.out_ = false;
 }
 
 // "for knowing what is incoming"
@@ -372,13 +452,11 @@ Kept readKept(const(char)[] home) {
 // With no verb mycelia asks the node, pass after pass. connect sends the
 // person home for the passkey, and the mycelia that is running collects the
 // session the node sends back.
-enum Verb { ask, connect, pulls, pass, unknown }
+enum Verb { ask, connect, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
     if (verb == "connect") return Verb.connect;
-    if (verb == "pulls") return Verb.pulls;
-    if (verb == "pass") return Verb.pass;
     return Verb.unknown;
 }
 
@@ -657,19 +735,13 @@ alias Pairs = int function(ref Reply reply);
 // 「[Opus 5.5] What ag asks at PULLS_PATH: the open pull requests its session is part of, as」
 // 「[Opus 5.5] Provenance answers them. bin/mycelia.d hands the asking in as it starts.」
 enum PULLS_PATH = "/pulls";
-// 「[Opus 5.5] Provenance takes 12 s an ask, and mycelia answers one connection at a time: the」
-// 「[Opus 5.5] asking is handed the client and answers it apart, so nothing else waits on it.」
-// 「[Opus 5.5] True when it was handed; false when it was not, said in reply.」
+// 「[Fable 5.2] Provenance takes 12 s an ask, and mycelia answers one connection at a time: the」
+// 「[Fable 5.2] asking is handed the client, starts the ask in mycelia's loop (asks.d), and」
+// 「[Fable 5.2] answers the client when Provenance has, so nothing else waits on it. True when」
+// 「[Fable 5.2] the client is the asking's to answer and close; false when it was not taken,」
+// 「[Fable 5.2] said in reply.」
 alias Pulls = bool function(const(char)[] session, int client, ref Reply reply);
 __gshared Pulls pullsAsked;
-
-// "why isnt ag FAST"
-// 「[Opus 5.5] The node's row asked for, each pass: 1.4 s of q's, then its news, in the loop that」
-// 「[Opus 5.5] answers ag, which waited 1.8 to 3.4 s every five (l, 2026-11-29 20:2x). Handed to」
-// 「[Opus 5.5] `mycelia pass` when bin hands the starting of it in: true when one was started.」
-// 「[Opus 5.5] One at a time; a pass still out is not started again.」
-alias Passes = bool function();
-__gshared Passes passAsked;
 
 // How many bytes an HTTP request holds in all, once its headers are read; 0
 // while they are not.
@@ -748,28 +820,23 @@ __gshared const(char)[] agHome;
 // Waits up to seconds for presses, answering each as it comes. True when a
 // press was made in the person's session.
 private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pairs pairs) {
-    import core.sys.posix.poll : poll, pollfd, POLLIN;
+    import asks : waitAsks, turn;
     import core.sys.posix.sys.socket : accept;
-    import core.sys.posix.unistd : read, write, close, sleep;
+    import core.sys.posix.unistd : read, write, close;
     import core.stdc.time : time;
-    if (fd < 0) { sleep(seconds); return false; }
     auto until = time(null) + seconds;
     bool pressed = false;
     while (true) {
+        // 「[Fable 5.2] What mycelia has out at the node moves here, between the presses: an ask」
+        // 「[Fable 5.2] that ended is handed to what asked it, and the wait is for either.」
+        turn();
         auto left = until - time(null);
         if (left <= 0) return pressed;
-        pollfd p;
-        p.fd = fd;
-        p.events = POLLIN;
-        if (poll(&p, 1, cast(int) left * 1000) <= 0) continue;
+        auto called = waitAsks(fd, cast(int) left * 1000);
+        turn();
+        if (!called) continue;
         auto c = accept(fd, null, null);
         if (c < 0) continue;
-        {
-            // 「[Opus 5.5] The pull requests answered apart are reaped as they end.」
-            import core.sys.posix.sys.wait : waitpid, WNOHANG;
-            int ended;
-            while (waitpid(-1, &ended, WNOHANG) > 0) {}
-        }
         __gshared char[65536] asked = void;
         size_t n = 0;
         while (n < asked.length) {
@@ -812,10 +879,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 auto session = jsonString(req.body_, "session");
                 if (!aSession(session)) refusedHere(reply, req.path, "the pull requests were not asked", "ag names its session, as Claude Code writes its id");
                 else if (pullsAsked is null) refusedHere(reply, req.path, "the pull requests were not asked", "this mycelia asks nobody for them");
-                else if (pullsAsked(session, c, reply)) {
-                    close(c);
-                    continue;
-                }
+                else if (pullsAsked(session, c, reply)) continue;
             } else if (req.path == AG_COLLECTED) {
                 // Answered whole here: what mycelia keeps is longer than a reply holds.
                 __gshared char[4 << 20] answer = void;
@@ -904,11 +968,10 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import machine : beat;
             beat(home, now);
         }
-        __gshared char[8192] line = void;
-        if (passAsked is null || !passAsked()) {
-            auto n = passInto(home, now, line[]);
-            keep(home, now, line[0 .. n]);
-        }
+        // "why isnt ag FAST"
+        // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
+        // 「[Fable 5.2] started here and answered while the loop waits for presses.」
+        passStart(home, now);
         if (!watched && collectedDue(collectedAt, now, pressed)) {
             if (atLaye) collects(home, now);
             else collectedPass(home, now);
