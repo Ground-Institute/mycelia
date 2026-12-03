@@ -25,7 +25,7 @@ extern (C) {
     Msg* curl_multi_info_read(void* multi, int* left);
 }
 
-// libcurl 8.22.0's, read off its multi.h: curl_waitfd and CURLMsg.
+// 「[Fable 5.2] libcurl 8.22.0's, read off its multi.h: curl_waitfd and CURLMsg.」
 struct WaitFd {
     int fd;
     short events;
@@ -50,7 +50,7 @@ private enum {
     CURLMSG_DONE           = 1,
 }
 
-// What an ask came to, handed to the one that asked, from turn().
+// 「[Fable 5.2] What an ask came to, handed to the one that asked, from turn().」
 alias Done = void function(ref const Http r, void* who);
 
 private struct Out {
@@ -60,20 +60,20 @@ private struct Out {
     void* who;
 }
 
-// How many asks are out at once: a pass's one, and each session's pull requests.
+// 「[Fable 5.2] How many asks are out at once: a pass's one, and each session's pull requests.」
 enum OUT_AT_ONCE = 32;
 
 private __gshared Out[OUT_AT_ONCE] out_;
 private __gshared void* multi;
 private __gshared ulong asked_, opened_;
 
-// How many asks were started, and how many connections were opened for them.
+// 「[Fable 5.2] How many asks were started, and how many connections were opened for them.」
 ulong asked() { return asked_; }
 ulong opened() { return opened_; }
 
-// A GET of a node, started. False when it was not: `done` is then never called.
-// The answer goes into dest, which stays the caller's to leave alone until
-// `done` is called.
+// 「[Fable 5.2] A GET of a node, started. False when it was not: `done` is then never called.」
+// 「[Fable 5.2] The answer goes into dest, which stays the caller's to leave alone until」
+// 「[Fable 5.2] `done` is called.」
 bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done, void* who = null) {
     if (multi is null) multi = curl_multi_init();
     if (multi is null) return false;
@@ -85,15 +85,15 @@ bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done,
         o.held = Held.init;
         if (!dress(h, o.held, r, url, null, false, null, true, null, dest, timeoutSec, WEB,
                    Abort.init, node.key, node.audience)) {
-            // Frees what dress had made of it.
+            // 「[Fable 5.2] Frees what dress had made of it.」
             settle(h, r.code, o.held, r);
             curl_easy_cleanup(h);
             return false;
         }
-        // An ask made while another is out to the same node waits to share its
-        // connection, where the node speaks HTTP/2, before it opens one more.
+        // 「[Fable 5.2] An ask made while another is out to the same node waits to share its」
+        // 「[Fable 5.2] connection, where the node speaks HTTP/2, before it opens one more.」
         curl_easy_setopt(h, CURLOPT_PIPEWAIT, 1L);
-        // A kept connection the far end has dropped is found by the kernel.
+        // 「[Fable 5.2] A kept connection the far end has dropped is found by the kernel.」
         curl_easy_setopt(h, CURLOPT_TCP_KEEPALIVE, 1L);
         if (curl_multi_add_handle(multi, h) != 0) {
             settle(h, -1, o.held, r);
@@ -109,7 +109,7 @@ bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done,
     return false;
 }
 
-// The scheme and host an ask went to, for mycelia's log: no path, which names a session.
+// 「[Fable 5.2] The scheme and host an ask went to, for mycelia's log: no path, which names a session.」
 private const(char)[] originOf(const(char)* url) {
     if (url is null) return "a node";
     size_t n = 0, slashes = 0;
@@ -120,7 +120,7 @@ private const(char)[] originOf(const(char)* url) {
     return url[0 .. n];
 }
 
-// Moves every ask along, and hands each that ended to the one that asked.
+// 「[Fable 5.2] Moves every ask along, and hands each that ended to the one that asked.」
 void turn() {
     if (multi is null) return;
     int running;
@@ -130,7 +130,7 @@ void turn() {
         auto m = curl_multi_info_read(multi, &left);
         if (m is null) return;
         if (m.msg != CURLMSG_DONE) continue;
-        // The message is libcurl's until the handle is removed.
+        // 「[Fable 5.2] The message is libcurl's until the handle is removed.」
         auto easy = m.easy;
         auto code = m.result;
         foreach (ref o; out_) {
@@ -138,7 +138,7 @@ void turn() {
             long made = 0;
             curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &made);
             if (made > 0) {
-                // Said each time, so how often the connection is lost is on record.
+                // 「[Fable 5.2] Said each time, so how often the connection is lost is on record.」
                 import core.stdc.stdio : fprintf, stderr;
                 opened_ += made;
                 const(char)* url = null;
@@ -150,11 +150,11 @@ void turn() {
             Http r;
             settle(easy, code, o.held, r);
             curl_multi_remove_handle(multi, easy);
-            // The connection stays with the multi handle, kept for the next ask.
+            // 「[Fable 5.2] The connection stays with the multi handle, kept for the next ask.」
             curl_easy_cleanup(easy);
             auto done = o.done;
             auto who = o.who;
-            // Free before `done`, which may ask again.
+            // 「[Fable 5.2] Free before `done`, which may ask again.」
             o.easy = null;
             o.done = null;
             o.who = null;
@@ -164,12 +164,12 @@ void turn() {
     }
 }
 
-// Waits up to ms for bytes on any ask, or for fd to have a caller; fd below 0
-// is no fd. True when fd has one.
+// 「[Fable 5.2] Waits up to ms for bytes on any ask, or for fd to have a caller; fd below 0」
+// 「[Fable 5.2] is no fd. True when fd has one.」
 bool waitAsks(int fd, int ms) {
     if (multi is null) multi = curl_multi_init();
     if (multi is null) {
-        // Nothing can be out without it, so this is a wait on fd alone.
+        // 「[Fable 5.2] Nothing can be out without it, so this is a wait on fd alone.」
         import core.sys.posix.poll : poll, pollfd, POLLIN;
         import core.sys.posix.unistd : usleep;
         if (fd < 0) { usleep(ms * 1000); return false; }
