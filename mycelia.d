@@ -648,7 +648,7 @@ Request requestOf(const(char)[] asked) {
 
 // What makes a press in the person's session, and what collects the session
 // at the door: given by the binary that holds the session, so only mycelia's
-// own carries the Keychain.
+// 「[Fable 5.2] own carries the Keychain.」
 //
 // "its loop can stall ?"
 // 「[Fable 5.2] Each was waited for in the loop: a press up to 60 s on laye, the door 30 s,」
@@ -663,18 +663,18 @@ alias Presses = bool function(const(char)[] path, const(char)[] body_, int clien
 alias Doors = bool function(const(char)[] url, int client, ref Reply reply);
 
 // "mycelia could not ask the node: laye 401"
-// A press was made in the person's session, or the door collected one: what is
-// collected is read again at once, not after the five minutes the last read waits out.
+// 「[Fable 5.2] A press was made in the person's session, or the door collected one: what is」
+// 「[Fable 5.2] collected is read again at once, not after the five minutes the last read waits out.」
 private __gshared bool pressMade;
 void pressWasMade() { pressMade = true; }
 
-// What the binary moves along each time the loop does: an answer that came
-// from the person and not from a node (bin/mycelia.d pairTurn).
+// 「[Fable 5.2] What the binary moves along each time the loop does: an answer that came」
+// 「[Fable 5.2] from the person and not from a node (bin/mycelia.d pairTurn).」
 alias Turns = void function();
 __gshared Turns alsoTurn;
 
-// How long a caller has to say what it asks, and to take its answer: one that
-// connects and says nothing held the loop for as long as it stayed.
+// 「[Fable 5.2] How long a caller has to say what it asks, and to take its answer: one that」
+// 「[Fable 5.2] connects and says nothing held the loop for as long as it stayed.」
 enum CALLER_SECONDS = 2;
 // What is collected, asked of laye in the person's session and kept where ag
 // reads it; given by the binary that holds the session.
