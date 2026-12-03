@@ -133,18 +133,18 @@ const(char)[] statusText(int status, ref char[16] into) {
     return into[0 .. n < 0 ? 0 : n];
 }
 
-// How much snprintf put into a buffer that holds cap.
+// 「[Fable 5.2] How much snprintf put into a buffer that holds cap.」
 private size_t putLen(int n, size_t cap) {
     if (n < 0) return 0;
     return n >= cap ? cap - 1 : n;
 }
 
-// What mycelia answers a caller it held while laye or the person was asked.
+// 「[Fable 5.2] What mycelia answers a caller it held while laye or the person was asked.」
 private __gshared Reply later;
 
 enum PRESS_BYTES = 65536;
 
-// A press out at laye, and ag's connection held for its answer.
+// 「[Fable 5.2] A press out at laye, and ag's connection held for its answer.」
 private struct PressOut {
     bool out_;
     int client = -1;
@@ -456,7 +456,7 @@ bool pair(int client, ref Reply reply) {
     return true;
 }
 
-// The person answered: ag is given its secret, or why not.
+// 「[Fable 5.2] The person answered: ag is given its secret, or why not.」
 void pairTurn() {
     import core.atomic : atomicLoad, atomicStore;
     import mycelia : keepSecret;
@@ -634,7 +634,7 @@ private void doorAnswered(ref const Http r, void*) {
         write(doorClient, doorSaid.ptr(), doorSaid.len);
         close(doorClient);
         doorClient = -1;
-        // A session the door just collected is read with at once.
+        // 「[Fable 5.2] A session the door just collected is read with at once.」
         pressWasMade();
     }
     int status;
