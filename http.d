@@ -121,6 +121,10 @@ struct Held {
     private Sink sink;
     private char[CURL_ERROR_SIZE] errBuf = 0;
     private void* headers;
+    // 「[Fable 5.2] Why it went unsigned, kept with the request: one out in mycelia's loop」
+    // 「[Fable 5.2] (asks.d) is settled into another Http than the one it was dressed with.」
+    private char[CURL_ERROR_SIZE] unsignedBuf = 0;
+    private size_t unsignedLen;
 }
 
 // 「[Opus 5.5] The Error in the request's own words for why.」
@@ -166,7 +170,11 @@ bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] 
     // 「[Opus 5.5] A request that could not be signed goes without a signature, and says why.」
     SacredError unsigned;
     scope (exit) unsigned.release();
-    if (!authLine(authZ, url, token, signs, unsigned, key, audience)) sayError(r, unsigned);
+    if (!authLine(authZ, url, token, signs, unsigned, key, audience)) {
+        sayError(r, unsigned);
+        held.unsignedLen = r.whyLen;
+        foreach (i; 0 .. r.whyLen) held.unsignedBuf[i] = r.whyBuf[i];
+    }
     if (authZ.len > 0) held.headers = curl_slist_append(held.headers, authZ.ptr());
     if (isPost && contentType.length > 0) {
         typeZ.reset();
@@ -216,6 +224,9 @@ bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] 
 // 「[Fable 5.2] What the request came to, once libcurl says its transfer ended with `code`.」
 void settle(void* h, int code, ref Held held, ref Http r) {
     r.code = code;
+    // 「[Fable 5.2] Said first, as dress said it: what libcurl has to say of a transfer that」
+    // 「[Fable 5.2] failed comes after and stands in its place.」
+    if (held.unsignedLen > 0) sayInto(r, held.unsignedBuf[0 .. held.unsignedLen]);
     long status = 0;
     curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
     r.status = cast(int) status;
