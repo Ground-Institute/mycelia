@@ -172,13 +172,13 @@ private struct PullsOut {
     bool out_;
     char[64] session = 0;
     size_t sessionLen;
-    // ag's connection, held until Provenance answers; -1 when ag had the kept answer.
+    // 「[Fable 5.2] ag's connection, held until Provenance answers; -1 when ag had the kept answer.」
     int client = -1;
     char* got;
     long fromMs;
 }
 
-// As many sessions as ag is paired for (mycelia.d paired).
+// 「[Fable 5.2] As many sessions as ag is paired for (mycelia.d paired).」
 private __gshared PullsOut[16] pullsOut;
 
 private long nowMs() {
@@ -188,7 +188,7 @@ private long nowMs() {
     return t.tv_sec * 1000L + t.tv_usec / 1000;
 }
 
-// Where the last good answer for a session is kept, and the file written beside it.
+// 「[Fable 5.2] Where the last good answer for a session is kept, and the file written beside it.」
 private void keptAtInto(const(char)[] session, ref char[512] keptAt, ref char[512] writing) {
     import core.stdc.stdio : snprintf;
     snprintf(keptAt.ptr, keptAt.length, "%.*s/.local/state/ug/pulls-%.*s", cast(int) homeHeld.length, homeHeld.ptr,
@@ -196,7 +196,7 @@ private void keptAtInto(const(char)[] session, ref char[512] keptAt, ref char[51
     snprintf(writing.ptr, writing.length, "%s.new", keptAt.ptr);
 }
 
-// The whole answer to ag, and its connection closed.
+// 「[Fable 5.2] The whole answer to ag, and its connection closed.」
 private void say(int client, const(char)[] body_) {
     import core.sys.posix.unistd : write, close;
     __gshared zbuf.ZBuf head;
@@ -268,7 +268,7 @@ bool pullsStart(const(char)[] session, int client, ref Reply reply) {
         }
     }
     if (why !is null) {
-        // ag has the kept answer, and asks again in a moment.
+        // 「[Fable 5.2] ag has the kept answer, and asks again in a moment.」
         if (answered) return true;
         refusedHere(reply, "/pulls", "the pull requests were not asked", why);
         return false;
@@ -281,8 +281,8 @@ bool pullsStart(const(char)[] session, int client, ref Reply reply) {
     return true;
 }
 
-// Provenance's answer as mycelia answers ag: said in the log, kept when it is
-// good, and handed to ag where ag is still waiting for it.
+// 「[Fable 5.2] Provenance's answer as mycelia answers ag: said in the log, kept when it is」
+// 「[Fable 5.2] good, and handed to ag where ag is still waiting for it.」
 private void pullsAnswered(ref const Http r, void* who) {
     import core.stdc.stdio : fprintf, stderr, fopen, fwrite, fclose, rename;
     import core.stdc.stdlib : free;
