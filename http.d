@@ -7,8 +7,8 @@ import zbuf : ZBuf;
 // Everything over HTTP goes through libcurl, in this process. It was the curl
 // program behind a pipe, which cost a fork per request, put the token and the
 // body in files under /tmp, and told every failure there is as "0, no answer".
-// Written against libcurl 8.18.0 and read again against 8.22.0, the one flake.lock
-// pins; the numbers below are read off its curl.h, not remembered.
+// 「[Fable 5.2] Written against libcurl 8.18.0 and read again against 8.22.0, the one flake.lock」
+// 「[Fable 5.2] pins; the numbers below are read off its curl.h, not remembered.」
 
 extern (C) {
     void* curl_easy_init();
@@ -134,8 +134,8 @@ bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] 
            const(char)[] token, bool signs, const(char)[] contentType,
            char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
            const(char)* key = null, const(char)[] audience = null) {
-    // libcurl reads C strings, and a slice carries no terminator. It copies
-    // each as it is set, so these are free again when this returns.
+    // 「[Fable 5.2] libcurl reads C strings, and a slice carries no terminator. It copies」
+    // 「[Fable 5.2] each as it is set, so these are free again when this returns.」
     __gshared ZBuf urlZ, protoZ, authZ, typeZ;
     if (url.length + 1 >= urlZ.data.length) {
         r.code = -1;
@@ -229,7 +229,7 @@ void settle(void* h, int code, ref Held held, ref Http r) {
     }
 }
 
-// One request, waited for here.
+// 「[Fable 5.2] One request, waited for here.」
 private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
                      const(char)[] token, bool signs, const(char)[] contentType,
                      char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
