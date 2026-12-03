@@ -22,6 +22,7 @@ extern (C) {
     int curl_multi_remove_handle(void* multi, void* easy);
     int curl_multi_perform(void* multi, int* running);
     int curl_multi_poll(void* multi, WaitFd* extra, uint extras, int timeoutMs, int* fds);
+    int curl_multi_wakeup(void* multi);
     Msg* curl_multi_info_read(void* multi, int* left);
 }
 
@@ -58,6 +59,9 @@ private struct Out {
     Held held;
     Done done;
     void* who;
+    // What a POST carries, copied: libcurl reads it until the transfer ends,
+    // and the one that asked has gone on by then.
+    char* body_;
 }
 
 // How many asks are out at once: a pass's one, and each session's pull requests.
@@ -75,6 +79,16 @@ ulong opened() { return opened_; }
 // The answer goes into dest, which stays the caller's to leave alone until
 // `done` is called.
 bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done, void* who = null) {
+    return askAs(url, false, null, null, true, node, dest, timeoutSec, done, who);
+}
+
+// "its loop can stall ?"
+// 「[Fable 5.2] The same for what is not a GET of a node: a press is a POST made in the」
+// 「[Fable 5.2] person's session, the door's ticket is spent as nobody. `signs` is ground's」
+// 「[Fable 5.2] key signing it; without it `token` is the far end's own, or nothing.」
+bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] token, bool signs, ToNode node,
+           char[] dest, int timeoutSec, Done done, void* who = null) {
+    import core.stdc.stdlib : malloc, free;
     if (multi is null) multi = curl_multi_init();
     if (multi is null) return false;
     foreach (ref o; out_) {
@@ -83,11 +97,20 @@ bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done,
         if (h is null) return false;
         Http r;
         o.held = Held.init;
-        if (!dress(h, o.held, r, url, null, false, null, true, null, dest, timeoutSec, WEB,
-                   Abort.init, node.key, node.audience)) {
+        o.body_ = null;
+        if (post) {
+            o.body_ = cast(char*) malloc(body_.length + 1);
+            if (o.body_ is null) { curl_easy_cleanup(h); return false; }
+            foreach (i, c; body_) o.body_[i] = c;
+            o.body_[body_.length] = 0;
+        }
+        if (!dress(h, o.held, r, url, post ? o.body_[0 .. body_.length] : null, post, token, signs,
+                   post ? "application/json" : null, dest, timeoutSec, WEB, Abort.init, node.key, node.audience)) {
             // Frees what dress had made of it.
             settle(h, r.code, o.held, r);
             curl_easy_cleanup(h);
+            free(o.body_);
+            o.body_ = null;
             return false;
         }
         // An ask made while another is out to the same node waits to share its
@@ -98,6 +121,8 @@ bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done,
         if (curl_multi_add_handle(multi, h) != 0) {
             settle(h, -1, o.held, r);
             curl_easy_cleanup(h);
+            free(o.body_);
+            o.body_ = null;
             return false;
         }
         o.easy = h;
@@ -139,12 +164,12 @@ void turn() {
             curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &made);
             if (made > 0) {
                 // Said each time, so how often the connection is lost is on record.
-                import core.stdc.stdio : fprintf, stderr;
+                import said : said;
                 opened_ += made;
                 const(char)* url = null;
                 curl_easy_getinfo(easy, CURLINFO_EFFECTIVE_URL, &url);
                 auto at = originOf(url);
-                fprintf(stderr, "mycelia: opened a connection to %.*s: %llu opened for %llu asks\n",
+                said("mycelia: opened a connection to %.*s: %llu opened for %llu asks\n",
                     cast(int) at.length, at.ptr, opened_, asked_);
             }
             Http r;
@@ -152,6 +177,11 @@ void turn() {
             curl_multi_remove_handle(multi, easy);
             // The connection stays with the multi handle, kept for the next ask.
             curl_easy_cleanup(easy);
+            {
+                import core.stdc.stdlib : free;
+                free(o.body_);
+                o.body_ = null;
+            }
             auto done = o.done;
             auto who = o.who;
             // Free before `done`, which may ask again.
@@ -162,6 +192,12 @@ void turn() {
             break;
         }
     }
+}
+
+// Ends the wait below from another thread: what waited on the person's finger
+// has its answer, and the loop is the one to hand it on.
+void wake() {
+    if (multi !is null) curl_multi_wakeup(multi);
 }
 
 // Waits up to ms for bytes on any ask, or for fd to have a caller; fd below 0

@@ -7,6 +7,7 @@ static import zbuf;
 import refused : Reply;
 import sacred_error : SacredError;
 import http : Http;
+import asks : Done;
 
 // The Keychain, behind Touch ID (touch.c).
 extern (C) int touch_keep(const(ubyte)* held, int n);
@@ -66,8 +67,8 @@ bool takeSession(ref zbuf.ZBuf why) {
     // read once a boot, so this touch is its last (touch.c touch_keep).
     auto kept = touch_keep(cast(const(ubyte)*) session.ptr, cast(int) sessionLen);
     if (kept != 0) {
-        import core.stdc.stdio : fprintf, stderr;
-        fprintf(stderr, "mycelia: the session was not kept again to be read without a touch: OSStatus %d %.*s\n",
+        import said : said;
+        said("mycelia: the session was not kept again to be read without a touch: OSStatus %d %.*s\n",
             kept, cast(int) saidOf(kept).length, saidOf(kept).ptr);
     }
     return true;
@@ -78,15 +79,16 @@ bool takeSession(ref zbuf.ZBuf why) {
 enum COLLECTED = "collected for the person from";
 enum TICKET = "spent the door's ticket at";
 
-// 「[Opus 5.5] The one way mycelia asks laye: as the person, in the session the door kept,」
-// 「[Opus 5.5] or, for the door's ticket, as nobody. True with laye's status and answer when」
-// 「[Opus 5.5] laye did it; false with the Error of why not, laye's or mycelia's own」
-// 「[Opus 5.5] (refused.d), and the status to answer with: laye's, or 0 when laye was not」
-// 「[Opus 5.5] asked or did not answer.」
-bool atLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson, const(char)[] doing,
-            char[] dest, out int status, out const(char)[] answered, out SacredError failed) {
-    import http : Http, httpGet, httpPostInto;
-    import refused : fromLaye, ownError;
+// "its loop can stall ?"
+// 「[Fable 5.2] The one way mycelia asks laye: as the person, in the session the door kept,」
+// 「[Fable 5.2] or, for the door's ticket, as nobody. It is started in mycelia's loop (asks.d),」
+// 「[Fable 5.2] and `done` is handed laye's answer when it ends; the loop waits for neither.」
+// 「[Fable 5.2] False, with mycelia's own Error of why, when it was not started.」
+bool askLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson, char[] dest, int seconds,
+             Done done, void* who, out SacredError failed) {
+    import asks : askAs;
+    import http : ToNode;
+    import refused : ownError;
     __gshared zbuf.ZBuf why;
     why.reset();
     if (asThePerson && !takeSession(why)) {
@@ -94,7 +96,17 @@ bool atLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson,
         return false;
     }
     const(char)[] token = asThePerson ? session[0 .. sessionLen] : null;
-    Http r = post ? httpPostInto(url, body_, token, dest, 60) : httpGet(url, token, dest, 30);
+    if (askAs(url, post, body_, token, false, ToNode(), dest, seconds, done, who)) return true;
+    failed = ownError(url, "laye was not asked", "mycelia has as many asks out as it holds");
+    return false;
+}
+
+// 「[Fable 5.2] What laye's answer came to. True with laye's status and answer when laye did」
+// 「[Fable 5.2] it; false with the Error of why not, laye's or mycelia's own (refused.d), and」
+// 「[Fable 5.2] the status to answer with: laye's, or 0 when laye did not answer.」
+bool laid(ref const Http r, const(char)[] url, const(char)[] doing, char[] dest,
+          out int status, out const(char)[] answered, out SacredError failed) {
+    import refused : fromLaye, ownError;
     if (r.overran) {
         failed = ownError(url, "laye's answer was not kept", "it is longer than mycelia keeps of one");
         return false;
@@ -121,39 +133,105 @@ const(char)[] statusText(int status, ref char[16] into) {
     return into[0 .. n < 0 ? 0 : n];
 }
 
+// How much snprintf put into a buffer that holds cap.
+private size_t putLen(int n, size_t cap) {
+    if (n < 0) return 0;
+    return n >= cap ? cap - 1 : n;
+}
+
+// What mycelia answers a caller it held while laye or the person was asked.
+private __gshared Reply later;
+
+enum PRESS_BYTES = 65536;
+
+// A press out at laye, and ag's connection held for its answer.
+private struct PressOut {
+    bool out_;
+    int client = -1;
+    char* got;
+    long fromMs;
+    char[640] url = 0;
+    size_t urlLen;
+    char[160] path = 0;
+    size_t pathLen;
+}
+
+private __gshared PressOut[8] pressOut;
+
 // 「[Opus 5.5] What laye answered is answered: laye's answer when it did it, else an Error,」
 // 「[Opus 5.5] laye's or mycelia's (refused.d).」
-int press(const(char)[] path, const(char)[] body_, ref Reply reply) {
+bool press(const(char)[] path, const(char)[] body_, int client, ref Reply reply) {
+    import core.stdc.stdio : snprintf;
+    import core.stdc.stdlib : malloc, free;
     import probe : host, laye;
-    import refused : answer;
-    __gshared zbuf.ZBuf url;
-    url.reset();
+    import refused : answer, ownError;
+
+    SacredError failed;
+    PressOut* slot = null;
+    foreach (ref o; pressOut) if (!o.out_) { slot = &o; break; }
+    if (slot is null) {
+        failed = ownError(path, "the press was not carried", "mycelia has as many presses out at laye as it holds");
+        answer(reply, "0", failed);
+        return false;
+    }
+    *slot = PressOut.init;
     // "ag's presses go to laye, through a laye door for mycelia."
     if (laye() !is null) {
-        __gshared char[512] at = void;
-        url.put(at[0 .. layePressUrlInto(laye(), path, at[])]);
+        slot.urlLen = layePressUrlInto(laye(), path, slot.url[]);
+        if (slot.urlLen >= slot.url.length) slot.urlLen = 0;
     } else {
-        url.put(host());
-        url.put(path);
+        auto h = host();
+        slot.urlLen = putLen(snprintf(slot.url.ptr, slot.url.length, "%.*s%.*s", cast(int) h.length, h.ptr,
+            cast(int) path.length, path.ptr), slot.url.length);
     }
-    __gshared char[65536] got = void;
-    __gshared zbuf.ZBuf doing;
-    doing.reset();
-    doing.put("carried ");
-    doing.put(path);
-    doing.put(" to");
+    slot.pathLen = putLen(snprintf(slot.path.ptr, slot.path.length, "%.*s", cast(int) path.length, path.ptr),
+        slot.path.length);
+    slot.got = cast(char*) malloc(PRESS_BYTES);
+    if (slot.got is null) {
+        failed = ownError(path, "the press was not carried", "there is no memory to hold laye's answer");
+        answer(reply, "0", failed);
+        return false;
+    }
+    if (!askLaye(true, slot.url[0 .. slot.urlLen], body_, true, slot.got[0 .. PRESS_BYTES], 60, &pressAnswered, slot, failed)) {
+        free(slot.got);
+        slot.got = null;
+        answer(reply, "0", failed);
+        return false;
+    }
+    slot.out_ = true;
+    slot.client = client;
+    slot.fromMs = nowMs();
+    return true;
+}
+
+private void pressAnswered(ref const Http r, void* who) {
+    import core.stdc.stdio : snprintf;
+    import core.stdc.stdlib : free;
+    import mycelia : pressWasMade;
+    import refused : answer;
+    import said : said;
+
+    auto o = cast(PressOut*) who;
+    char[192] doing = 0;
+    auto dl = putLen(snprintf(doing.ptr, doing.length, "carried %.*s to", cast(int) o.pathLen, o.path.ptr), doing.length);
+    later.reset();
     int status;
     const(char)[] answered;
     SacredError failed;
     char[16] st = 0;
-    if (atLaye(true, url.slice(), body_, true, doing.slice(), got[], status, answered, failed)) {
-        reply.put(statusText(status, st));
-        reply.put("\n");
-        reply.put(answered);
-        return 0;
+    if (laid(r, o.url[0 .. o.urlLen], doing[0 .. dl], o.got[0 .. PRESS_BYTES], status, answered, failed)) {
+        later.put(statusText(status, st));
+        later.put("\n");
+        later.put(answered);
+    } else {
+        answer(later, statusText(status, st), failed);
     }
-    answer(reply, statusText(status, st), failed);
-    return 1;
+    said("mycelia press %.*s: answered %d in %ld ms\n", cast(int) o.pathLen, o.path.ptr, status,
+        cast(long)(nowMs() - o.fromMs));
+    say(o.client, later.slice());
+    pressWasMade();
+    free(o.got);
+    *o = PressOut.init;
 }
 
 // "repo pills with pr per repo in it"
@@ -284,7 +362,8 @@ bool pullsStart(const(char)[] session, int client, ref Reply reply) {
 // Provenance's answer as mycelia answers ag: said in the log, kept when it is
 // good, and handed to ag where ag is still waiting for it.
 private void pullsAnswered(ref const Http r, void* who) {
-    import core.stdc.stdio : fprintf, stderr, fopen, fwrite, fclose, rename;
+    import core.stdc.stdio : fopen, fwrite, fclose, rename;
+    import said : said;
     import core.stdc.stdlib : free;
     import refused : answer, fromPeer, ownError;
 
@@ -309,24 +388,24 @@ private void pullsAnswered(ref const Http r, void* who) {
         answer(reply, statusText(r.status, statusAt), e);
     }
 
-    auto said = reply.slice();
+    auto whole = reply.slice();
     size_t nl = 0;
-    while (nl < said.length && said[nl] != '\n') nl++;
+    while (nl < whole.length && whole[nl] != '\n') nl++;
     // 「[Opus 5.5] Each ask said in mycelia's log: the session, what is answered first, how long」
     // 「[Opus 5.5] it took, and whether ag had the kept answer while k was asked.」
-    fprintf(stderr, "mycelia pulls %.*s: answered %.*s in %ld ms%s\n", cast(int) session.length, session.ptr,
-        cast(int) nl, said.ptr, cast(long)(nowMs() - o.fromMs), o.client < 0 ? " (ag had the kept answer)".ptr : "".ptr);
-    if (said.length > 4 && said[0 .. 4] == "200\n") {
+    said("mycelia pulls %.*s: answered %.*s in %ld ms%s\n", cast(int) session.length, session.ptr,
+        cast(int) nl, whole.ptr, cast(long)(nowMs() - o.fromMs), o.client < 0 ? " (ag had the kept answer)".ptr : "".ptr);
+    if (whole.length > 4 && whole[0 .. 4] == "200\n") {
         char[512] keptAt = 0, writing = 0;
         keptAtInto(session, keptAt, writing);
         auto f = fopen(writing.ptr, "wb");
         if (f !is null) {
-            auto put = fwrite(said.ptr, 1, said.length, f);
+            auto put = fwrite(whole.ptr, 1, whole.length, f);
             fclose(f);
-            if (put == said.length) rename(writing.ptr, keptAt.ptr);
+            if (put == whole.length) rename(writing.ptr, keptAt.ptr);
         }
     }
-    if (o.client >= 0) say(o.client, said);
+    if (o.client >= 0) say(o.client, whole);
     free(o.got);
     *o = PullsOut.init;
 }
@@ -336,33 +415,78 @@ __gshared const(char)[] homeHeld;
 // ag asks to press for the person: the person confirms it here, once, with
 // a finger, and ag is given a secret it keeps in memory alone (mycelia.d
 // keepSecret). What asks and is not confirmed is given nothing.
-int pair(ref Reply reply) {
+//
+// "its loop can stall ?"
+// 「[Fable 5.2] The asking waits for the person, and waited in mycelia's loop: until the」
+// 「[Fable 5.2] finger came, no caller was answered. It waits on a thread of its own now,」
+// 「[Fable 5.2] which wakes the loop when the person has answered; the loop hands ag the」
+// 「[Fable 5.2] secret (pairTurn). One asking at a time.」
+private __gshared int pairClient = -1;
+private shared bool pairEnded;
+private __gshared int pairStatus;
+private __gshared char[256] pairWhy = 0;
+
+private extern (C) void* pairMain(void*) {
+    import asks : wake;
+    import core.atomic : atomicStore;
+    pairWhy[] = 0;
+    pairStatus = touch_ask("let ag in Claude Code press for you, until mycelia restarts\0".ptr, pairWhy.ptr, pairWhy.length);
+    atomicStore(pairEnded, true);
+    wake();
+    return null;
+}
+
+bool pair(int client, ref Reply reply) {
+    import core.atomic : atomicStore;
+    import core.sys.posix.pthread : pthread_t, pthread_create, pthread_detach;
+    import refused : refusedHere;
+    if (pairClient >= 0) {
+        refusedHere(reply, "/pair", "ag was not paired",
+            "the person is being asked for a finger for the pairing before this one");
+        return false;
+    }
+    atomicStore(pairEnded, false);
+    pthread_t asking;
+    if (pthread_create(&asking, null, &pairMain, null) != 0) {
+        refusedHere(reply, "/pair", "ag was not paired", "the asking for the person's finger could not be started");
+        return false;
+    }
+    pthread_detach(asking);
+    pairClient = client;
+    return true;
+}
+
+// The person answered: ag is given its secret, or why not.
+void pairTurn() {
+    import core.atomic : atomicLoad, atomicStore;
     import mycelia : keepSecret;
     import refused : refusedHere;
-    char[256] why = 0;
-    auto st = touch_ask("let ag in Claude Code press for you, until mycelia restarts\0".ptr, why.ptr, why.length);
-    if (st != 0) {
+    if (pairClient < 0 || !atomicLoad(pairEnded)) return;
+    later.reset();
+    if (pairStatus != 0) {
         size_t w = 0;
-        while (why[w] != 0) w++;
-        refusedHere(reply, "/pair", "the person did not confirm pairing ag", why[0 .. w]);
-        return 1;
+        while (w < pairWhy.length && pairWhy[w] != 0) w++;
+        refusedHere(later, "/pair", "the person did not confirm pairing ag", pairWhy[0 .. w]);
+    } else {
+        ubyte[32] raw;
+        arc4random_buf(raw.ptr, raw.length);
+        char[64] secret;
+        enum hex = "0123456789abcdef";
+        foreach (i, b; raw) { secret[i * 2] = hex[b >> 4]; secret[i * 2 + 1] = hex[b & 15]; }
+        keepSecret(secret[]);
+        {
+            import mycelia : pairedBytes, pairedCount;
+            import said : said;
+            auto kept = touch_keep_paired(cast(const(ubyte)*) pairedBytes().ptr, cast(int) pairedBytes().length);
+            said("mycelia: ag was paired with the person's finger; %d paired, kept in the Keychain: OSStatus %d %.*s\n",
+                cast(int) pairedCount, kept, cast(int) saidOf(kept).length, saidOf(kept).ptr);
+        }
+        later.put("200\n");
+        later.put(secret[]);
     }
-    ubyte[32] raw;
-    arc4random_buf(raw.ptr, raw.length);
-    char[64] secret;
-    enum hex = "0123456789abcdef";
-    foreach (i, b; raw) { secret[i * 2] = hex[b >> 4]; secret[i * 2 + 1] = hex[b & 15]; }
-    keepSecret(secret[]);
-    {
-        import mycelia : pairedBytes, pairedCount;
-        import core.stdc.stdio : fprintf, stderr;
-        auto kept = touch_keep_paired(cast(const(ubyte)*) pairedBytes().ptr, cast(int) pairedBytes().length);
-        fprintf(stderr, "mycelia: ag was paired with the person's finger; %d paired, kept in the Keychain: OSStatus %d %.*s\n",
-            cast(int) pairedCount, kept, cast(int) saidOf(kept).length, saidOf(kept).ptr);
-    }
-    reply.put("200\n");
-    reply.put(secret[]);
-    return 0;
+    say(pairClient, later.slice());
+    pairClient = -1;
+    atomicStore(pairEnded, false);
 }
 
 // "mycelia reads laye's collections, so ag shows them in the session."
@@ -375,41 +499,74 @@ __gshared bool takeRefused;
 // pass or mycelia connect has taken it out.
 const(char)[] heldSession() { return session[0 .. sessionLen]; }
 
-void collects(const(char)[] home, long now) {
-    import probe : laye, BODY_BYTES;
-    import refused : kept, ownError;
-    import core.stdc.stdlib : free;
-    import mycelia : keepAt, collectedPathInto, LAYE_COLLECTED;
-    import pushed : live;
-    // laye says each change as it happens while its watch is held.
-    if (live()) return;
-    __gshared char[512] path = void;
-    auto p = collectedPathInto(home, path[]);
-    if (p == 0) return;
+import probe : BODY_BYTES;
+private __gshared bool collectsOut;
+private __gshared long collectsAt;
+private __gshared char[BODY_BYTES] collectsGot = void;
+
+private const(char)[] collectsUrl() {
+    import probe : laye;
+    import mycelia : LAYE_COLLECTED;
     __gshared zbuf.ZBuf url;
     url.reset();
     url.put(laye());
     url.put(LAYE_COLLECTED);
+    return url.slice();
+}
+
+// 「[Opus 5.5] What was not collected is kept as its Error, which ag reads as one.」
+private void keepNotCollected(long now, ref SacredError failed) {
+    import core.stdc.stdlib : free;
+    import mycelia : keepAt, collectedPathInto;
+    import refused : kept;
+    __gshared char[512] path = void;
+    auto p = collectedPathInto(homeHeld, path[]);
+    auto text = kept(failed);
+    if (p > 0) keepAt(path[0 .. p], now, text);
+    free(text.ptr);
+}
+
+void collects(const(char)[] home, long now) {
+    import refused : ownError;
+    import mycelia : collectedPathInto;
+    import pushed : live;
+    // laye says each change as it happens while its watch is held.
+    if (live()) return;
+    // 「[Fable 5.2] One ask at a time: laye is asked again when it has answered the last.」
+    if (collectsOut) return;
+    __gshared char[512] path = void;
+    if (collectedPathInto(home, path[]) == 0) return;
+    auto url = collectsUrl();
     SacredError failed;
     // 「[Opus 5.5] A session the person did not let out is not asked for again every few」
     // 「[Opus 5.5] minutes; mycelia connect collects one.」
     if (sessionLen == 0 && takeRefused) {
-        failed = ownError(url.slice(), "laye was not asked for what is collected",
+        failed = ownError(url, "laye was not asked for what is collected",
             "no session of the person's is held; mycelia connect collects one");
     } else {
-        __gshared char[BODY_BYTES] got = void;
-        int status;
-        const(char)[] answered;
-        if (atLaye(false, url.slice(), null, true, COLLECTED, got[], status, answered, failed)) {
-            keepAt(path[0 .. p], now, answered);
+        collectsAt = now;
+        if (askLaye(false, url, null, true, collectsGot[], 30, &collectsAnswered, null, failed)) {
+            collectsOut = true;
             return;
         }
         if (sessionLen == 0) takeRefused = true;
     }
-    // 「[Opus 5.5] What was not collected is kept as its Error, which ag reads as one.」
-    auto text = kept(failed);
-    keepAt(path[0 .. p], now, text);
-    free(text.ptr);
+    keepNotCollected(now, failed);
+}
+
+private void collectsAnswered(ref const Http r, void*) {
+    import mycelia : keepAt, collectedPathInto;
+    collectsOut = false;
+    int status;
+    const(char)[] answered;
+    SacredError failed;
+    if (!laid(r, collectsUrl(), COLLECTED, collectsGot[], status, answered, failed)) {
+        keepNotCollected(collectsAt, failed);
+        return;
+    }
+    __gshared char[512] path = void;
+    auto p = collectedPathInto(homeHeld, path[]);
+    if (p > 0) keepAt(path[0 .. p], collectsAt, answered);
 }
 
 // What mycelia says of the session, beside the row: the moment, then the words.
@@ -425,65 +582,100 @@ void sessionSaid(const(char)[] words) {
 // which is kept in the Keychain and held. What happened is said beside the
 // row, for mycelia connect, and answered: the node's status on a line, then
 // the words.
-int door(const(char)[] url, ref Reply reply) {
+//
+// 「[Fable 5.2] The ticket is spent in mycelia's loop (asks.d), and the one that handed the」
+// 「[Fable 5.2] url over is answered when laye has. One ticket at a time.」
+private __gshared int doorClient = -1;
+private __gshared char[1024] doorAt = 0;
+private __gshared size_t doorAtLen;
+private __gshared char[8192] doorGot = void;
+// 「[Opus 5.5] As large as an Error with the node's whole answer in it.」
+private __gshared Reply doorSaid;
+
+bool door(const(char)[] url, int client, ref Reply reply) {
     import probe : host, laye;
-    import json : jsonString;
-    // 「[Opus 5.5] As large as an Error with the node's whole answer in it.」
-    __gshared Reply said;
-    said.reset();
-    scope (exit) {
-        sessionSaid(said.slice());
-        reply.put(said.slice());
+    if (doorClient >= 0) {
+        reply.put("0\nthe door is spending the ticket that came before this one");
+        return false;
     }
+    doorSaid.reset();
     auto ticket = ticketOf(url);
     if (ticket.length == 0) {
-        said.put("0\nthe browser came back to the door with no ticket: ");
-        said.put(url);
-        return 1;
+        doorSaid.put("0\nthe browser came back to the door with no ticket: ");
+        doorSaid.put(url);
+        sessionSaid(doorSaid.slice());
+        reply.put(doorSaid.slice());
+        return false;
     }
-    __gshared char[1024] at = void;
-    auto u = laye() !is null ? resultUrlInto(laye(), ticket, at[], true) : resultUrlInto(host(), ticket, at[]);
-    __gshared char[8192] got = void;
+    doorAtLen = laye() !is null ? resultUrlInto(laye(), ticket, doorAt[], true) : resultUrlInto(host(), ticket, doorAt[]);
+    SacredError failed;
+    if (!askLaye(false, doorAt[0 .. doorAtLen], null, false, doorGot[], 30, &doorAnswered, null, failed)) {
+        import refused : kept;
+        import core.stdc.stdlib : free;
+        doorSaid.put("0\n");
+        auto text = kept(failed);
+        doorSaid.put(text);
+        free(text.ptr);
+        sessionSaid(doorSaid.slice());
+        reply.put(doorSaid.slice());
+        return false;
+    }
+    doorClient = client;
+    return true;
+}
+
+private void doorAnswered(ref const Http r, void*) {
+    import core.sys.posix.unistd : write, close;
+    import json : jsonString;
+    import mycelia : pressWasMade;
+    doorSaid.reset();
+    scope (exit) {
+        sessionSaid(doorSaid.slice());
+        write(doorClient, doorSaid.ptr(), doorSaid.len);
+        close(doorClient);
+        doorClient = -1;
+        // A session the door just collected is read with at once.
+        pressWasMade();
+    }
     int status;
     const(char)[] body_;
     SacredError failed;
     char[16] statusAt = 0;
-    if (!atLaye(false, at[0 .. u], null, false, TICKET, got[], status, body_, failed)) {
+    if (!laid(r, doorAt[0 .. doorAtLen], TICKET, doorGot[], status, body_, failed)) {
         // 「[Opus 5.5] What was not done is said as its Error, which mycelia connect reads as one.」
         import refused : kept;
         import core.stdc.stdlib : free;
-        said.put(statusText(status, statusAt));
-        said.put("\n");
+        doorSaid.put(statusText(status, statusAt));
+        doorSaid.put("\n");
         auto text = kept(failed);
-        said.put(text);
+        doorSaid.put(text);
         free(text.ptr);
-        return 1;
+        return;
     }
     auto held = jsonString(body_, "session");
     if (held is null || held.length == 0 || held.length > session.length) {
-        said.put(statusText(status, statusAt));
-        said.put("\nthe node did not hand over the session: ");
-        said.put(body_);
-        return 1;
+        doorSaid.put(statusText(status, statusAt));
+        doorSaid.put("\nthe node did not hand over the session: ");
+        doorSaid.put(body_);
+        return;
     }
     auto st = touch_keep(cast(const(ubyte)*) held.ptr, cast(int) held.length);
     if (st != 0) {
-        said.put("0\nthe session was not kept in the Keychain: OSStatus ");
-        putStatus(said, st);
-        said.put(" ");
-        said.put(saidOf(st));
-        return 1;
+        doorSaid.put("0\nthe session was not kept in the Keychain: OSStatus ");
+        putStatus(doorSaid, st);
+        doorSaid.put(" ");
+        doorSaid.put(saidOf(st));
+        return;
     }
     foreach (i, c; held) session[i] = c;
     sessionLen = held.length;
     takeRefused = false;
-    said.put("200\nkept, signed in as ");
+    doorSaid.put("200\nkept, signed in as ");
     auto name = jsonString(body_, "name");
-    said.put(name !is null && name.length > 0 ? name : "nobody named");
-    said.put(" (");
-    said.put(jsonString(body_, "admitted_as"));
-    said.put("); presses are made in this session");
-    return 0;
+    doorSaid.put(name !is null && name.length > 0 ? name : "nobody named");
+    doorSaid.put(" (");
+    doorSaid.put(jsonString(body_, "admitted_as"));
+    doorSaid.put("); presses are made in this session");
 }
 
 // The socket of the mycelia that is running, connected; -1 when none answers.
@@ -665,8 +857,8 @@ extern (C) int main(int argc, char** argv) {
             // said in mycelia's log when it went or could not.
             auto st = touch_forget_seed();
             if (st != -25300) {
-                import core.stdc.stdio : fprintf;
-                fprintf(stderr, "mycelia: the person's old seed was %s: OSStatus %d %.*s\n",
+                import said : said;
+                said("mycelia: the person's old seed was %s: OSStatus %d %.*s\n",
                     st == 0 ? "removed from the Keychain".ptr : "not removed from the Keychain".ptr,
                     st, cast(int) saidOf(st).length, saidOf(st).ptr);
             }
@@ -677,22 +869,26 @@ extern (C) int main(int argc, char** argv) {
                 __gshared char[512] collected = void;
                 auto cp = collectedPathInto(h[0 .. hl], collected[]);
                 if (laye() !is null && cp > 0 && !watchAt(laye(), collected[0 .. cp], &heldSession))
-                    fputs("mycelia: the watch at laye did not start; what is collected is asked for every five minutes\n", stderr);
+                {
+                    import said : said;
+                    said("mycelia: the watch at laye did not start; what is collected is asked for every five minutes\n");
+                }
             }
             {
                 // What ag was paired with before this mycelia started, held again.
                 import mycelia : restoreSecrets, pairedCount;
-                import core.stdc.stdio : fprintf;
+                import said : said;
                 __gshared ubyte[64 * 16] kept = void;
                 int n = 0;
                 auto took = touch_take_paired(kept.ptr, cast(int) kept.length, &n);
                 if (took == 0) restoreSecrets((cast(const(char)*) kept.ptr)[0 .. n]);
-                fprintf(stderr, "mycelia: %d pairings held again from the Keychain: OSStatus %d %.*s\n",
+                said("mycelia: %d pairings held again from the Keychain: OSStatus %d %.*s\n",
                     cast(int) pairedCount, took, cast(int) saidOf(took).length, saidOf(took).ptr);
             }
             {
-                import mycelia : pullsAsked;
+                import mycelia : pullsAsked, alsoTurn;
                 pullsAsked = &pullsStart;
+                alsoTurn = &pairTurn;
             }
             return myceliaMain(h[0 .. hl], &press, &door, &pair, &collects);
     }
