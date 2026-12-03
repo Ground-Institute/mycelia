@@ -533,7 +533,7 @@ bool collects(const(char)[] home, long now) {
     import refused : ownError;
     import mycelia : collectedPathInto;
     import pushed : live;
-    // laye says each change as it happens while its watch is held.
+    // 「[Fable 5.2] laye says each change as it happens while its watch is held.」
     if (live()) return true;
     // 「[Fable 5.2] One ask at a time: laye is asked again when it has answered the last.」
     if (collectsOut) return false;
