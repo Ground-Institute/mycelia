@@ -54,12 +54,13 @@ private void serve(int listener) {
 }
 
 private __gshared int ended, status;
-private __gshared size_t len;
+private __gshared size_t len, whyLen;
 
 private void done(ref const Http r, void*) {
     ended++;
     status = r.status;
     len = r.len;
+    whyLen = r.whyLen;
 }
 
 private __gshared int failed;
@@ -138,6 +139,22 @@ extern (C) int main() {
     check(asked() == ASKS, "asks started", cast(long) asked(), ASKS);
     check(opened() == 1, "connections libcurl says it opened for them", cast(long) opened(), 1);
     check(numberOf(got[0 .. len]) == 1, "the connection the far end says the last ask came in on", numberOf(got[0 .. len]), 1);
+
+    // 「[Fable 5.2] An ask with no key to sign with goes unsigned, and what it comes to says why.」
+    {
+        auto before = ended;
+        if (!ask(url[0 .. ul], ToNode("/nowhere/a-key-that-is-not-there".ptr), got[], 5, &done)) {
+            printf("FAIL the ask with no key was not started\n");
+            return 1;
+        }
+        foreach (_; 0 .. 100) {
+            turn();
+            if (ended > before) break;
+            waitAsks(-1, 100);
+        }
+        check(ended > before && status == 200, "the ask with no key was answered", status, 200);
+        check(whyLen > 0, "bytes of why it went unsigned, handed to what asked", cast(long) whyLen, 1);
+    }
 
     // 「[Fable 5.2] The way each ask was made before: a handle of its own, and a connection with it.」
     enum BEFORE = 5;
