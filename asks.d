@@ -59,8 +59,8 @@ private struct Out {
     Held held;
     Done done;
     void* who;
-    // What a POST carries, copied: libcurl reads it until the transfer ends,
-    // and the one that asked has gone on by then.
+    // 「[Fable 5.2] What a POST carries, copied: libcurl reads it until the transfer ends,」
+    // 「[Fable 5.2] and the one that asked has gone on by then.」
     char* body_;
 }
 
@@ -194,8 +194,8 @@ void turn() {
     }
 }
 
-// Ends the wait below from another thread: what waited on the person's finger
-// has its answer, and the loop is the one to hand it on.
+// 「[Fable 5.2] Ends the wait below from another thread: what waited on the person's finger」
+// 「[Fable 5.2] has its answer, and the loop is the one to hand it on.」
 void wake() {
     if (multi !is null) curl_multi_wakeup(multi);
 }
