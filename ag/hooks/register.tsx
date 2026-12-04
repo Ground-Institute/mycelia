@@ -7,6 +7,7 @@ import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
 import { heldOf, toItsEnd } from './end'
 import { GROUND, groundPressed } from './ground'
+import { lineOf } from './lines'
 import { heightOf } from './band'
 import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
@@ -344,6 +345,23 @@ async function moved($: EngineInterface, sessionId: string) {
 // What is drawn now, and what each press of it does.
 // 「[Opus 5.5] The person's open pull requests, asked of GitHub, kept for the band. A」
 // 「[Opus 5.5] failure to ask is said under the pills, and told to Sentry, as any is.」
+// "it needs to show the provenance lines of said session."
+// 「[Opus 5.5] The lines, asked of Provenance through mycelia: this session's turns' symbols, oldest」
+// 「[Opus 5.5] first, kept for the pane; what went wrong kept in their place, said in the pane.」
+async function askLines($: EngineInterface, sessionId: string) {
+  const asking = await asked($, '/lines', { session: sessionId })
+  if ('failure' in asking) {
+    await update($, lined, () => ({ why: asText(asking.failure) }))
+    return
+  }
+  const [, ...said] = asking.answered.split('\n')
+  try {
+    await update($, lined, () => ({ line: lineOf(said.join('\n'), sessionId) }))
+  } catch (unread) {
+    await update($, lined, () => ({ why: `what Provenance said of the lines did not read: ${String(unread)}` }))
+  }
+}
+
 async function askPulls($: EngineInterface, sessionId: string) {
   const r = await $.process.run(pullsArgv(), { timeoutMs: 30000 })
   if (r.exitCode !== 0) {
@@ -394,6 +412,10 @@ async function askPulls($: EngineInterface, sessionId: string) {
 const landed = atom({ plugin: 'ag', key: 'landed' } as const, null)
 // 「[Opus 5.5] The approvals a press here answered, and when: drawn on for half an hour.」
 const decided = atom({ plugin: 'ag', key: 'decided' } as const, null)
+// 「[Opus 5.5] This session's line, kept for the pane ⏚ opens.」
+const lined = atom({ plugin: 'ag', key: 'lined' } as const, null)
+// 「[Opus 5.5] Provenance draws the lines again at most once a minute (scening.go sceneFresh).」
+const LINES_EVERY_MS = 60 * 1000
 const HALF_AN_HOUR_MS = 30 * 60 * 1000
 const A_DAY_MS = 24 * 60 * 60 * 1000
 // 「[Fable 5.2] What GitHub says is open, less what a press here landed, and those after it.」
@@ -496,7 +518,10 @@ async function drawn($: EngineInterface, sessionId: string) {
     decided: ((await read($, decided)) ?? []).filter(k => at - k.at < HALF_AN_HOUR_MS),
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
-    ground: () => groundPressed($, pressed.ground === true, open => update($, view, was => ({ ...was, ground: open ? true : undefined })), why => errored($, why, sessionId)),
+    ground: () => groundPressed($, pressed.ground === true, async open => {
+      await update($, view, was => ({ ...was, ground: open ? true : undefined }))
+      if (open) await askLines($, sessionId)
+    }, why => errored($, why, sessionId)),
   })
 }
 
@@ -519,6 +544,8 @@ export const register: Register = on => {
     await askPulls($, sessionId)
     $.clock.every(PULLS_EVERY_MS, () => askPulls($, sessionId))
     $.clock.every(1000, () => moved($, sessionId))
+    // 「[Opus 5.5] While the pane ⏚ opens is open, the lines are asked again as Provenance redraws them.」
+    $.clock.every(LINES_EVERY_MS, async () => ((await read($, view))?.ground ? askLines($, sessionId) : undefined))
     return started
   })
 
@@ -539,8 +566,13 @@ export const register: Register = on => {
 
   // 「[Opus 5.5] The pane ⏚ opens: empty until it draws this session's line (Provenance's lines).」
   on('ui.render', { component: 'Pane', requestId: GROUND }, async ($, e) => {
-    const { Box } = $.ui.resolve(e)
-    return <Box />
+    const { Box, Text } = $.ui.resolve(e)
+    // "it needs to show the provenance lines of said session."
+    // 「[Opus 5.5] This session's line, a turn a symbol, as many lines of the pane as it takes.」
+    const shown = await read($, lined)
+    if (shown === null) return <Box />
+    if ('why' in shown) return <Box><Text color="red">{shown.why}</Text></Box>
+    return <Box><Text wrap="wrap">{shown.line}</Text></Box>
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {

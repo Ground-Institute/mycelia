@@ -72,8 +72,12 @@ export type Pull = {
 // 「[Opus 5.5] An approval pressed here, what it was answered with, and when.」
 export type Decided = { line: Line; said: 'approved' | 'denied'; at: number }
 
+// "it needs to show the provenance lines of said session."
+// 「[Opus 5.5] This session's line as Provenance's scene says it, a turn a symbol, or why it is not.」
+export type Lined = { line: string } | { why: string }
+
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null }
+    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
   }
 }
