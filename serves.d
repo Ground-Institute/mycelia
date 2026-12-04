@@ -1,0 +1,172 @@
+module serves;
+
+// "like, mycelia woul define itself in pbt right?"
+// "i accept serve"
+// 「[Fable 5.2] Whether the machine's pbt says this machine serves mycelia: its project, by its origin, and the」
+// 「[Opus 5.5] serve block in it. The pbt is read by ground's own reader (pbt/, at pbt.rev).」
+
+import pbt.common : find, Project, Reader;
+import pbt.said : gather;
+import sacred_error : SacredError;
+
+@nogc nothrow:
+
+// 「[Opus 5.5] mycelia's own repository, as a project names it.」
+enum ORIGIN = "Ground-Institute/mycelia";
+
+// 「[Opus 5.5] What was found of mycelia's project.」
+struct Followed {
+    bool found;
+    bool serves;
+}
+
+// 「[Opus 5.5] Where the machine's pbt is: MYCELIA_PBT, or the folder ground's make install keeps」
+// 「[Opus 5.5] the machine's own controls in.」
+const(char)* pbtFolder() {
+    import core.stdc.stdio : snprintf;
+    import core.stdc.stdlib : getenv;
+    __gshared char[1024] folder = 0;
+    auto named = getenv("MYCELIA_PBT");
+    if (named !is null) return named;
+    auto home = getenv("HOME");
+    if (home is null) return null;
+    snprintf(folder.ptr, folder.length, "%s/.local/share/ground/sand/local", home);
+    return folder.ptr;
+}
+
+// 「[Opus 5.5] Reads every .pbt in dir, in name order, as one. False, with why, where a file」
+// 「[Opus 5.5] could not be read or says something wrong; a folder that says nothing of mycelia」
+// 「[Opus 5.5] is true, and not found.」
+bool followedIn(const(char)* dir, ref Followed f, ref SacredError why) {
+    import core.stdc.stdlib : free;
+    import refused : here;
+
+    f = Followed.init;
+    why.release();
+    why = SacredError.init;
+
+    enum MAX_FILES = 64;
+    char[256][MAX_FILES] names = void;
+    size_t count;
+    if (!listed(dir, names, count, why)) return false;
+
+    // 「[Opus 5.5] A project's fields are slices of the text read, so every text is kept to the end.」
+    char[][MAX_FILES] texts;
+    scope (exit) foreach (t; texts[0 .. count]) free(t.ptr);
+    Project[64] projects;
+    size_t n;
+    char[1280] path = 0;
+    foreach (i; 0 .. count) {
+        const p = pathOf(path, dir, names[i]);
+        if (!readAll(path.ptr, texts[i], why)) return false;
+        auto r = Reader(texts[i]);
+        if (!gather(r, projects[], n, p, here, why)) return false;
+    }
+
+    auto mine = find(projects[0 .. n], ORIGIN);
+    if (mine is null) return true;
+    f.found = true;
+    f.serves = mine.serve.present;
+    return true;
+}
+
+private:
+
+// 「[Opus 5.5] The names of the .pbt files in dir, in name order.」
+bool listed(const(char)* dir, ref char[256][64] names, ref size_t count, ref SacredError why) {
+    import core.stdc.errno : errno;
+    import core.stdc.string : strerror, strlen;
+    import core.sys.posix.dirent : closedir, opendir, readdir;
+
+    auto d = opendir(dir);
+    if (d is null) {
+        auto said = strerror(errno);
+        return failed(why, "the machine's pbt was not read", said[0 .. strlen(said)], dir[0 .. strlen(dir)]);
+    }
+    scope (exit) closedir(d);
+    for (auto e = readdir(d); e !is null; e = readdir(d)) {
+        auto name = e.d_name.ptr[0 .. strlen(e.d_name.ptr)];
+        if (name.length < 5 || name[$ - 4 .. $] != ".pbt" || name[0] == '.') continue;
+        if (count >= names.length) return failed(why, "the machine's pbt was not read", "more files than mycelia reads");
+        if (name.length >= names[count].length) return failed(why, "the machine's pbt was not read", "a file's name is longer than mycelia keeps", name);
+        foreach (i, c; name) names[count][i] = c;
+        names[count][name.length] = 0;
+        count++;
+    }
+    // 「[Opus 5.5] Name order, as ground's wind reads a folder.」
+    foreach (i; 1 .. count)
+        for (size_t j = i; j > 0 && before(names[j], names[j - 1]); j--) {
+            foreach (k; 0 .. names[j].length) {
+                const t = names[j][k];
+                names[j][k] = names[j - 1][k];
+                names[j - 1][k] = t;
+            }
+        }
+    return true;
+}
+
+bool before(ref const char[256] a, ref const char[256] b) {
+    foreach (i; 0 .. a.length) {
+        if (a[i] != b[i]) return a[i] < b[i];
+        if (a[i] == 0) return false;
+    }
+    return false;
+}
+
+const(char)[] pathOf(ref char[1280] path, const(char)* dir, ref const char[256] name) {
+    import core.stdc.stdio : snprintf;
+    const n = snprintf(path.ptr, path.length, "%s/%s", dir, name.ptr);
+    return path[0 .. n < path.length ? n : path.length - 1];
+}
+
+// 「[Opus 5.5] The whole of a file, in memory the caller frees.」
+bool readAll(const(char)* path, ref char[] into, ref SacredError why) {
+    import core.stdc.errno : errno;
+    import core.stdc.stdio : fclose, fopen, fread, fseek, ftell, rewind, SEEK_END;
+    import core.stdc.stdlib : malloc;
+    import core.stdc.string : strerror, strlen;
+
+    import core.sys.posix.sys.stat : S_IFMT, S_IFREG, stat, stat_t;
+
+    // 「[Opus 5.5] Only a file is opened: a fifo would wait for a writer, and has no size.」
+    stat_t st;
+    if (stat(path, &st) != 0) {
+        auto said = strerror(errno);
+        return failed(why, "the machine's pbt was not read", said[0 .. strlen(said)], path[0 .. strlen(path)]);
+    }
+    if ((st.st_mode & S_IFMT) != S_IFREG)
+        return failed(why, "the machine's pbt was not read", "it is not a file", path[0 .. strlen(path)]);
+
+    auto file = fopen(path, "rb");
+    if (file is null) {
+        auto said = strerror(errno);
+        return failed(why, "the machine's pbt was not read", said[0 .. strlen(said)], path[0 .. strlen(path)]);
+    }
+    scope (exit) fclose(file);
+    const size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    if (size < 0) {
+        auto said = strerror(errno);
+        return failed(why, "the machine's pbt was not read", said[0 .. strlen(said)], path[0 .. strlen(path)]);
+    }
+    rewind(file);
+    auto p = cast(char*) malloc(size > 0 ? size : 1);
+    if (p is null) return failed(why, "the machine's pbt was not read", "there was no memory for it", path[0 .. strlen(path)]);
+    into = p[0 .. size];
+    if (fread(p, 1, size, file) != size)
+        return failed(why, "the machine's pbt was not read", "it was not read to its end", path[0 .. strlen(path)]);
+    return true;
+}
+
+bool failed(ref SacredError why, const(char)[] title, const(char)[] said, const(char)[] raw = null) {
+    import refused : here;
+    import sacred_error : Severity, What;
+    What what;
+    what.severity = Severity.error;
+    what.context.surface = "mycelia";
+    what.title = title;
+    what.why = said;
+    what.raw = raw;
+    why.release();
+    why = here.make(what);
+    return false;
+}

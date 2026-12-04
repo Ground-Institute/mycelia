@@ -538,11 +538,12 @@ Kept readKept(const(char)[] home) {
 // With no verb mycelia asks the node, pass after pass. connect sends the
 // person home for the passkey, and the mycelia that is running collects the
 // session the node sends back.
-enum Verb { ask, connect, unknown }
+enum Verb { ask, connect, serves, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
     if (verb == "connect") return Verb.connect;
+    if (verb == "serves") return Verb.serves;
     return Verb.unknown;
 }
 
