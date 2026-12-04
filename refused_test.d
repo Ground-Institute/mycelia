@@ -6,7 +6,7 @@ module refused_test;
 // 「[Opus 5.5] When something mycelia was asked to do was not done, what it says is an」
 // 「[Opus 5.5] Error: laye's received and passed on, or its own. A press answers ag with」
 // 「[Opus 5.5] it, a collect keeps it, and both are the same Error. Built and run:」
-// 「[Opus 5.5] ldc2 -betterC, as mycelia is.」
+// 「[Opus 5.5] Built as mycelia is.」
 
 import refused;
 import sacred_error : Origin, SacredError, What, Severity;

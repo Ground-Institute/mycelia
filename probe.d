@@ -124,21 +124,26 @@ Answer fetch(const(char)[] home, const(char)[] path) {
 }
 
 // 「[Fable 5.2] The same request, started and not waited for: `done` is handed the answer from」
-// 「[Fable 5.2] mycelia's loop (asks.d), over the connection kept to the node. One at a time,」
-// 「[Fable 5.2] as a pass asks. False when it was not started, with what to read in its place.」
+// 「[Fable 5.2] mycelia's loop (asks.d), over the connection kept to the node. One at a time」
+// 「[Fable 5.2] in a lane: a pass asks one after another, and what is collected is asked」
+// 「[Fable 5.2] beside it, each into its own buffer. False when it was not started, with what」
+// 「[Fable 5.2] to read in its place.」
 alias Fetched = void function(Answer answer);
 
-private __gshared char[BODY_BYTES] fetchedOut = void;
-private __gshared Fetched fetchedDone;
+enum Lane { pass, collected }
 
-private void fetched(ref const Http r, void*) {
-    auto done = fetchedDone;
-    fetchedDone = null;
+private __gshared char[BODY_BYTES][2] fetchedOut = void;
+private __gshared Fetched[2] fetchedDone;
+
+private void fetched(ref const Http r, void* who) {
+    auto lane = cast(size_t) who;
+    auto done = fetchedDone[lane];
+    fetchedDone[lane] = null;
     if (r.overran) done(Answer(State.malformedBody, r.status, ""));
-    else done(Answer(classify(r.code, r.status), r.status, fetchedOut[0 .. r.len]));
+    else done(Answer(classify(r.code, r.status), r.status, fetchedOut[lane][0 .. r.len]));
 }
 
-bool fetchThen(const(char)[] home, const(char)[] path, Fetched done, out Answer notAsked) {
+bool fetchThen(const(char)[] home, const(char)[] path, Fetched done, out Answer notAsked, Lane lane = Lane.pass) {
     import asks : ask;
 
     if (!keyKept(home)) { notAsked = Answer(State.noKey, 0, ""); return false; }
@@ -146,11 +151,11 @@ bool fetchThen(const(char)[] home, const(char)[] path, Fetched done, out Answer 
     __gshared char[400] url = void;
     auto u = urlInto(host(), path, url[]);
     notAsked = Answer(State.probeError, 0, "");
-    if (u == 0 || fetchedDone !is null) return false;
+    if (u == 0 || fetchedDone[lane] !is null) return false;
 
-    fetchedDone = done;
-    if (ask(url[0 .. u], ToNode(), fetchedOut[], MAX_TIME, &fetched)) return true;
-    fetchedDone = null;
+    fetchedDone[lane] = done;
+    if (ask(url[0 .. u], ToNode(), fetchedOut[lane][], MAX_TIME, &fetched, cast(void*) cast(size_t) lane)) return true;
+    fetchedDone[lane] = null;
     return false;
 }
 

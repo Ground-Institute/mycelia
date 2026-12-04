@@ -19,9 +19,10 @@ endif
 else
 
 # "so, why would the part that asks the node, not be able to be its own tiny binary"
-# No druntime and no GC: ldc2 -betterC, the modules below and what they link.
+# "its not even like it needs to be -betterC"
+# 「[Fable 5.2] D whole, with its runtime: the modules below and what they link.」
 SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d \
-          http.d asks.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d serves.d pbt/read.d pbt/common.d pbt/said.d
+          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d serves.d pbt/read.d pbt/common.d pbt/said.d
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium
 
 # "mycelia connect needs to also be a thing"
@@ -35,12 +36,13 @@ door.o: door.m
 touch_none.o: touch_none.c
 	$(CC) -c -o $@ touch_none.c
 # "maybe that should just be the thing that owns this actually,"
-# 「[Fable 5.2] The machine, as its kernel says it (machine_mac.c), and on a machine whose kernel」
-# 「[Fable 5.2] mycelia does not read yet, as k's, every part said unread (machine_none.c).」
+# "the linux reading is actually important"
+# 「[Fable 5.2] The machine, as its kernel says it: the Mac's (machine_mac.c), and Linux's, as k's」
+# 「[Fable 5.2] and q's (machine_linux.c).」
 machine_mac.o: machine_mac.c
 	clang -c -o $@ machine_mac.c
-machine_none.o: machine_none.c
-	$(CC) -c -o $@ machine_none.c
+machine_linux.o: machine_linux.c
+	$(CC) -c -o $@ machine_linux.c
 machine_weight.o: machine_weight.c
 	$(CC) -c -o $@ machine_weight.c
 ifeq ($(shell uname -s),Darwin)
@@ -49,13 +51,13 @@ MACHINE_LIBS = -L-framework -LIOKit -L-framework -LCoreFoundation
 OWN = touch.o door.o $(MACHINE)
 OWN_LIBS = -L-framework -LSecurity -L-framework -LCoreFoundation -L-framework -LAppKit -L-framework -LFoundation -L-framework -LLocalAuthentication -L-framework -LIOKit
 else
-MACHINE = machine_none.o
+MACHINE = machine_linux.o
 MACHINE_LIBS =
 OWN = touch_none.o $(MACHINE)
 OWN_LIBS =
 endif
 mycelia: $(SOURCES) $(OWN)
-	ldc2 -betterC -of=$@ -I=. $(SOURCES) $(OWN) $(LIBS) $(OWN_LIBS)
+	ldc2 -of=$@ -I=. $(SOURCES) $(OWN) $(LIBS) $(OWN_LIBS)
 
 # "kept. kept bro, i want to put my finger on, and then not have to thing about it anymore"
 # The person's session lives in a Keychain group only a binary signed with the
@@ -89,28 +91,28 @@ Mycelia.app: mycelia
 TEST_OUT = build
 test: $(MACHINE) machine_weight.o
 	mkdir -p $(TEST_OUT)
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. json.d json_test.d
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. sql.d sql_test.d
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. qntx.d json.d qntx_test.d
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. probe.d qntx.d json.d http.d zbuf.d probe_test.d
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. tmux.d statusline.d json.d tmux_test.d
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d mycelia_test.d
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. etcd.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d etcd_test.d
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. pushed.d probe.d qntx.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d pushed_test.d
-	ldc2 -betterC -of=$(TEST_OUT)/named-test -I=. named.d named_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. json.d json_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. sql.d sql_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. qntx.d json.d qntx_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. probe.d qntx.d json.d http.d zbuf.d probe_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. tmux.d statusline.d json.d tmux_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d mycelia_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. etcd.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d etcd_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. pushed.d probe.d qntx.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d pushed_test.d
+	ldc2 -of=$(TEST_OUT)/named-test -I=. named.d named_test.d
 	$(TEST_OUT)/named-test
-	ldc2 -betterC -of=$(TEST_OUT)/refused-test -I=. refused.d sacred_error.d zbuf.d refused_test.d
+	ldc2 -of=$(TEST_OUT)/refused-test -I=. refused.d sacred_error.d zbuf.d refused_test.d
 	$(TEST_OUT)/refused-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/signed-test -I=. signed.d dq/sign.d sacred_error.d signed_test.d zbuf.d token.d -L-lsodium
 	$(TEST_OUT)/signed-test
-	ldc2 -betterC -of=$(TEST_OUT)/unbroken-test -I=. unbroken.d unbroken_test.d
+	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test
-	ldc2 -betterC -of=$(TEST_OUT)/asks-test -I=. asks.d asks_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
+	ldc2 -of=$(TEST_OUT)/asks-test -I=. asks.d asks_test.d said.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
 	$(TEST_OUT)/asks-test
-	ldc2 -c -betterC -od=$(TEST_OUT) -I=. machine.d machine_test.d
-	ldc2 -betterC -of=$(TEST_OUT)/serves-test -I=. serves_test.d serves.d pbt/read.d pbt/common.d pbt/said.d sacred_error.d refused.d zbuf.d
+	ldc2 -c -od=$(TEST_OUT) -I=. machine.d machine_test.d
+	ldc2 -of=$(TEST_OUT)/serves-test -I=. serves_test.d serves.d pbt/read.d pbt/common.d pbt/said.d sacred_error.d refused.d zbuf.d
 	$(TEST_OUT)/serves-test
-	ldc2 -betterC -of=$(TEST_OUT)/machine-read-test -I=. machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)
+	ldc2 -of=$(TEST_OUT)/machine-read-test -I=. machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)
 	$(TEST_OUT)/machine-read-test
 
 # The app lives under PREFIX/lib, and ~/.local/bin/mycelia points into it,
