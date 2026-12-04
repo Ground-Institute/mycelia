@@ -21,7 +21,7 @@ else
 # "so, why would the part that asks the node, not be able to be its own tiny binary"
 # No druntime and no GC: ldc2 -betterC, the modules below and what they link.
 SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d \
-          http.d asks.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d
+          http.d asks.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d serves.d pbt/read.d pbt/common.d pbt/said.d
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium
 
 # "mycelia connect needs to also be a thing"
@@ -108,6 +108,8 @@ test: $(MACHINE) machine_weight.o
 	ldc2 -betterC -of=$(TEST_OUT)/asks-test -I=. asks.d asks_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
 	$(TEST_OUT)/asks-test
 	ldc2 -c -betterC -od=$(TEST_OUT) -I=. machine.d machine_test.d
+	ldc2 -betterC -of=$(TEST_OUT)/serves-test -I=. serves_test.d serves.d pbt/read.d pbt/common.d pbt/said.d sacred_error.d refused.d zbuf.d
+	$(TEST_OUT)/serves-test
 	ldc2 -betterC -of=$(TEST_OUT)/machine-read-test -I=. machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)
 	$(TEST_OUT)/machine-read-test
 

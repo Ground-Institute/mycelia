@@ -636,6 +636,38 @@ int connectMain(const(char)[] home) {
     return 1;
 }
 
+// "mycelia defining itself in pbt"
+// 「[Opus 5.5] What the machine's pbt says mycelia follows, said and nothing done with it.」
+int servesMain() {
+    import core.stdc.stdio : printf, fprintf, stderr;
+    import serves : Followed, followedIn, ORIGIN, pbtFolder;
+    auto dir = pbtFolder();
+    if (dir is null) {
+        fprintf(stderr, "mycelia serves: there is no HOME, so the machine's pbt is not found; MYCELIA_PBT names it\n");
+        return 1;
+    }
+    Followed f;
+    SacredError why;
+    scope (exit) why.release();
+    if (!followedIn(dir, f, why)) {
+        fprintf(stderr, "mycelia serves: %.*s: %.*s%s%.*s\n", cast(int) why.title.length, why.title.ptr,
+            cast(int) why.why.length, why.why.ptr, why.raw.length ? ": ".ptr : "".ptr,
+            cast(int) why.raw.length, why.raw.ptr);
+        return 1;
+    }
+    if (!f.found) {
+        fprintf(stderr, "mycelia serves: no project in %s names %.*s\n", dir, cast(int) ORIGIN.length, ORIGIN.ptr);
+        return 1;
+    }
+    if (!f.serves) {
+        fprintf(stderr, "mycelia serves: the project %.*s in %s says nothing it follows\n",
+            cast(int) ORIGIN.length, ORIGIN.ptr, dir);
+        return 1;
+    }
+    printf("%.*s follows %.*s\n", cast(int) ORIGIN.length, ORIGIN.ptr, cast(int) f.follows.length, f.follows.ptr);
+    return 0;
+}
+
 extern (C) int main(int argc, char** argv) {
     import core.stdc.stdlib : getenv;
     import core.stdc.stdio : fputs, stderr;
@@ -653,6 +685,8 @@ extern (C) int main(int argc, char** argv) {
     final switch (verbOf(verb)) {
         case Verb.connect:
             return connectMain(h[0 .. hl]);
+        case Verb.serves:
+            return servesMain();
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -700,4 +734,5 @@ extern (C) int main(int argc, char** argv) {
 
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
+       mycelia serves    what the machine's pbt says mycelia follows (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";
