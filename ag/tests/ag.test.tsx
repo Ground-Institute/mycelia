@@ -21,6 +21,13 @@ const KEPT = JSON.stringify({ collected: [
   ] },
 ] })
 const ANSWER = KEPT
+// "it needs to show the provenance lines of said session."
+// 「[Opus 5.5] Provenance's scene as mycelia hands it on (QNTX-Provenance scening.go): every」
+// 「[Opus 5.5] session a line, each turn its symbol (line.go), and the page, which ag does not draw.」
+const LINES = JSON.stringify({ scene: { sessions: [
+  { id: 'sid', from: -1, fork_at: -1, turns: [{ depth: 3, at_ms: 1, symbol: '-' }, { depth: 2, at_ms: 2, symbol: 'g' }, { depth: 1, at_ms: 3, symbol: '=' }, { depth: 0, at_ms: 4, symbol: ':' }] },
+  { id: 'other', from: -1, fork_at: -1, turns: [{ depth: 4, at_ms: 1, symbol: 'S' }] },
+], threads: [] }, page: '<html></html>', drawn_at: '2026-12-04T12:00:00Z' })
 
 const BAND = {
   plugin: 'ag',
@@ -48,6 +55,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
       : path === '/collected' ? `200\n${ME}\n1000\n${kept}`
       : path === '/pulls' ? '200\n{"repositories":[]}'
+      : path === '/lines' ? `200\n${LINES}`
       : refuses ? `409\n${refuses}` : '200\n{}'
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
@@ -689,6 +697,25 @@ test('⏚ pressed opens the ground pane and is bright; pressed again, it closes 
   await press(ui, 'ground')
   expect(panes).toEqual(['open:ground', 'close:ground'])
   expect((await ground())?.dimColor).toBe(true)
+  await ui.unmount()
+})
+
+// "it needs to show the provenance lines of said session."
+// "so ag needs to be a renderer of it."
+// 「[Opus 5.5] ⏚ pressed, ag asks mycelia for the lines, and the pane draws this session's line:」
+// 「[Opus 5.5] its turns' symbols, oldest first, and no other session's.」
+test('the ground pane draws this session\'s line from Provenance: each turn its symbol', async ($, on) => {
+  const asked: Asked[] = []
+  engine(on, [], ANSWER, asked)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  const ui = await mounted($)
+  await press(ui, 'ground')
+  expect(asked.some(a => a[0] === '/lines' && a[1] === SECRET)).toBe(true)
+  const pane = await $.ui.mount({ plugin: 'ag', component: 'Pane', requestId: 'ground', props: {}, surface: 'terminal' })
+  const drawn = (await pane.findAll({ type: 'Text' })).map(t => t.text).join('')
+  expect(drawn).toContain('-g=:')
+  expect(drawn).not.toContain('S')
+  await pane.unmount()
   await ui.unmount()
 })
 
