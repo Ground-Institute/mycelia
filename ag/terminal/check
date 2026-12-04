@@ -19,6 +19,12 @@ AG = os.path.dirname(HERE)
 # 「[Opus 5.5] One folder, kept: Claude Code asks once whether a folder is trusted.」
 MOD = os.path.expanduser('~/.local/state/ag/terminal/mod')
 SESSION = 'ag-terminal'
+# "AG KEEPS ASKING FOR MY FINGER"
+# "BECAUSE OF YOUR TESTS"
+# 「[Opus 5.5] Each session started here loaded the person's own ag beside the mod, and that ag,」
+# 「[Opus 5.5] new to mycelia, paired: a finger asked each time (2026-12-04, 12:26-12:30Z). The」
+# 「[Opus 5.5] person's ag is off in these sessions; only the mod draws.」
+OFF = json.dumps({'enabledPlugins': {'ag@mycelia': False}})
 COLUMNS, ROWS = 120, 30
 WAIT_S = 30
 
@@ -102,7 +108,7 @@ def laid_out(has):
 def checked(name, has, presses):
     laid_out(has)
     tmux('kill-session', '-t', SESSION)
-    tmux('new-session', '-d', '-s', SESSION, '-x', str(COLUMNS), '-y', str(ROWS), f'cd {MOD} && claude --plugin-dir {MOD}')
+    tmux('new-session', '-d', '-s', SESSION, '-x', str(COLUMNS), '-y', str(ROWS), f"cd {MOD} && claude --settings '{OFF}' --plugin-dir {MOD}")
     failed = []
     try:
         # 「[Opus 5.5] The band is drawn once what it holds is: Deequ's pill, or ⏚ where nothing waits.」

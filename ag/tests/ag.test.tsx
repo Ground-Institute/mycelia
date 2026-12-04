@@ -668,8 +668,8 @@ test('nothing waiting draws ⏚ alone, at the right, dim', async ($, on) => {
 
 // "clicking on it should expand a pane and make the symbol bright"
 // 「[Opus 5.5] ⏚ pressed opens the pane ground and is bright; pressed again, closes it and is」
-// 「[Opus 5.5] dim. A pane closed any other way, the person's Escape among them, leaves it dim.」
-test('⏚ pressed opens the ground pane and is bright; pressed again, or the pane closed, it is dim', async ($, on) => {
+// 「[Opus 5.5] dim. (The test kit's $ has no ui.close, so a close made elsewhere is not tried here.)」
+test('⏚ pressed opens the ground pane and is bright; pressed again, it closes it and is dim', async ($, on) => {
   engine(on, [])
   const panes: string[] = []
   on('ui.open', (_, e) => {
@@ -688,9 +688,6 @@ test('⏚ pressed opens the ground pane and is bright; pressed again, or the pan
   expect((await ground())?.dimColor).toBeUndefined()
   await press(ui, 'ground')
   expect(panes).toEqual(['open:ground', 'close:ground'])
-  expect((await ground())?.dimColor).toBe(true)
-  await press(ui, 'ground')
-  await $.ui.close({ id: 'ground' })
   expect((await ground())?.dimColor).toBe(true)
   await ui.unmount()
 })
