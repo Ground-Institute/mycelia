@@ -14,8 +14,6 @@ import { SITUATION } from './situation'
 // 「[Opus 5.5] the status line says each press, numbered, so the check reads what was pressed.」
 let view: View = SITUATION.view
 let n = 0
-// 「[Opus 5.5] The band's width, as the engine said it when it last drew.」
-let width = 0
 
 const drawn = () => pills({
   lines: SITUATION.lines,
@@ -33,16 +31,12 @@ const drawn = () => pills({
   decided: [],
   pull: () => undefined,
   open: () => undefined,
-  width,
-  ground: () => undefined,
 })
 
 export const register: Register = on => {
   on('ui.message', async ($, e, next) => {
     const key = (e.data as { press?: string }).press
     if (key === undefined) return next(e)
-    // 「[Opus 5.5] As ag's ⏚ press does: the pane opened or closed (ground.ts).」
-    if (key === 'ground') await groundPressed($, view.ground === true, open => { view = { ...view, ground: open ? true : undefined } }, why => $.ui.status(why))
     // 「[Opus 5.5] As ag's pill press does: open it, or put it to rest.」
     if (key.startsWith('pill:')) view = view.open === key.slice(5) ? {} : { open: key.slice(5) }
     $.ui.status(`press ${++n}: ${key}`)
@@ -57,12 +51,24 @@ export const register: Register = on => {
     return <Text>the ground pane</Text>
   })
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
-    const { Client } = $.ui.resolve(e)
-    width = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
+    const { Box, Client, Button } = $.ui.resolve(e)
     const { rows } = drawn()
     // 「[Opus 5.5] As ag's own register.tsx does: the band's window to its end when what it holds changed.」
     const high = heightOf(rows)
     toItsEnd($, e.requestId, heldOf(view.open, view.editing, high), high, (e.props as { maxRows?: number }).maxRows ?? high, why => $.ui.status(why))
-    return <Client key="pills" module="./band.tsx" props={{ rows }} />
+    // 「[Opus 5.5] As ag's own register.tsx draws ⏚: the engine's plain Button beside the band's last line,」
+    // 「[Opus 5.5] the pane opened or closed (ground.ts), and the press said on the status line.」
+    const ground = async () => {
+      $.ui.status(`press ${++n}: ground`)
+      await groundPressed($, view.ground === true, open => { view = { ...view, ground: open ? true : undefined } }, why => $.ui.status(why))
+    }
+    return (
+      <Box flexDirection="row" alignItems="flex-end">
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          <Client key="pills" module="./band.tsx" props={{ rows }} />
+        </Box>
+        <Button key={GROUND} plain dimColor={view.ground !== true} onPress={ground}>⏚</Button>
+      </Box>
+    )
   })
 }
