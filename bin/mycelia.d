@@ -839,8 +839,8 @@ int connectMain(const(char)[] home) {
     return 1;
 }
 
-// "mycelia defining itself in pbt"
-// 「[Opus 5.5] What the machine's pbt says mycelia follows, said and nothing done with it.」
+// "like, mycelia woul define itself in pbt right?"
+// 「[Fable 5.2] Whether the machine's pbt says this machine serves mycelia, said and nothing done with it.」
 int servesMain() {
     import core.stdc.stdio : printf, fprintf, stderr;
     import serves : Followed, followedIn, ORIGIN, pbtFolder;
@@ -863,11 +863,11 @@ int servesMain() {
         return 1;
     }
     if (!f.serves) {
-        fprintf(stderr, "mycelia serves: the project %.*s in %s says nothing it follows\n",
+        fprintf(stderr, "mycelia serves: the project %.*s in %s has no serve block\n",
             cast(int) ORIGIN.length, ORIGIN.ptr, dir);
         return 1;
     }
-    printf("%.*s follows %.*s\n", cast(int) ORIGIN.length, ORIGIN.ptr, cast(int) f.follows.length, f.follows.ptr);
+    printf("%.*s is served on this machine\n", cast(int) ORIGIN.length, ORIGIN.ptr);
     return 0;
 }
 
@@ -934,7 +934,6 @@ extern (C) int main(int argc, char** argv) {
                         said("mycelia: this machine kept no key, so one was made at ~/.qntx/key: %.*s\n",
                             cast(int) did.len, did.ptr());
                     } else {
-                        // "dont drop the error"
                         zbuf.ZBuf told;
                         told.reset();
                         import signed : putError;
@@ -987,5 +986,5 @@ extern (C) int main(int argc, char** argv) {
 
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
-       mycelia serves    what the machine's pbt says mycelia follows (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
+       mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";

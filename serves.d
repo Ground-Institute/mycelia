@@ -1,7 +1,8 @@
 module serves;
 
-// "mycelia defining itself in pbt"
-// 「[Opus 5.5] What the machine's pbt says mycelia follows: its project, by its origin, and the」
+// "like, mycelia woul define itself in pbt right?"
+// "i accept serve"
+// 「[Fable 5.2] Whether the machine's pbt says this machine serves mycelia: its project, by its origin, and the」
 // 「[Opus 5.5] serve block in it. The pbt is read by ground's own reader (pbt/, at pbt.rev).」
 
 import pbt.common : find, Project, Reader;
@@ -17,9 +18,6 @@ enum ORIGIN = "Ground-Institute/mycelia";
 struct Followed {
     bool found;
     bool serves;
-    private char[256] branch = 0;
-    private size_t length;
-    const(char)[] follows() const return { return branch[0 .. length]; }
 }
 
 // 「[Opus 5.5] Where the machine's pbt is: MYCELIA_PBT, or the folder ground's make install keeps」
@@ -69,10 +67,6 @@ bool followedIn(const(char)* dir, ref Followed f, ref SacredError why) {
     if (mine is null) return true;
     f.found = true;
     f.serves = mine.serve.present;
-    if (mine.serve.follows.length > f.branch.length)
-        return failed(why, "what mycelia follows is longer than it keeps", mine.serve.follows);
-    foreach (i, c; mine.serve.follows) f.branch[i] = c;
-    f.length = mine.serve.follows.length;
     return true;
 }
 

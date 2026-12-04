@@ -1,4 +1,4 @@
-// "mycelia defining itself in pbt"
+// "like, mycelia woul define itself in pbt right?"
 // 「[Opus 5.5] mycelia reads what it follows from the pbt files of a folder, as ground's own」
 // 「[Opus 5.5] reader reads them (Ground-Code source/pbt, kept here at the commit pbt.rev names).」
 
@@ -40,25 +40,25 @@ extern (C) int main() {
     put("a.pbt", "project {\n  origin: \"teranos/QNTX\"\n}\n");
     assert(followedIn(dir.ptr, f, why) && !f.found && !why.made);
 
-    // 「[Opus 5.5] mycelia's project, said in two files, one of which says what it follows.」
+    // 「[Fable 5.2] mycelia's project, said in two files, one of which says it is served.」
     put("b.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  path: \"/src/mycelia\"\n}\n");
-    put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  serve {\n    follows: \"ml-stack\"\n  }\n}\n");
+    put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  serve {\n  }\n}\n");
     put("notes.txt", "project {\n");
     assert(followedIn(dir.ptr, f, why), why.why);
-    assert(f.found && f.serves && same(f.follows(), "ml-stack"));
+    assert(f.found && f.serves);
 
-    // 「[Opus 5.5] Found, and following nothing.」
+    // 「[Fable 5.2] Found, and not served.」
     drop("c.pbt");
     assert(followedIn(dir.ptr, f, why) && f.found && !f.serves);
 
     // 「[Opus 5.5] Two files that disagree: the Error names the second file and its line.」
-    put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  serve {\n    follows: \"ml-stack\"\n  }\n}\n");
-    put("d.pbt", "\nproject {\n  origin: \"Ground-Institute/mycelia\"\n  serve {\n    follows: \"main\"\n  }\n}\n");
+    put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  path: \"/src/mycelia\"\n}\n");
+    put("d.pbt", "\nproject {\n  origin: \"Ground-Institute/mycelia\"\n  path: \"/b\"\n}\n");
     assert(!followedIn(dir.ptr, f, why));
     char[512] want = 0;
     auto n = snprintf(want.ptr, want.length, "%s/d.pbt:2 was not read", dir.ptr);
     assert(same(why.title, want[0 .. n]), why.title);
-    assert(same(why.why, "two blocks of one origin say different follows"), why.why);
+    assert(same(why.why, "two blocks of one origin say different paths"), why.why);
     why.release();
 
     // 「[Opus 5.5] Something named .pbt that is no file is refused before it is opened: a fifo」
