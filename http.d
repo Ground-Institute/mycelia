@@ -2,13 +2,14 @@ module http;
 
 // The buffer, from where it is defined rather than through the store: nothing
 // about making a request needs the schema, the controls, or what a hook wrote.
+import sacred_error : SacredError;
 import zbuf : ZBuf;
 
 // Everything over HTTP goes through libcurl, in this process. It was the curl
 // program behind a pipe, which cost a fork per request, put the token and the
 // body in files under /tmp, and told every failure there is as "0, no answer".
-// Written against libcurl 8.18.0 and read again against 8.22.0, the one flake.lock
-// pins; the numbers below are read off its curl.h, not remembered.
+// 「[Fable 5.2] Written against libcurl 8.18.0 and read again against 8.22.0, the one flake.lock」
+// 「[Fable 5.2] pins; the numbers below are read off its curl.h, not remembered.」
 
 extern (C) {
     void* curl_easy_init();
@@ -120,6 +121,24 @@ struct Held {
     private Sink sink;
     private char[CURL_ERROR_SIZE] errBuf = 0;
     private void* headers;
+    // 「[Fable 5.2] Why it went unsigned, kept with the request: one out in mycelia's loop」
+    // 「[Fable 5.2] (asks.d) is settled into another Http than the one it was dressed with.」
+    private char[CURL_ERROR_SIZE] unsignedBuf = 0;
+    private size_t unsignedLen;
+}
+
+// 「[Opus 5.5] The Error in the request's own words for why.」
+private void sayError(ref Http r, ref const SacredError e) {
+    import signed : putError;
+    static struct Into {
+        Http* r;
+        void put(const(char)[] s) {
+            foreach (c; s) if (r.whyLen < r.whyBuf.length) r.whyBuf[r.whyLen++] = c;
+        }
+    }
+    r.whyLen = 0;
+    auto into = Into(&r);
+    putError(into, e);
 }
 
 private void sayInto(ref Http r, const(char)[] s) {
@@ -134,8 +153,8 @@ bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] 
            const(char)[] token, bool signs, const(char)[] contentType,
            char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
            const(char)* key = null, const(char)[] audience = null) {
-    // libcurl reads C strings, and a slice carries no terminator. It copies
-    // each as it is set, so these are free again when this returns.
+    // 「[Fable 5.2] libcurl reads C strings, and a slice carries no terminator. It copies」
+    // 「[Fable 5.2] each as it is set, so these are free again when this returns.」
     __gshared ZBuf urlZ, protoZ, authZ, typeZ;
     if (url.length + 1 >= urlZ.data.length) {
         r.code = -1;
@@ -148,7 +167,14 @@ bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] 
     protoZ.put(protocols);
 
     import signed : authLine;
-    authLine(authZ, url, token, signs, key, audience);
+    // 「[Opus 5.5] A request that could not be signed goes without a signature, and says why.」
+    SacredError unsigned;
+    scope (exit) unsigned.release();
+    if (!authLine(authZ, url, token, signs, unsigned, key, audience)) {
+        sayError(r, unsigned);
+        held.unsignedLen = r.whyLen;
+        foreach (i; 0 .. r.whyLen) held.unsignedBuf[i] = r.whyBuf[i];
+    }
     if (authZ.len > 0) held.headers = curl_slist_append(held.headers, authZ.ptr());
     if (isPost && contentType.length > 0) {
         typeZ.reset();
@@ -198,6 +224,9 @@ bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] 
 // 「[Fable 5.2] What the request came to, once libcurl says its transfer ended with `code`.」
 void settle(void* h, int code, ref Held held, ref Http r) {
     r.code = code;
+    // 「[Fable 5.2] Said first, as dress said it: what libcurl has to say of a transfer that」
+    // 「[Fable 5.2] failed comes after and stands in its place.」
+    if (held.unsignedLen > 0) sayInto(r, held.unsignedBuf[0 .. held.unsignedLen]);
     long status = 0;
     curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
     r.status = cast(int) status;
@@ -229,7 +258,7 @@ void settle(void* h, int code, ref Held held, ref Http r) {
     }
 }
 
-// One request, waited for here.
+// 「[Fable 5.2] One request, waited for here.」
 private Http perform(const(char)[] url, const(char)[] body_, bool isPost,
                      const(char)[] token, bool signs, const(char)[] contentType,
                      char[] dest, int timeoutSec, const(char)[] protocols, Abort abort = Abort.init,
@@ -317,7 +346,9 @@ private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const
     void* headers = null;
     scope (exit) if (headers !is null) curl_slist_free_all(headers);
     import signed : authLine;
-    authLine(authZ, url, token, signs);
+    SacredError unsigned;
+    scope (exit) unsigned.release();
+    if (!authLine(authZ, url, token, signs, unsigned)) sayError(r, unsigned);
     if (authZ.len > 0) headers = curl_slist_append(headers, authZ.ptr());
 
     char[CURL_ERROR_SIZE] errBuf = 0;

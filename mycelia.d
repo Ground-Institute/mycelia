@@ -109,12 +109,22 @@ private struct Passing {
     size_t at;        // how far into the items the walk is
     size_t objStart, objEnd;
     size_t p;         // of passPath, where the item being asked for is whole
+    // "make it so the system cannot lie"
+    // 「[Fable 5.2] How many items on the row this pass did not hand on, and why the first was」
+    // 「[Fable 5.2] not: drawn on the row and said in the log, where it was passed over in silence.」
+    int lost;
+    const(char)[] lostWhy;
+}
+
+private void lose(const(char)[] why) {
+    passing.lost++;
+    if (passing.lostWhy.length == 0) passing.lostWhy = why;
 }
 
 private __gshared Passing passing;
 private __gshared char[8192] passLine = void;
-// fetchThen answers out of one buffer, and each item's detail is asked into
-// it: the items are copied out first, or they are walked while overwritten.
+// 「[Fable 5.2] fetchThen answers out of one buffer, and each item's detail is asked into」
+// 「[Fable 5.2] it: the items are copied out first, or they are walked while overwritten.」
 private __gshared char[65536] passItems = void;
 private __gshared char[512] passPath = void;
 
@@ -165,9 +175,9 @@ private void rowAnswered(Answer answer) {
         // The node answered, so it can be asked what it left for this token,
         // and each deploy is drawn on its plugin's name.
         //
-        // Asked for as the row's own token. The node files news under the person
-        // a token speaks for, so what the ground token's push earned is found by
-        // this one; the ground token itself cannot read the row.
+        // 「[Fable 5.2] Asked for as the row's own token. The node files news under the person」
+        // 「[Fable 5.2] a token speaks for, so what the ground token's push earned is found by」
+        // 「[Fable 5.2] this one; the ground token itself cannot read the row.」
         Answer notAsked;
         if (!fetchThen(home, "/am/statusline?format=json", &newsAnswered, notAsked)) newsAnswered(notAsked);
         return;
@@ -211,8 +221,8 @@ private void newsAnswered(Answer answer) {
     nextItem();
 }
 
-// The next item ground's store does not hold is asked for whole; with none
-// left, the deploys are drawn over the row and the row is kept.
+// 「[Fable 5.2] The next item ground's store does not hold is asked for whole; with none」
+// 「[Fable 5.2] left, the deploys are drawn over the row and the row is kept.」
 private void nextItem() {
     import probe : fetchThen;
     import sql : newsSeen;
@@ -224,13 +234,22 @@ private void nextItem() {
     auto body_ = passItems[0 .. passing.itemsLen];
     while (passing.news) {
         auto span = nextObject(body_, passing.at);
-        if (!span.ok) break;
+        if (!span.ok) {
+            // 「[Fable 5.2] No item left is the end. One that begins and does not end is not: it」
+            // 「[Fable 5.2] and every item after it stay on the row unread.」
+            foreach (c; body_[passing.at .. $]) if (c == '{') { lose("an item on the row does not end, so it and those after it were not read"); break; }
+            break;
+        }
         passing.at = span.end;
 
         auto obj = body_[span.start .. span.end];
         auto id = jsonString(obj, "id");
         if (id is null || id.length == 0) continue;
-        if (newsSeen(home, id)) continue;
+        const(char)[] unread;
+        if (newsSeen(home, id, unread)) {
+            if (unread.length > 0) lose(unread);
+            continue;
+        }
 
         size_t p = 0;
         foreach (c; "/am/statusline/") passPath[p++] = c;
@@ -244,23 +263,59 @@ private void nextItem() {
         passing.objEnd = span.end;
         Answer notAsked;
         if (fetchThen(home, passPath[0 .. p], &itemAnswered, notAsked)) return;
-        // Not asked: the item is not in the store, so the next pass asks for it.
+        lose("the node was not asked for an item whole");
+        // 「[Fable 5.2] Not asked: the item is not in the store, so the next pass asks for it.」
     }
 
     __gshared char[8192] over = void;
     auto on = deploysOverInto(passLine[0 .. passing.n], passing.news ? body_ : null, passing.now, over[]);
     foreach (i; 0 .. on) if (i < passLine.length) passLine[i] = over[i];
     passing.n = on < passLine.length ? on : passLine.length;
+    lostSaid();
     passKept();
+}
+
+// 「[Fable 5.2] What this pass did not hand on, first on the row, in red, and in the log each」
+// 「[Fable 5.2] time the count or the reason changes.」
+private void lostSaid() {
+    import tmux : RED, PLAIN;
+    __gshared int saidLost;
+    __gshared const(char)[] saidWhy;
+    if (passing.lost != saidLost || passing.lostWhy != saidWhy) {
+        import core.stdc.stdio : fprintf, stderr;
+        if (passing.lost > 0)
+            fprintf(stderr, "mycelia: %d on the row not handed on: %.*s\n", passing.lost, cast(int) passing.lostWhy.length, passing.lostWhy.ptr);
+        else fprintf(stderr, "mycelia: everything on the row is handed on again\n");
+        saidLost = passing.lost;
+        saidWhy = passing.lostWhy;
+    }
+    if (passing.lost == 0) return;
+    __gshared char[8192] row = void;
+    size_t o = 0;
+    void put(const(char)[] t) { foreach (c; t) if (o < row.length) row[o++] = c; }
+    put(RED);
+    char[12] digits = void;
+    size_t d = digits.length;
+    auto n = passing.lost;
+    do { digits[--d] = cast(char) ('0' + n % 10); n /= 10; } while (n > 0);
+    put(digits[d .. $]);
+    put(" not handed on: ");
+    put(passing.lostWhy);
+    put(PLAIN);
+    put("  ");
+    put(passLine[0 .. passing.n]);
+    foreach (i; 0 .. o) passLine[i] = row[i];
+    passing.n = o;
 }
 
 private void itemAnswered(Answer whole) {
     import qntx : State;
     if (whole.state == State.ok) leaveItem(whole.body_);
+    else lose("the node did not give an item whole");
     nextItem();
 }
 
-// One item of news, whole, left in ground's store for the session it is for.
+// 「[Fable 5.2] One item of news, whole, left in ground's store for the session it is for.」
 private void leaveItem(const(char)[] whole) {
     import sql : leaveNews;
     import json : jsonString;
@@ -274,9 +329,9 @@ private void leaveItem(const(char)[] whole) {
     auto repo = jsonString(whole, "repo");
 
     // "AGENTS CAN TALK TO EACH OTHER BY THEIR NAME"
-    // What is said to a name is the session's that keeps the name. No
-    // session here keeps it: it is another machine's, and is left on the
-    // row for that machine's mycelia.
+    // 「[Fable 5.2] What is said to a name is the session's that keeps the name. No」
+    // 「[Fable 5.2] session here keeps it: it is another machine's, and is left on the」
+    // 「[Fable 5.2] row for that machine's mycelia.」
     auto to = jsonString(whole, "to");
     __gshared char[128] keeper = void;
     if ((session is null || session.length == 0) && to !is null && to.length > 0) {
@@ -286,11 +341,11 @@ private void leaveItem(const(char)[] whole) {
         session = keeper[0 .. kept];
     }
 
-    // What sky speaks: the conclusion, where, and the run to open.
-    // Decoded once here, because leaveNews encodes it again for the row.
-    // As long as the store keeps (sql.d NEWS_BYTES): a message cut at
-    // 1 KiB here reached Tether ending at point 4 of 4. One longer still
-    // is said to be, with where it is whole, and is never cut quietly.
+    // 「[Fable 5.2] What sky speaks: the conclusion, where, and the run to open.」
+    // 「[Fable 5.2] Decoded once here, because leaveNews encodes it again for the row.」
+    // 「[Fable 5.2] As long as the store keeps (sql.d NEWS_BYTES): a message cut at」
+    // 「[Fable 5.2] 1 KiB here reached Tether ending at point 4 of 4. One longer still」
+    // 「[Fable 5.2] is said to be, with where it is whole, and is never cut quietly.」
     import json : jsonUnescapeInto;
     import sql : NEWS_BYTES;
     __gshared char[NEWS_BYTES] detail = void;
@@ -315,8 +370,8 @@ private void leaveItem(const(char)[] whole) {
         put(" on the node");
     }
 
-    // A null slice is empty: no session names the project, no repo is none.
-    leaveNews(home, id, session, repo, detail[0 .. d]);
+    // 「[Fable 5.2] A null slice is empty: no session names the project, no repo is none.」
+    if (!leaveNews(home, id, session, repo, detail[0 .. d])) lose("ground's store did not take a message");
 }
 
 private void passKept() {
@@ -830,7 +885,8 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
     import core.sys.posix.fcntl : open, O_RDONLY;
     import core.sys.posix.unistd : read, close;
     import json : jsonString;
-    import signed : keptKey, putDID;
+    import sacred_error : SacredError;
+    import signed : keptKey, putDID, putError;
     size_t o = 0;
     void put(const(char)[] t) { foreach (c; t) if (o < dest.length) dest[o++] = c; }
     auto session = jsonString(body_, "session");
@@ -839,10 +895,18 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
     size_t k = 0;
     foreach (part; [home, "/.qntx/sessions/", session, "/key"])
         foreach (c; part) if (k + 1 < keyPath.length) keyPath[k++] = c;
-    auto key = keptKey(keyPath.ptr);
-    if (!key.held) { put("0\nground keeps no key for this session"); return o; }
+    SacredError unkept;
+    scope (exit) unkept.release();
+    auto key = keptKey(keyPath.ptr, unkept);
+    if (!key.held) {
+        ZBuf why;
+        putError(why, unkept);
+        put("0\nground keeps no key for this session: ");
+        put(why.slice());
+        return o;
+    }
     ZBuf did;
-    putDID(did, key.public_[]);
+    putDID(did, key.public_);
     char[512] kept = 0;
     auto cp = collectedPathInto(home, kept[]);
     put("200\n");
