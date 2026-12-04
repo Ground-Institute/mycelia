@@ -109,6 +109,16 @@ private struct Passing {
     size_t at;        // how far into the items the walk is
     size_t objStart, objEnd;
     size_t p;         // of passPath, where the item being asked for is whole
+    // "make it so the system cannot lie"
+    // 「[Fable 5.2] How many items on the row this pass did not hand on, and why the first was」
+    // 「[Fable 5.2] not: drawn on the row and said in the log, where it was passed over in silence.」
+    int lost;
+    const(char)[] lostWhy;
+}
+
+private void lose(const(char)[] why) {
+    passing.lost++;
+    if (passing.lostWhy.length == 0) passing.lostWhy = why;
 }
 
 private __gshared Passing passing;
@@ -224,13 +234,22 @@ private void nextItem() {
     auto body_ = passItems[0 .. passing.itemsLen];
     while (passing.news) {
         auto span = nextObject(body_, passing.at);
-        if (!span.ok) break;
+        if (!span.ok) {
+            // 「[Fable 5.2] No item left is the end. One that begins and does not end is not: it」
+            // 「[Fable 5.2] and every item after it stay on the row unread.」
+            foreach (c; body_[passing.at .. $]) if (c == '{') { lose("an item on the row does not end, so it and those after it were not read"); break; }
+            break;
+        }
         passing.at = span.end;
 
         auto obj = body_[span.start .. span.end];
         auto id = jsonString(obj, "id");
         if (id is null || id.length == 0) continue;
-        if (newsSeen(home, id)) continue;
+        const(char)[] unread;
+        if (newsSeen(home, id, unread)) {
+            if (unread.length > 0) lose(unread);
+            continue;
+        }
 
         size_t p = 0;
         foreach (c; "/am/statusline/") passPath[p++] = c;
@@ -244,6 +263,7 @@ private void nextItem() {
         passing.objEnd = span.end;
         Answer notAsked;
         if (fetchThen(home, passPath[0 .. p], &itemAnswered, notAsked)) return;
+        lose("the node was not asked for an item whole");
         // 「[Fable 5.2] Not asked: the item is not in the store, so the next pass asks for it.」
     }
 
@@ -251,12 +271,47 @@ private void nextItem() {
     auto on = deploysOverInto(passLine[0 .. passing.n], passing.news ? body_ : null, passing.now, over[]);
     foreach (i; 0 .. on) if (i < passLine.length) passLine[i] = over[i];
     passing.n = on < passLine.length ? on : passLine.length;
+    lostSaid();
     passKept();
+}
+
+// 「[Fable 5.2] What this pass did not hand on, first on the row, in red, and in the log each」
+// 「[Fable 5.2] time the count or the reason changes.」
+private void lostSaid() {
+    import tmux : RED, PLAIN;
+    __gshared int saidLost;
+    __gshared const(char)[] saidWhy;
+    if (passing.lost != saidLost || passing.lostWhy != saidWhy) {
+        import core.stdc.stdio : fprintf, stderr;
+        if (passing.lost > 0)
+            fprintf(stderr, "mycelia: %d on the row not handed on: %.*s\n", passing.lost, cast(int) passing.lostWhy.length, passing.lostWhy.ptr);
+        else fprintf(stderr, "mycelia: everything on the row is handed on again\n");
+        saidLost = passing.lost;
+        saidWhy = passing.lostWhy;
+    }
+    if (passing.lost == 0) return;
+    __gshared char[8192] row = void;
+    size_t o = 0;
+    void put(const(char)[] t) { foreach (c; t) if (o < row.length) row[o++] = c; }
+    put(RED);
+    char[12] digits = void;
+    size_t d = digits.length;
+    auto n = passing.lost;
+    do { digits[--d] = cast(char) ('0' + n % 10); n /= 10; } while (n > 0);
+    put(digits[d .. $]);
+    put(" not handed on: ");
+    put(passing.lostWhy);
+    put(PLAIN);
+    put("  ");
+    put(passLine[0 .. passing.n]);
+    foreach (i; 0 .. o) passLine[i] = row[i];
+    passing.n = o;
 }
 
 private void itemAnswered(Answer whole) {
     import qntx : State;
     if (whole.state == State.ok) leaveItem(whole.body_);
+    else lose("the node did not give an item whole");
     nextItem();
 }
 
@@ -316,7 +371,7 @@ private void leaveItem(const(char)[] whole) {
     }
 
     // 「[Fable 5.2] A null slice is empty: no session names the project, no repo is none.」
-    leaveNews(home, id, session, repo, detail[0 .. d]);
+    if (!leaveNews(home, id, session, repo, detail[0 .. d])) lose("ground's store did not take a message");
 }
 
 private void passKept() {
