@@ -1,5 +1,7 @@
 module mycelia;
 
+import std.json : JSONValue, JSONType, parseJSON;
+
 // "so, why would the part that asks the node, not be able to be its own tiny binary"
 //
 // mycelia is the one process on a machine that asks the node. Each pass it
@@ -106,8 +108,6 @@ private struct Passing {
     size_t n;         // of passLine, the row as it will be kept
     bool news;        // the node said its items, held in passItems
     size_t itemsLen;
-    size_t at;        // how far into the items the walk is
-    size_t objStart, objEnd;
     size_t p;         // of passPath, where the item being asked for is whole
     // "make it so the system cannot lie"
     // 「[Fable 5.2] How many items on the row this pass did not hand on, and why the first was」
@@ -209,16 +209,40 @@ private void rowAnswered(Answer answer) {
 // the whole of it, which is where the session it is for is named.
 private void newsAnswered(Answer answer) {
     import qntx : State;
-    import statusline : itemsAt;
     import tmux : isJson;
+    rowItems = null;
+    rowAt = 0;
     if (answer.state == State.ok && isJson(answer.body_)) {
         size_t n = 0;
         foreach (c; answer.body_) { if (n >= passItems.length) break; passItems[n++] = c; }
         passing.itemsLen = n;
         passing.news = true;
-        passing.at = itemsAt(passItems[0 .. n]);
+        try {
+            auto row = parseJSON(answer.body_);
+            if (row.type == JSONType.object)
+                if (auto items = "items" in row.objectNoRef)
+                    if (items.type == JSONType.array) rowItems = items.arrayNoRef;
+        } catch (Exception e) {
+            lose("the row does not read as JSON, so nothing on it was read");
+        }
     }
     nextItem();
+}
+
+// "its not even like it needs to be -betterC"
+// 「[Fable 5.2] The items the node said this pass, as D's own JSON reader read them: mycelia」
+// 「[Fable 5.2] walked the row by counting braces, and a brace in what a message said ended the」
+// 「[Fable 5.2] walk (2026-12-03). Which item is next, and which is being asked for whole.」
+private __gshared JSONValue[] rowItems;
+private __gshared size_t rowAt;
+private __gshared size_t rowAsked;
+
+// 「[Fable 5.2] What an object says under a key, when that is text; else nothing.」
+private const(char)[] textOf(ref JSONValue v, string key) {
+    if (v.type != JSONType.object) return null;
+    if (auto said = key in v.objectNoRef)
+        if (said.type == JSONType.string) return said.str;
+    return null;
 }
 
 // 「[Fable 5.2] The next item ground's store does not hold is asked for whole; with none」
@@ -226,25 +250,14 @@ private void newsAnswered(Answer answer) {
 private void nextItem() {
     import probe : fetchThen;
     import sql : newsSeen;
-    import json : jsonString;
-    import statusline : nextObject;
     import tmux : deploysOverInto;
 
     auto home = passing.home;
     auto body_ = passItems[0 .. passing.itemsLen];
-    while (passing.news) {
-        auto span = nextObject(body_, passing.at);
-        if (!span.ok) {
-            // 「[Fable 5.2] No item left is the end. One that begins and does not end is not: it」
-            // 「[Fable 5.2] and every item after it stay on the row unread.」
-            foreach (c; body_[passing.at .. $]) if (c == '{') { lose("an item on the row does not end, so it and those after it were not read"); break; }
-            break;
-        }
-        passing.at = span.end;
-
-        auto obj = body_[span.start .. span.end];
-        auto id = jsonString(obj, "id");
-        if (id is null || id.length == 0) continue;
+    while (passing.news && rowAt < rowItems.length) {
+        auto index = rowAt++;
+        auto id = textOf(rowItems[index], "id");
+        if (id.length == 0) continue;
         const(char)[] unread;
         if (newsSeen(home, id, unread)) {
             if (unread.length > 0) lose(unread);
@@ -259,8 +272,7 @@ private void nextItem() {
             passPath[p++] = c;
         }
         passing.p = p;
-        passing.objStart = span.start;
-        passing.objEnd = span.end;
+        rowAsked = index;
         Answer notAsked;
         if (fetchThen(home, passPath[0 .. p], &itemAnswered, notAsked)) return;
         lose("the node was not asked for an item whole");
@@ -318,23 +330,27 @@ private void itemAnswered(Answer whole) {
 // 「[Fable 5.2] One item of news, whole, left in ground's store for the session it is for.」
 private void leaveItem(const(char)[] whole) {
     import sql : leaveNews;
-    import json : jsonString;
 
     auto home = passing.home;
-    auto obj = passItems[passing.objStart .. passing.objEnd];
     auto path = passPath[0 .. passing.p];
-    auto id = jsonString(obj, "id");
+    JSONValue said;
+    try said = parseJSON(whole);
+    catch (Exception e) {
+        lose("the node gave an item whole that does not read as JSON");
+        return;
+    }
+    auto id = textOf(rowItems[rowAsked], "id");
 
-    auto session = jsonString(whole, "session");
-    auto repo = jsonString(whole, "repo");
+    auto session = textOf(said, "session");
+    auto repo = textOf(said, "repo");
 
     // "AGENTS CAN TALK TO EACH OTHER BY THEIR NAME"
     // 「[Fable 5.2] What is said to a name is the session's that keeps the name. No」
     // 「[Fable 5.2] session here keeps it: it is another machine's, and is left on the」
     // 「[Fable 5.2] row for that machine's mycelia.」
-    auto to = jsonString(whole, "to");
+    auto to = textOf(said, "to");
     __gshared char[128] keeper = void;
-    if ((session is null || session.length == 0) && to !is null && to.length > 0) {
+    if (session.length == 0 && to.length > 0) {
         import named : sessionKeeping;
         auto kept = sessionKeeping(home, to, keeper[]);
         if (kept == 0) return;
@@ -342,26 +358,20 @@ private void leaveItem(const(char)[] whole) {
     }
 
     // 「[Fable 5.2] What sky speaks: the conclusion, where, and the run to open.」
-    // 「[Fable 5.2] Decoded once here, because leaveNews encodes it again for the row.」
     // 「[Fable 5.2] As long as the store keeps (sql.d NEWS_BYTES): a message cut at」
     // 「[Fable 5.2] 1 KiB here reached Tether ending at point 4 of 4. One longer still」
     // 「[Fable 5.2] is said to be, with where it is whole, and is never cut quietly.」
-    import json : jsonUnescapeInto;
     import sql : NEWS_BYTES;
     __gshared char[NEWS_BYTES] detail = void;
     size_t d = 0;
     bool full = false;
     void put(const(char)[] s) { foreach (c; s) { if (d < detail.length) detail[d++] = c; else full = true; } }
-    void putDecoded(const(char)[] raw) {
-        if (raw.length > detail.length - d) full = true;
-        d += jsonUnescapeInto(raw, detail[d .. $]);
-    }
-    auto name = jsonString(obj, "name");
-    auto note = jsonString(obj, "note");
-    if (name is null) put("news"); else putDecoded(name);
-    if (note !is null && note.length > 0) { put(": "); putDecoded(note); }
-    auto url = jsonString(whole, "url");
-    if (url !is null && url.length > 0) { put(" "); putDecoded(url); }
+    auto name = textOf(rowItems[rowAsked], "name");
+    auto note = textOf(rowItems[rowAsked], "note");
+    if (name.length == 0) put("news"); else put(name);
+    if (note.length > 0) { put(": "); put(note); }
+    auto url = textOf(said, "url");
+    if (url.length > 0) { put(" "); put(url); }
     if (full) {
         d = 0;
         full = false;
