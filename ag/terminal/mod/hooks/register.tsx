@@ -53,8 +53,8 @@ export const register: Register = on => {
     return next(e)
   })
   on('ui.render', { component: 'Pane', requestId: GROUND }, async ($, e) => {
-    const { Box } = $.ui.resolve(e)
-    return <Box />
+    const { Text } = $.ui.resolve(e)
+    return <Text>the ground pane</Text>
   })
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
     const { Client } = $.ui.resolve(e)
