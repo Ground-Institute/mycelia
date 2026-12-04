@@ -84,20 +84,23 @@ enum TICKET = "spent the door's ticket at";
 // 「[Fable 5.2] or, for the door's ticket, as nobody. It is started in mycelia's loop (asks.d),」
 // 「[Fable 5.2] and `done` is handed laye's answer when it ends; the loop waits for neither.」
 // 「[Fable 5.2] False, with mycelia's own Error of why, when it was not started.」
+// 「[Fable 5.2] `named` is what an Error says was asked, where the url itself is not to be」
+// 「[Fable 5.2] written down.」
 bool askLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson, char[] dest, int seconds,
-             Done done, void* who, out SacredError failed) {
+             Done done, void* who, out SacredError failed, const(char)[] named = null) {
+    if (named is null) named = url;
     import asks : askAs;
     import http : ToNode;
     import refused : ownError;
     __gshared zbuf.ZBuf why;
     why.reset();
     if (asThePerson && !takeSession(why)) {
-        failed = ownError(url, "the person's session was not taken out of the Keychain", why.slice());
+        failed = ownError(named, "the person's session was not taken out of the Keychain", why.slice());
         return false;
     }
     const(char)[] token = asThePerson ? session[0 .. sessionLen] : null;
     if (askAs(url, post, body_, token, false, ToNode(), dest, seconds, done, who)) return true;
-    failed = ownError(url, "laye was not asked", "mycelia has as many asks out as it holds");
+    failed = ownError(named, "laye was not asked", "mycelia has as many asks out as it holds");
     return false;
 }
 
@@ -133,18 +136,18 @@ const(char)[] statusText(int status, ref char[16] into) {
     return into[0 .. n < 0 ? 0 : n];
 }
 
-// How much snprintf put into a buffer that holds cap.
+// 「[Fable 5.2] How much snprintf put into a buffer that holds cap.」
 private size_t putLen(int n, size_t cap) {
     if (n < 0) return 0;
     return n >= cap ? cap - 1 : n;
 }
 
-// What mycelia answers a caller it held while laye or the person was asked.
+// 「[Fable 5.2] What mycelia answers a caller it held while laye or the person was asked.」
 private __gshared Reply later;
 
 enum PRESS_BYTES = 65536;
 
-// A press out at laye, and ag's connection held for its answer.
+// 「[Fable 5.2] A press out at laye, and ag's connection held for its answer.」
 private struct PressOut {
     bool out_;
     int client = -1;
@@ -456,7 +459,7 @@ bool pair(int client, ref Reply reply) {
     return true;
 }
 
-// The person answered: ag is given its secret, or why not.
+// 「[Fable 5.2] The person answered: ag is given its secret, or why not.」
 void pairTurn() {
     import core.atomic : atomicLoad, atomicStore;
     import mycelia : keepSecret;
@@ -526,16 +529,16 @@ private void keepNotCollected(long now, ref SacredError failed) {
     free(text.ptr);
 }
 
-void collects(const(char)[] home, long now) {
+bool collects(const(char)[] home, long now) {
     import refused : ownError;
     import mycelia : collectedPathInto;
     import pushed : live;
-    // laye says each change as it happens while its watch is held.
-    if (live()) return;
+    // 「[Fable 5.2] laye says each change as it happens while its watch is held.」
+    if (live()) return true;
     // 「[Fable 5.2] One ask at a time: laye is asked again when it has answered the last.」
-    if (collectsOut) return;
+    if (collectsOut) return false;
     __gshared char[512] path = void;
-    if (collectedPathInto(home, path[]) == 0) return;
+    if (collectedPathInto(home, path[]) == 0) return true;
     auto url = collectsUrl();
     SacredError failed;
     // 「[Opus 5.5] A session the person did not let out is not asked for again every few」
@@ -547,11 +550,12 @@ void collects(const(char)[] home, long now) {
         collectsAt = now;
         if (askLaye(false, url, null, true, collectsGot[], 30, &collectsAnswered, null, failed)) {
             collectsOut = true;
-            return;
+            return true;
         }
         if (sessionLen == 0) takeRefused = true;
     }
     keepNotCollected(now, failed);
+    return true;
 }
 
 private void collectsAnswered(ref const Http r, void*) {
@@ -592,6 +596,13 @@ private __gshared char[8192] doorGot = void;
 // 「[Opus 5.5] As large as an Error with the node's whole answer in it.」
 private __gshared Reply doorSaid;
 
+// 「[Fable 5.2] Where the ticket is spent, without the ticket: what is said of the door is」
+// 「[Fable 5.2] written beside the row, and a ticket not yet spent buys the session.」
+private const(char)[] doorNamed() {
+    foreach (i, c; doorAt[0 .. doorAtLen]) if (c == '?') return doorAt[0 .. i];
+    return doorAt[0 .. doorAtLen];
+}
+
 bool door(const(char)[] url, int client, ref Reply reply) {
     import probe : host, laye;
     if (doorClient >= 0) {
@@ -609,7 +620,7 @@ bool door(const(char)[] url, int client, ref Reply reply) {
     }
     doorAtLen = laye() !is null ? resultUrlInto(laye(), ticket, doorAt[], true) : resultUrlInto(host(), ticket, doorAt[]);
     SacredError failed;
-    if (!askLaye(false, doorAt[0 .. doorAtLen], null, false, doorGot[], 30, &doorAnswered, null, failed)) {
+    if (!askLaye(false, doorAt[0 .. doorAtLen], null, false, doorGot[], 30, &doorAnswered, null, failed, doorNamed())) {
         import refused : kept;
         import core.stdc.stdlib : free;
         doorSaid.put("0\n");
@@ -634,14 +645,14 @@ private void doorAnswered(ref const Http r, void*) {
         write(doorClient, doorSaid.ptr(), doorSaid.len);
         close(doorClient);
         doorClient = -1;
-        // A session the door just collected is read with at once.
+        // 「[Fable 5.2] A session the door just collected is read with at once.」
         pressWasMade();
     }
     int status;
     const(char)[] body_;
     SacredError failed;
     char[16] statusAt = 0;
-    if (!laid(r, doorAt[0 .. doorAtLen], TICKET, doorGot[], status, body_, failed)) {
+    if (!laid(r, doorNamed(), TICKET, doorGot[], status, body_, failed)) {
         // 「[Opus 5.5] What was not done is said as its Error, which mycelia connect reads as one.」
         import refused : kept;
         import core.stdc.stdlib : free;
@@ -853,6 +864,29 @@ extern (C) int main(int argc, char** argv) {
             // system opening the door's url, and hands it over.
             auto fd = running(h[0 .. hl]);
             if (fd >= 0) return handOver(fd);
+            // "say it wants to request a grant, like k does"
+            // "why would i not be able to see q grant requests here on the ag on this machine from q?"
+            // 「[Fable 5.2] mycelia asks the node as a key of its own (signed.d), and only read one:」
+            // 「[Fable 5.2] on q, which keeps none (2026-12-03), it would have asked nothing. Where」
+            // 「[Fable 5.2] the machine keeps no key, one is made here, once. The node holds nothing」
+            // 「[Fable 5.2] for a key just made, and that is what the person is asked to admit.」
+            // 「[Fable 5.2] A key that is kept is never written over.」
+            {
+                import said : said;
+                import signed : keyFile, keptKey, keepKey, putDID;
+                if (!keptKey(keyFile()).held) {
+                    auto made = keepKey(keyFile());
+                    zbuf.ZBuf did;
+                    did.reset();
+                    if (made.held) {
+                        putDID(did, made.public_[]);
+                        said("mycelia: this machine kept no key, so one was made at ~/.qntx/key: %.*s\n",
+                            cast(int) did.len, did.ptr());
+                    } else {
+                        said("mycelia: this machine keeps no key mycelia can sign with, and none could be made at ~/.qntx/key\n");
+                    }
+                }
+            }
             // The seed kept before presses were made in the session goes,
             // said in mycelia's log when it went or could not.
             auto st = touch_forget_seed();
