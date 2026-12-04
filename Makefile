@@ -20,7 +20,7 @@ else
 
 # "so, why would the part that asks the node, not be able to be its own tiny binary"
 # "its not even like it needs to be -betterC"
-# D whole, with its runtime: the modules below and what they link.
+# 「[Fable 5.2] D whole, with its runtime: the modules below and what they link.」
 SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d \
           http.d asks.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium
