@@ -27,7 +27,9 @@ export type View = { open?: string; armed?: { id: string; at: number }; moving?:
   // 「[Opus 5.5] The pull requests [merge] was pressed on once, by key: drawn green.」
   merging?: Record<string, true>
   // 「[Opus 5.5] The pull request whose checks are listed, by its key.」
-  checks?: string }
+  checks?: string
+  // 「[Opus 5.5] Whether the pane ⏚ opens is open: ⏚ is bright while it is.」
+  ground?: true }
 
 // What `ground collected json` last said for this session: the lines it
 // holds, or, when it is no answer of the node's, what went wrong (ok false).

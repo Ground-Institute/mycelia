@@ -4,6 +4,7 @@ import type { View } from '../types'
 import { pills } from './pill'
 import { heldOf, toItsEnd } from './end'
 import { heightOf } from './band'
+import { GROUND, groundPressed } from './ground'
 import { SITUATION } from './situation'
 
 // "i am not following, is the test realistic or not?"
@@ -13,6 +14,8 @@ import { SITUATION } from './situation'
 // 「[Opus 5.5] the status line says each press, numbered, so the check reads what was pressed.」
 let view: View = SITUATION.view
 let n = 0
+// 「[Opus 5.5] The band's width, as the engine said it when it last drew.」
+let width = 0
 
 const drawn = () => pills({
   lines: SITUATION.lines,
@@ -30,19 +33,32 @@ const drawn = () => pills({
   decided: [],
   pull: () => undefined,
   open: () => undefined,
+  width,
+  ground: () => undefined,
 })
 
 export const register: Register = on => {
   on('ui.message', async ($, e, next) => {
     const key = (e.data as { press?: string }).press
     if (key === undefined) return next(e)
+    // 「[Opus 5.5] As ag's ⏚ press does: the pane opened or closed (ground.ts).」
+    if (key === 'ground') await groundPressed($, view.ground === true, open => { view = { ...view, ground: open ? true : undefined } }, why => $.ui.status(why))
     // 「[Opus 5.5] As ag's pill press does: open it, or put it to rest.」
     if (key.startsWith('pill:')) view = view.open === key.slice(5) ? {} : { open: key.slice(5) }
     $.ui.status(`press ${++n}: ${key}`)
     return next(e)
   })
+  on('ui.close', async ($, e, next) => {
+    if (e.id === GROUND) view = { ...view, ground: undefined }
+    return next(e)
+  })
+  on('ui.render', { component: 'Pane', requestId: GROUND }, async ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
     const { Client } = $.ui.resolve(e)
+    width = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const { rows } = drawn()
     // 「[Opus 5.5] As ag's own register.tsx does: the band's window to its end when what it holds changed.」
     const high = heightOf(rows)
