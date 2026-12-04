@@ -35,12 +35,13 @@ door.o: door.m
 touch_none.o: touch_none.c
 	$(CC) -c -o $@ touch_none.c
 # "maybe that should just be the thing that owns this actually,"
-# 「[Fable 5.2] The machine, as its kernel says it (machine_mac.c), and on a machine whose kernel」
-# 「[Fable 5.2] mycelia does not read yet, as k's, every part said unread (machine_none.c).」
+# "the linux reading is actually important"
+# 「[Fable 5.2] The machine, as its kernel says it: the Mac's (machine_mac.c), and Linux's, as k's」
+# 「[Fable 5.2] and q's (machine_linux.c).」
 machine_mac.o: machine_mac.c
 	clang -c -o $@ machine_mac.c
-machine_none.o: machine_none.c
-	$(CC) -c -o $@ machine_none.c
+machine_linux.o: machine_linux.c
+	$(CC) -c -o $@ machine_linux.c
 machine_weight.o: machine_weight.c
 	$(CC) -c -o $@ machine_weight.c
 ifeq ($(shell uname -s),Darwin)
@@ -49,7 +50,7 @@ MACHINE_LIBS = -L-framework -LIOKit -L-framework -LCoreFoundation
 OWN = touch.o door.o $(MACHINE)
 OWN_LIBS = -L-framework -LSecurity -L-framework -LCoreFoundation -L-framework -LAppKit -L-framework -LFoundation -L-framework -LLocalAuthentication -L-framework -LIOKit
 else
-MACHINE = machine_none.o
+MACHINE = machine_linux.o
 MACHINE_LIBS =
 OWN = touch_none.o $(MACHINE)
 OWN_LIBS =

@@ -7,7 +7,7 @@ module machine;
 // "Net also means throughput"
 //
 // 「[Fable 5.2] mycelia reads the machine it runs on, once each pass, from the kernel」
-// 「[Fable 5.2] (machine_mac.c; machine_none.c where it reads none yet), and holds the last」
+// 「[Fable 5.2] (machine_mac.c on a Mac, machine_linux.c on Linux), and holds the last」
 // 「[Fable 5.2] reading here. Nothing else is written: not a file, not the node, not etcd.」
 
 // 「[Fable 5.2] What the kernel said in one reading, as the C side fills it: levels as they」
