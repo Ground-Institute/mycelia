@@ -640,6 +640,16 @@ extern (C) int main(int argc, char** argv) {
     import core.stdc.stdlib : getenv;
     import core.stdc.stdio : fputs, stderr;
 
+    // "its not even like it needs to be -betterC"
+    // 「[Fable 5.2] D's runtime is started here and ended as main leaves, so what mycelia is」
+    // 「[Fable 5.2] written in from now on may be all of D.」
+    import core.runtime : rt_init, rt_term;
+    if (!rt_init()) {
+        fputs("mycelia: D's runtime did not start\n", stderr);
+        return 1;
+    }
+    scope (exit) rt_term();
+
     const(char)[] verb;
     if (argc >= 2 && argv[1] !is null) {
         size_t al = 0;

@@ -4,7 +4,7 @@ module machine_read_test;
 //
 // 「[Fable 5.2] Each part of a reading, held against what the system's own tools say of the」
 // 「[Fable 5.2] same thing at the same moment, and what a reading costs. Built and run: ldc2」
-// 「[Fable 5.2] -betterC, as mycelia is. The machine is read before and after each tool is」
+// 「[Fable 5.2] The machine is read before and after each tool is」
 // 「[Fable 5.2] asked: a counter the tool says must stand between the two, and a level near them.」
 
 import machine;
