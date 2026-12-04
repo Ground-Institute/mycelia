@@ -132,14 +132,28 @@ bool readAll(const(char)* path, ref char[] into, ref SacredError why) {
     import core.stdc.stdlib : malloc;
     import core.stdc.string : strerror, strlen;
 
+    import core.sys.posix.sys.stat : S_IFMT, S_IFREG, stat, stat_t;
+
+    // 「[Opus 5.5] Only a file is opened: a fifo would wait for a writer, and has no size.」
+    stat_t st;
+    if (stat(path, &st) != 0) {
+        auto said = strerror(errno);
+        return failed(why, "the machine's pbt was not read", said[0 .. strlen(said)], path[0 .. strlen(path)]);
+    }
+    if ((st.st_mode & S_IFMT) != S_IFREG)
+        return failed(why, "the machine's pbt was not read", "it is not a file", path[0 .. strlen(path)]);
+
     auto file = fopen(path, "rb");
     if (file is null) {
         auto said = strerror(errno);
         return failed(why, "the machine's pbt was not read", said[0 .. strlen(said)], path[0 .. strlen(path)]);
     }
     scope (exit) fclose(file);
-    fseek(file, 0, SEEK_END);
-    const size = ftell(file);
+    const size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    if (size < 0) {
+        auto said = strerror(errno);
+        return failed(why, "the machine's pbt was not read", said[0 .. strlen(said)], path[0 .. strlen(path)]);
+    }
     rewind(file);
     auto p = cast(char*) malloc(size > 0 ? size : 1);
     if (p is null) return failed(why, "the machine's pbt was not read", "there was no memory for it", path[0 .. strlen(path)]);

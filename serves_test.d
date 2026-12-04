@@ -61,6 +61,19 @@ extern (C) int main() {
     assert(same(why.why, "two blocks of one origin say different follows"), why.why);
     why.release();
 
+    // 「[Opus 5.5] Something named .pbt that is no file is refused before it is opened: a fifo」
+    // 「[Opus 5.5] would wait for a writer, and has no size to read.」
+    {
+        char[512] odd = 0;
+        snprintf(odd.ptr, odd.length, "%s/e.pbt", dir.ptr);
+        assert(mkdir(odd.ptr, octal700) == 0);
+        drop("d.pbt");
+        assert(!followedIn(dir.ptr, f, why));
+        assert(same(why.why, "it is not a file"), why.why);
+        why.release();
+        rmdir(odd.ptr);
+    }
+
     // 「[Opus 5.5] A folder that is not there is said, not taken for one that says nothing.」
     foreach (name; ["a.pbt\0", "b.pbt\0", "c.pbt\0", "d.pbt\0", "notes.txt\0"]) drop(name.ptr);
     rmdir(dir.ptr);
