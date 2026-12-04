@@ -446,18 +446,33 @@ bool collectedDue(long last, long now, bool pressed) {
 
 // The node's answer when it gave one, else what went wrong, kept with the
 // moment it was asked.
-void collectedPass(const(char)[] home, long now) {
-    import probe : fetch;
+// 「[Fable 5.2] Started here and kept when the node has answered (asks.d); one at a time.」
+private __gshared bool collecting;
+private __gshared long collectingAt;
+private __gshared const(char)[] collectingHome;
+
+bool collectedPass(const(char)[] home, long now) {
+    import probe : fetchThen, Lane;
+    if (collecting) return false;
+    collecting = true;
+    collectingAt = now;
+    collectingHome = home;
+    Answer notAsked;
+    if (!fetchThen(home, COLLECTED, &collectedAnswered, notAsked, Lane.collected)) collectedAnswered(notAsked);
+    return true;
+}
+
+private void collectedAnswered(Answer answer) {
     __gshared char[512] path = void;
-    auto n = collectedPathInto(home, path[]);
-    auto answer = fetch(home, COLLECTED);
+    auto n = collectedPathInto(collectingHome, path[]);
+    collecting = false;
     if (answer.state == State.ok) {
-        keepAt(path[0 .. n], now, answer.body_);
+        keepAt(path[0 .. n], collectingAt, answer.body_);
         return;
     }
     __gshared char[64] why = void;
     auto w = refusedInto(answer.state, answer.status, why[]);
-    keepAt(path[0 .. n], now, why[0 .. w]);
+    keepAt(path[0 .. n], collectingAt, why[0 .. w]);
 }
 
 // Written beside and moved over, so ground_tmux never reads half a row.
@@ -495,6 +510,12 @@ void keepAt(const(char)[] at, long now, const(char)[] text_) {
     auto t = keptInto(now, text_, text[]);
     auto f = fopen(&beside[0], "wb");
     if (f is null) return;
+    // 「[Fable 5.2] What mycelia keeps is its person's: nobody else on the machine reads it.」
+    {
+        import core.stdc.stdio : fileno;
+        import core.sys.posix.sys.stat : fchmod;
+        fchmod(fileno(f), 384); // 0600
+    }
     fwrite(text.ptr, 1, t, f);
     fclose(f);
     rename(&beside[0], &path[0]);
@@ -699,15 +720,39 @@ Request requestOf(const(char)[] asked) {
 
 // What makes a press in the person's session, and what collects the session
 // at the door: given by the binary that holds the session, so only mycelia's
-// own carries the Keychain. Each writes the answer to say into reply: the
-// node's status on the first line, its body after.
+// 「[Fable 5.2] own carries the Keychain.」
+//
+// "its loop can stall ?"
+// 「[Fable 5.2] Each was waited for in the loop: a press up to 60 s on laye, the door 30 s,」
+// 「[Fable 5.2] pairing until the person's finger. Nothing else was answered meanwhile, and」
+// 「[Fable 5.2] with 128 callers waiting the next was refused (l, 2026-12-03 15:29). Each is」
+// 「[Fable 5.2] handed its caller now and starts what it asks: true when the caller is its」
+// 「[Fable 5.2] own to answer and close once that ends; false when it took nothing, with」
+// 「[Fable 5.2] what to answer in reply, the status on the first line and the body after.」
 import zbuf : ZBuf;
 import refused : Reply, notPaired, refusedHere;
-alias Presses = int function(const(char)[] path, const(char)[] body_, ref Reply reply);
-alias Doors = int function(const(char)[] url, ref Reply reply);
+alias Presses = bool function(const(char)[] path, const(char)[] body_, int client, ref Reply reply);
+alias Doors = bool function(const(char)[] url, int client, ref Reply reply);
+
+// "mycelia could not ask the node: laye 401"
+// 「[Fable 5.2] A press was made in the person's session, or the door collected one: what is」
+// 「[Fable 5.2] collected is read again at once, not after the five minutes the last read waits out.」
+private __gshared bool pressMade;
+void pressWasMade() { pressMade = true; }
+
+// 「[Fable 5.2] What the binary moves along each time the loop does: an answer that came」
+// 「[Fable 5.2] from the person and not from a node (bin/mycelia.d pairTurn).」
+alias Turns = void function();
+__gshared Turns alsoTurn;
+
+// 「[Fable 5.2] How long a caller has to say what it asks, and to take its answer: one that」
+// 「[Fable 5.2] connects and says nothing held the loop for as long as it stayed.」
+enum CALLER_SECONDS = 2;
 // What is collected, asked of laye in the person's session and kept where ag
 // reads it; given by the binary that holds the session.
-alias Collects = void function(const(char)[] home, long now);
+// 「[Fable 5.2] False when it was not asked because the ask before it is still out: what」
+// 「[Fable 5.2] was wanted is then still owed, and is asked for again the next pass.」
+alias Collects = bool function(const(char)[] home, long now);
 
 // The socket, made owner-only. -1 when it could not be.
 private int listenAt(const(char)[] home) {
@@ -794,7 +839,7 @@ bool heldSecret(const(char)[] secret) {
 
 // Asks the person, with a finger, to pair ag; answers "200" and the secret,
 // or "0" and why.
-alias Pairs = int function(ref Reply reply);
+alias Pairs = bool function(int client, ref Reply reply);
 
 // "repo pills with pr per repo in it"
 // 「[Opus 5.5] What ag asks at PULLS_PATH: the open pull requests its session is part of, as」
@@ -899,21 +944,45 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
     import core.sys.posix.unistd : read, write, close;
     import core.stdc.time : time;
     auto until = time(null) + seconds;
-    bool pressed = false;
     while (true) {
         // 「[Fable 5.2] What mycelia has out at the node moves here, between the presses: an ask」
         // 「[Fable 5.2] that ended is handed to what asked it, and the wait is for either.」
+        // 「[Fable 5.2] This is the one place mycelia waits.」
         turn();
+        if (alsoTurn !is null) alsoTurn();
         auto left = until - time(null);
-        if (left <= 0) return pressed;
+        if (left <= 0) {
+            auto pressed = pressMade;
+            pressMade = false;
+            return pressed;
+        }
         auto called = waitAsks(fd, cast(int) left * 1000);
         turn();
+        if (alsoTurn !is null) alsoTurn();
         if (!called) continue;
         auto c = accept(fd, null, null);
         if (c < 0) continue;
+        import core.sys.posix.sys.socket : setsockopt, SOL_SOCKET, SO_RCVTIMEO, SO_SNDTIMEO;
+        import core.sys.posix.sys.time : timeval;
+        import machine : machine_seconds;
+        {
+            timeval limit;
+            limit.tv_sec = CALLER_SECONDS;
+            setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &limit, timeval.sizeof);
+        }
+        // 「[Fable 5.2] CALLER_SECONDS is for the whole of what a caller sends, not for each」
+        // 「[Fable 5.2] part of it: one that sends a byte a second is left as one that sends none.」
+        auto callerUntil = machine_seconds() + CALLER_SECONDS;
         __gshared char[65536] asked = void;
         size_t n = 0;
         while (n < asked.length) {
+            auto leftToSend = callerUntil - machine_seconds();
+            if (leftToSend <= 0) break;
+            timeval limit;
+            limit.tv_sec = cast(typeof(limit.tv_sec)) leftToSend;
+            limit.tv_usec = cast(typeof(limit.tv_usec)) ((leftToSend - cast(long) leftToSend) * 1_000_000);
+            if (limit.tv_sec == 0 && limit.tv_usec == 0) limit.tv_usec = 1;
+            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &limit, timeval.sizeof);
             auto got = read(c, &asked[n], asked.length - n);
             if (got <= 0) break;
             n += got;
@@ -927,7 +996,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         if (req.http) {
             if (req.path == "/pair") {
                 if (pairs is null) refusedHere(reply, req.path, "ag was not paired", "this mycelia pairs nothing");
-                else pairs(reply);
+                else if (pairs(c, reply)) continue;
             } else if (req.path == HOME_PATH) {
                 // "why isnt it one?"
                 // 「[Opus 5.5] Where this mycelia's door is, by its own LAYE_HOST: mycelia connect」
@@ -944,8 +1013,8 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 }
             } else if (!heldSecret(req.secret)) {
                 // Said in mycelia's log, so a finger asked again has its cause on record.
-                import core.stdc.stdio : fprintf, stderr;
-                fprintf(stderr, "mycelia: a press on %.*s was refused: its secret (%d bytes) is none of the %d paired\n",
+                import said : said;
+                said("mycelia: a press on %.*s was refused: its secret (%d bytes) is none of the %d paired\n",
                     cast(int) req.path.length, req.path.ptr, cast(int) req.secret.length, cast(int) pairedCount);
                 notPaired(reply, req.path, req.secret.length, pairedCount);
             } else if (req.path == PULLS_PATH) {
@@ -972,10 +1041,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                     req.path);
             } else if (presses is null) {
                 refusedHere(reply, req.path, "this mycelia holds no person's session", "it was started without one");
-            } else {
-                presses(req.path, req.body_, reply);
-                pressed = true;
-            }
+            } else if (presses(req.path, req.body_, c, reply)) continue;
             __gshared ZBuf head;
             head.reset();
             head.put("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: ");
@@ -989,13 +1055,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         auto press = pressOf(asked[0 .. n]);
         if (press.path == DOOR_PATH) {
             if (doors is null) reply.put("0\nthis mycelia is no door");
-            else {
-                doors(press.body_, reply);
-                // "mycelia could not ask the node: laye 401"
-                // 「[Opus 5.5] A session the door just collected is read with at once,」
-                // 「[Opus 5.5] not after the five minutes the last read waits out.」
-                pressed = true;
-            }
+            else if (doors(press.body_, c, reply)) continue;
         } else {
             // "BUT AG WOULD KNOW, RIGHT ?"
             reply.put("0\na press is a click in ag, and this was asked of mycelia's socket by something else");
@@ -1046,11 +1106,15 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
         passStart(home, now);
+        // 「[Fable 5.2] A press asks for what is collected again. While the ask before it is」
+        // 「[Fable 5.2] still out it is not asked, and stays owed: that answer may be from before」
+        // 「[Fable 5.2] the press.」
         if (!watched && collectedDue(collectedAt, now, pressed)) {
-            if (atLaye) collects(home, now);
-            else collectedPass(home, now);
-            collectedAt = now;
-        }
-        pressed = waitPresses(fd, PASS, presses, doors, pairs);
+            if (atLaye ? collects(home, now) : collectedPass(home, now)) {
+                collectedAt = now;
+                pressed = false;
+            }
+        } else pressed = false;
+        if (waitPresses(fd, PASS, presses, doors, pairs)) pressed = true;
     }
 }
