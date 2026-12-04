@@ -106,7 +106,7 @@ bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] toke
         }
         if (!dress(h, o.held, r, url, post ? o.body_[0 .. body_.length] : null, post, token, signs,
                    post ? "application/json" : null, dest, timeoutSec, WEB, Abort.init, node.key, node.audience)) {
-            // Frees what dress had made of it.
+            // 「[Fable 5.2] Frees what dress had made of it.」
             settle(h, r.code, o.held, r);
             curl_easy_cleanup(h);
             free(o.body_);
@@ -163,7 +163,7 @@ void turn() {
             long made = 0;
             curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &made);
             if (made > 0) {
-                // Said each time, so how often the connection is lost is on record.
+                // 「[Fable 5.2] Said each time, so how often the connection is lost is on record.」
                 import said : said;
                 opened_ += made;
                 const(char)* url = null;
@@ -200,8 +200,8 @@ void wake() {
     if (multi !is null) curl_multi_wakeup(multi);
 }
 
-// Waits up to ms for bytes on any ask, or for fd to have a caller; fd below 0
-// is no fd. True when fd has one.
+// 「[Fable 5.2] Waits up to ms for bytes on any ask, or for fd to have a caller; fd below 0」
+// 「[Fable 5.2] is no fd. True when fd has one.」
 bool waitAsks(int fd, int ms) {
     if (multi is null) multi = curl_multi_init();
     if (multi is null) {
