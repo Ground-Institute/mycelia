@@ -43,6 +43,8 @@ export type Given = {
   // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
   pull: (what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull) => unknown
   open: (p: Pull) => unknown
+  // 「[Opus 5.5] ⏚ pressed: the pane ground opened or closed (ground.ts).」
+  ground: () => unknown
 }
 
 // How long an armed press waits for its second (elements ARMED_FOR_MS).
@@ -420,13 +422,18 @@ export function pills(given: Given): Drawn {
   // 「[Fable 5.2] order given, a space after each. A new kind of pill is a title and what it」
   // 「[Fable 5.2] holds, and draws neither row nor pill itself.」
   const pillRow = (list: PillOf[]): Pick<Band, 'row' | 'held'> => {
-    if (list.length === 0) return { row: null, held: [] }
-    const row = list.flatMap(pill => {
+    const pills = list.flatMap(pill => {
       const open = view.open === pill.key
       // "and [mycelia] if everything is merged, should not look bright"
       // 「[Opus 5.5] A quiet pill is dim, and open, dim and inverse rather than bold.」
       return [once(`pill:${pill.key}`, pill.title, () => set(open ? {} : { open: pill.key }), pill.quiet ? { dim: true, inverse: open } : { bold: open, inverse: open }), gap()]
     })
+    // "i want it to always be present rightmost side dim"
+    // 「[Opus 5.5] ⏚ last, in the band's last column where its width is known, else after the」
+    // 「[Opus 5.5] pills; dim, and bold while the pane it opens is open. With no pills, ⏚ alone.」
+    const used = pills.reduce((n, piece) => n + piece.text.length, 0)
+    const ground = once('ground', '⏚', () => given.ground(), view.ground ? { bold: true } : { dim: true })
+    const row = [...pills, gap(given.width ? Math.max(0, given.width - used - 1) : 0), ground]
     return { row: row as PillRow, held: list.find(pill => pill.key === view.open)?.holds() ?? [] }
   }
   const band: Band = {

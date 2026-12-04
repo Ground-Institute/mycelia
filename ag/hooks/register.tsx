@@ -6,6 +6,7 @@ import { pills, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
 import { heldOf, toItsEnd } from './end'
+import { GROUND, groundPressed } from './ground'
 import { heightOf } from './band'
 import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
@@ -475,13 +476,14 @@ async function drawn($: EngineInterface, sessionId: string) {
     width: bandWidth,
     now: at,
     clock: () => $.clock.now(),
-    set: pressedNow => update($, view, () => pressedNow),
+    // 「[Opus 5.5] A press on the pills keeps whether the pane ⏚ opens is open.」
+    set: pressedNow => update($, view, was => ({ ...pressedNow, ground: was?.ground })),
     // What was armed or edited is done with once it is asked; a time
     // still moving on this collection is the press's own no longer.
     act: async press => {
       const moving = { ...pressed.moving }
       delete moving[press.collection ?? '']
-      await update($, view, () => ({ open: pressed.open, moving }))
+      await update($, view, () => ({ open: pressed.open, moving, ground: pressed.ground }))
       await ask$(press)
     },
     // "another click resets timer, timer finishes means, you commit to this new time"
@@ -494,6 +496,7 @@ async function drawn($: EngineInterface, sessionId: string) {
     decided: ((await read($, decided)) ?? []).filter(k => at - k.at < HALF_AN_HOUR_MS),
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
+    ground: () => groundPressed($, pressed.ground === true, open => update($, view, was => ({ ...was, ground: open ? true : undefined })), why => errored($, why, sessionId)),
   })
 }
 
@@ -527,16 +530,24 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+  // "i want it to always be present rightmost side dim"
+  // 「[Opus 5.5] The pane ⏚ opens, closed any way, the person's Escape among them: ⏚ is dim again.」
+  on('ui.close', async ($, e, next) => {
+    if (e.id === GROUND) await update($, view, was => ({ ...was, ground: undefined }))
+    return next(e)
+  })
+
+  // 「[Opus 5.5] The pane ⏚ opens: empty until it draws this session's line (Provenance's lines).」
+  on('ui.render', { component: 'Pane', requestId: GROUND }, async ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
     const now = await read($, said)
     const why = await read($, refused)
-    const branched = (await read($, forks)) ?? { name: '', here: true, forks: [] }
-    const pulls = (await read($, pulled)) ?? []
-    const nothing = (now === null || (now.ok && now.lines.length === 0)) && branched.forks.length === 0 && why === null && pulls.length === 0
-    if (nothing) return next(e)
+    // 「[Opus 5.5] ⏚ is always drawn, so the band is, whatever else waits or went wrong.」
     const { Box, Text, Client, Input } = $.ui.resolve(e)
-    // 「[Opus 5.5] What was not collected is said, and the pull requests stand beside it.」
-    if (now !== null && !now.ok && pulls.length === 0) return <Box><Text color="red">{now.text}</Text></Box>
     bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const band = await drawn($, sessionId)
     // 「[Opus 5.5] Taller than its room, and holding something new: its window goes to its end, where the row of pills is (end.ts).」

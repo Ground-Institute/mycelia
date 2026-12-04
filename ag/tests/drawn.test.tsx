@@ -93,6 +93,8 @@ const SITUATIONS: Record<string, Has> = {
   'an approval approved here stands on, saying so, on the line it had': { lines: [approve('k1', 'admit the key of ramen')], decided: [{ line: approve('r1', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen"), said: 'approved', at: NOW }] },
   'a repository whose pull requests all landed, at rest': { lines: [IN], pulls: [{ ...PULLS[0], landed: 'merged' }, { ...PULLS[2], landed: 'closed' }] },
   'a repository whose pull requests all landed, open': { lines: [IN], pulls: [{ ...PULLS[0], landed: 'merged' }, { ...PULLS[2], landed: 'closed' }], view: { open: 'repo:Ground-Institute/laye' } },
+  'nothing waiting: ground alone': {},
+  'the ground pane open': { lines: [IN, OUT], view: { ground: true } },
   'the hours + just pressed': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(16, 40), at: NOW, up: true, pair: 0 } } } },
   'the minutes - pressed two seconds ago': { lines: [IN, OUT], view: { open: 'c-in', moving: { 'c-in': { to: ME, until: at(15, 35), at: NOW - 2000, up: false, pair: 1 } } } },
 }
