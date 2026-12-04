@@ -397,24 +397,30 @@ private size_t putJsonInto(const(char)[] s, char[] dest, size_t o) {
 
 // Whether the store already holds this item. A store that is not there or will
 // not open answers "seen", because writing into it is not possible either.
-bool newsSeen(const(char)[] home, const(char)[] id) {
+//
+// "make it so the system cannot lie"
+// 「[Fable 5.2] "Seen" for a store that could not be asked said every message was handed on」
+// 「[Fable 5.2] when none was. `unread` is why the store was not asked, and is empty when it was:」
+// 「[Fable 5.2] what was not handed on is said (mycelia.d), not passed over.」
+bool newsSeen(const(char)[] home, const(char)[] id, out const(char)[] unread) {
     import core.stdc.stdio : fopen, fclose;
 
     __gshared char[512] path = void;
-    if (dbPathInto(home, path[]) == 0) return true;
+    if (dbPathInto(home, path[]) == 0) { unread = "ground's store has no place under this home"; return true; }
     auto probe = fopen(&path[0], "rb");
-    if (probe is null) return true;
+    if (probe is null) { unread = "ground's store is not there"; return true; }
     fclose(probe);
 
     __gshared char[256] rowId = void;
     auto n = newsIdInto(id, rowId[]);
 
     sqlite3* db;
-    if (openGround(&path[0], db) != SQLITE_OK) return true;
+    if (openGround(&path[0], db) != SQLITE_OK) { unread = "ground's store did not open"; return true; }
 
     sqlite3_stmt* stmt;
     if (sqlite3_prepare_v2(db, NEWS_SEEN_SQL.ptr, cast(int) NEWS_SEEN_SQL.length, &stmt, null) != SQLITE_OK) {
         sqlite3_close(db);
+        unread = "ground's store did not take the question";
         return true;
     }
     sqlite3_bind_text(stmt, 1, rowId.ptr, cast(int) n, cast(void*) -1);
