@@ -20,7 +20,7 @@ AG = os.path.dirname(HERE)
 MOD = os.path.expanduser('~/.local/state/ag/terminal/mod')
 SESSION = 'ag-terminal'
 COLUMNS, ROWS = 120, 30
-WAIT_S = 60
+WAIT_S = 30
 
 AT = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:00Z')
 
@@ -40,6 +40,9 @@ SITUATIONS = {
     'forty messages, open: taller than the band': ({'lines': [line(i, f'message {i}') for i in range(1, 41)], 'view': OPEN}, PRESSES),
     # 「[Opus 5.5] As the person opens one: at rest, then its pill pressed. Pressed open, the band」
     # 「[Opus 5.5] opened at its top and the pill was gone from under the mouse (2026-12-03).」
+    # "i want it to always be present rightmost side dim"
+    # "clicking on it should expand a pane and make the symbol bright"
+    'nothing waiting: ⏚ pressed': ({'lines': [], 'view': {}}, [('⏚', 'ground')]),
     'forty messages, the pill pressed open': ({'lines': [line(i, f'message {i}') for i in range(1, 41)], 'view': {}}, [PRESSES[2], PRESSES[0], PRESSES[1]]),
 }
 
@@ -67,7 +70,7 @@ def click(x, y):
     tmux('send-keys', '-t', SESSION, '-l', f'\x1b[<0;{x + 1};{y + 1}m')
 
 
-def started():
+def started(marker):
     # 「[Opus 5.5] Claude Code drawn, with ag's band in it; what it asks on the way is answered.」
     until = time.time() + WAIT_S
     while time.time() < until:
@@ -76,7 +79,7 @@ def started():
             tmux('send-keys', '-t', SESSION, 'Down', 'Enter')
         elif 'Esc to close' in shown or 'Esc to cancel' in shown:
             tmux('send-keys', '-t', SESSION, 'Escape')
-        elif 'Deequ' in shown and '────' in shown:
+        elif marker in shown and '────' in shown:
             time.sleep(2)
             return True
         time.sleep(1)
@@ -102,7 +105,8 @@ def checked(name, has, presses):
     tmux('new-session', '-d', '-s', SESSION, '-x', str(COLUMNS), '-y', str(ROWS), f'cd {MOD} && claude --plugin-dir {MOD}')
     failed = []
     try:
-        if not started():
+        # 「[Opus 5.5] The band is drawn once what it holds is: Deequ's pill, or ⏚ where nothing waits.」
+        if not started('Deequ' if has['lines'] else '⏚'):
             return [f'{name}: Claude Code did not draw the band within {WAIT_S} s']
         # 「[Opus 5.5] How many presses the status line has said: a click that pressed nothing says none.」
         heard = 0
@@ -112,6 +116,9 @@ def checked(name, has, presses):
             if where is None:
                 failed.append(f'{name}: {text} is not on the screen, so it cannot be clicked ({key})')
                 continue
+            # 「[Opus 5.5] ⏚ stands in the band's last column: the terminal's, less the engine's five (bodyColumns).」
+            if text == '⏚' and where[0] != COLUMNS - 6:
+                failed.append(f'{name}: ⏚ stands at column {where[0]}, not the band\'s last, {COLUMNS - 6}')
             click(*where)
             time.sleep(2)
             said = press_said()
