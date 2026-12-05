@@ -20,7 +20,11 @@ D
 gcc -c -O2 -o touch_none.o touch_none.c
 gcc -c -O2 -o machine_linux.o machine_linux.c
 links=""
-for f in $(pkg-config --static --libs libcurl libsodium sqlite3); do links="$links -L$f"; done
+# 「[Opus 5.5] Only libraries and where they are go to the linker, which ldc hands them to as they are:」
+# 「[Opus 5.5] pkg-config's -pthread stopped ld ("unrecognized option"), and musl's libc holds threads.」
+for f in $(pkg-config --static --libs libcurl libsodium sqlite3); do
+  case "$f" in -l*|-L*) links="$links -L$f" ;; esac
+done
 ldc2 -O -static -of=mycelia-x86_64-linux -I=. $(make -s PINNED=/nix/store/ sources) touch_none.o machine_linux.o $links
 # 「[Opus 5.5] A file in a release is not a release: one that asks a loader, or names the store, fails here.」
 if readelf -l mycelia-x86_64-linux | grep -q 'Requesting program interpreter'; then
