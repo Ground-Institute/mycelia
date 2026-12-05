@@ -75,8 +75,19 @@ Only a binary signed with the team's profile and its Keychain group sees the
 session, so mycelia is built as `Mycelia.app` and signed: `make Mycelia.app`,
 with how this machine signs in `~/.config/mycelia/signing.mk`, outside the
 repository. `~/.local/bin/mycelia` points into it, and `make install`
-registers the app for `mycelia://`. Off a Mac, `make install` puts the binary
-in `~/.local/bin`, and `nix build .#mycelia` builds it, as k does.
+registers the app for `mycelia://`.
+
+"if they dont offer it, make them offer it, it's that simple."
+
+Off a Mac, mycelia is one static binary in each
+[release](https://github.com/Ground-Institute/mycelia/releases), built for
+x86_64 Linux, NixOS among them, with nothing to install beside it:
+
+```
+curl -fsSL -o ~/.local/bin/mycelia https://github.com/Ground-Institute/mycelia/releases/latest/download/mycelia-x86_64-linux
+chmod +x ~/.local/bin/mycelia
+mycelia version
+```
 
 `make test` runs the tests. mycelia was `ug/mycelia.d` in
 [Ground-Code](https://github.com/Ground-Institute/Ground-Code), and this
