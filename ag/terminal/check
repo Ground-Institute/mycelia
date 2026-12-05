@@ -27,6 +27,8 @@ SESSION = 'ag-terminal'
 OFF = json.dumps({'enabledPlugins': {'ag@mycelia': False}})
 COLUMNS, ROWS = 120, 30
 WAIT_S = 30
+# 「[Opus 5.5] What the mod's pane ground draws, so the check sees it placed.」
+PANE = 'the ground pane'
 
 AT = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:00Z')
 
@@ -133,6 +135,11 @@ def checked(name, has, presses):
                 heard += 1
             if pressed != f'press {heard}: {key}':
                 failed.append(f'{name}: {text} at column {where[0]}, row {where[1]} pressed {pressed or "nothing"}, not {key}')
+            # "i tried, not seeing it"
+            # 「[Opus 5.5] ⏚ pressed, the pane it opens is on the screen: a click the engine did not count」
+            # 「[Opus 5.5] as the person's left it unplaced below 144 columns (2026-12-04, 13:52, 140 wide).」
+            if key == 'ground' and not any(PANE in row for row in screen()):
+                failed.append(f'{name}: ⏚ pressed, and the pane it opens is not on the screen')
     finally:
         if failed:
             print('\n'.join(screen()).rstrip(), file=sys.stderr)

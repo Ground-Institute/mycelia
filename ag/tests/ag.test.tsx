@@ -93,9 +93,6 @@ async function mounted($: Parameters<Parameters<typeof test>[1]>[0]) {
 const press = (ui: Ui, key: string) => ui.post({ press: key }, { in: 'pills' })
 // Every piece drawn, in order.
 const pieces = async (ui: Ui) => ui.findAll({ in: 'pills', type: 'Text' })
-// "i want it to always be present rightmost side dim"
-// 「[Opus 5.5] A row of pills as drawn: what it says, then ⏚ in the band's last column.」
-const atTheRight = (row: string) => row + ' '.repeat(BAND.props.bodyColumns - row.length - 1) + '⏚'
 // The pieces from the first saying `from` up to the last saying `upTo`, joined.
 async function rowOf(ui: Ui, from: string, upTo: string) {
   const all = (await pieces(ui)).map(t => t.text)
@@ -119,7 +116,7 @@ test('what waits stands as a line of pills above the prompt: when, which way, wh
   engine(on, ran, ANSWER, asked)
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe(atTheRight('15:40<-[Shiitake] 16:00->[Shiitake] '))
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
   // Asked of mycelia, by the session's own id; ground is asked only for the forks.
   expect(asked).toContainEqual(['/collected', SECRET, '{"session":"sid"}'])
   // 「[Opus 5.5] ground is asked only for the forks, and gh only for the open pull requests.」
@@ -158,7 +155,7 @@ test('the pills are one line, the soonest first, a day not today before its time
   engine(on, [], kept, asked)
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe(atTheRight('17:35<-[Rowan] 18:10<-[vfxstreet] 11-15.12:24->[Window] '))
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('17:35<-[Rowan] 18:10<-[vfxstreet] 11-15.12:24->[Window] ')
   // What Rowan said is released by itself, by its own collection.
   await press(ui, 'pill:c-rowan')
   await press(ui, 'now:c-rowan')
@@ -179,7 +176,7 @@ test('what a session says to itself is drawn once, as what comes in', async ($, 
   engine(on, [], kept)
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe(atTheRight('17:24<-[Mycelia] '))
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('17:24<-[Mycelia] ')
   await press(ui, 'pill:c-self')
   const said = (await pieces(ui)).map(t => t.text).filter(t => t === 'Which do I do first?' || t === 'the build on k is red')
   expect(said).toEqual(['Which do I do first?', 'the build on k is red'])
@@ -630,7 +627,7 @@ test('a session that branched from this one stands as a row, and a press gives i
   })
   const ui = await mounted($)
 
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe('⑂ Mycelia stays with  ● this session   ○ mycelia on k' + atTheRight(''))
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('⑂ Mycelia stays with  ● this session   ○ mycelia on k')
   expect((await pieces(ui)).find(t => t.text === '● this session')?.props.bold).toBe(true)
   // On the filled one: nothing moves.
   await ui.pointer({ type: 'down', x: 25, y: 0, button: 'left' }, { in: 'pills' })
@@ -666,17 +663,20 @@ test('a branch running in another window is given the name on a press, and how t
 })
 
 // "i want it to always be present rightmost side dim"
-test('nothing waiting draws ⏚ alone, at the right, dim', async ($, on) => {
+// 「[Opus 5.5] ⏚ is the engine's own plain Button: drawn whatever waits, dim at rest.」
+const groundOf = async (ui: Ui) => (await ui.findAll({ type: 'Button' })).find(b => b.key === 'ground')
+test('nothing waiting draws ⏚ alone, dim', async ($, on) => {
   engine(on, [], '{"collected":[]}')
   const ui = await mounted($)
-  expect((await pieces(ui)).map(t => t.text).join('')).toBe(atTheRight(''))
-  expect((await pieces(ui)).find(t => t.text === '⏚')?.props.dimColor).toBe(true)
+  expect((await groundOf(ui))?.props.dimColor).toBe(true)
+  expect((await groundOf(ui))?.props.plain).toBe(true)
   await ui.unmount()
 })
 
 // "clicking on it should expand a pane and make the symbol bright"
-// 「[Opus 5.5] ⏚ pressed opens the pane ground and is bright; pressed again, closes it and is」
-// 「[Opus 5.5] dim. (The test kit's $ has no ui.close, so a close made elsewhere is not tried here.)」
+// "i tried, not seeing it"
+// 「[Opus 5.5] ⏚ pressed opens the ground pane and is bright; pressed again, it closes it and is」
+// 「[Opus 5.5] dim. Pressed as the engine's Button, so the press is the person's.」
 test('⏚ pressed opens the ground pane and is bright; pressed again, it closes it and is dim', async ($, on) => {
   engine(on, [])
   const panes: string[] = []
@@ -689,14 +689,12 @@ test('⏚ pressed opens the ground pane and is bright; pressed again, it closes 
     return { value: undefined }
   })
   const ui = await mounted($)
-  const ground = async () => (await pieces(ui)).find(t => t.text === '⏚')?.props
-  await press(ui, 'ground')
+  await $.ui.press({ plugin: 'ag', key: 'ground' })
   expect(panes).toEqual(['open:ground'])
-  expect((await ground())?.bold).toBe(true)
-  expect((await ground())?.dimColor).toBeUndefined()
-  await press(ui, 'ground')
+  expect((await groundOf(ui))?.props.dimColor).toBe(false)
+  await $.ui.press({ plugin: 'ag', key: 'ground' })
   expect(panes).toEqual(['open:ground', 'close:ground'])
-  expect((await ground())?.dimColor).toBe(true)
+  expect((await groundOf(ui))?.props.dimColor).toBe(true)
   await ui.unmount()
 })
 
@@ -709,7 +707,7 @@ test('the ground pane draws this session\'s line from Provenance: each turn its 
   engine(on, [], ANSWER, asked)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   const ui = await mounted($)
-  await press(ui, 'ground')
+  await $.ui.press({ plugin: 'ag', key: 'ground' })
   expect(asked.some(a => a[0] === '/lines' && a[1] === SECRET)).toBe(true)
   const pane = await $.ui.mount({ plugin: 'ag', component: 'Pane', requestId: 'ground', props: {}, surface: 'terminal' })
   const drawn = (await pane.findAll({ type: 'Text' })).map(t => t.text).join('')

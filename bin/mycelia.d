@@ -413,6 +413,146 @@ private void pullsAnswered(ref const Http r, void* who) {
     *o = PullsOut.init;
 }
 
+// "it needs to show the provenance lines of said session."
+// 「[Opus 5.5] Provenance's lines (scening.go): every session of the namespace, asked of k by」
+// 「[Opus 5.5] ground's key as the pull requests are. One answer serves every session's ag: kept」
+// 「[Opus 5.5] in ~/.local/state/ug/lines, handed to ag at once, and k asked again at most once a」
+// 「[Opus 5.5] minute, as it draws them again at most once a minute (sceneFresh).」
+enum LINES_BYTES = 16 << 20;
+enum LINES_EVERY_MS = 60 * 1000;
+
+private struct LinesOut {
+    bool out_;
+    // 「[Opus 5.5] ag's connection, held until Provenance answers; -1 when ag had the kept answer.」
+    int client = -1;
+    char* got;
+    long fromMs;
+}
+private __gshared LinesOut linesOut;
+private __gshared long linesAskedMs;
+
+private void linesKeptInto(ref char[512] keptAt, ref char[512] writing) {
+    import core.stdc.stdio : snprintf;
+    snprintf(keptAt.ptr, keptAt.length, "%.*s/.local/state/ug/lines", cast(int) homeHeld.length, homeHeld.ptr);
+    snprintf(writing.ptr, writing.length, "%s.new", keptAt.ptr);
+}
+
+private const(char)[] linesUrl() {
+    import probe : provenance;
+    __gshared zbuf.ZBuf url;
+    url.reset();
+    url.put(provenance());
+    url.put("/api/lines/scene");
+    return url.slice();
+}
+
+bool linesStart(int client, ref Reply reply) {
+    import core.stdc.stdio : fopen, fread, fclose;
+    import core.stdc.stdlib : malloc, free;
+    import asks : ask;
+    import http : ToNode;
+    import probe : provenanceAudience;
+    import refused : refusedHere;
+
+    bool answered = false;
+    {
+        char[512] keptAt = 0, writing = 0;
+        linesKeptInto(keptAt, writing);
+        auto f = fopen(keptAt.ptr, "rb");
+        if (f !is null) {
+            auto was = cast(char*) malloc(LINES_BYTES + 16);
+            if (was !is null) {
+                auto n = fread(was, 1, LINES_BYTES + 16, f);
+                if (n > 0 && n < LINES_BYTES + 16) {
+                    say(client, was[0 .. n]);
+                    answered = true;
+                }
+                free(was);
+            }
+            fclose(f);
+        }
+    }
+    const(char)[] why = null;
+    if (linesOut.out_) why = "Provenance has not yet answered the ask before this one";
+    else if (answered && nowMs() - linesAskedMs < LINES_EVERY_MS) return true;
+    else {
+        linesOut.got = cast(char*) malloc(LINES_BYTES);
+        if (linesOut.got is null) why = "there is no memory to hold Provenance's answer";
+        else if (!ask(linesUrl(), ToNode(null, provenanceAudience()), linesOut.got[0 .. LINES_BYTES], 90, &linesAnswered, &linesOut)) {
+            free(linesOut.got);
+            linesOut.got = null;
+            why = "the ask could not be started";
+        }
+    }
+    if (why !is null) {
+        if (answered) return true;
+        refusedHere(reply, "/lines", "the lines were not asked", why);
+        return false;
+    }
+    linesOut.out_ = true;
+    linesOut.client = answered ? -1 : client;
+    linesOut.fromMs = nowMs();
+    linesAskedMs = linesOut.fromMs;
+    return true;
+}
+
+// 「[Opus 5.5] Provenance's answer as mycelia answers ag: said in the log with its size, kept」
+// 「[Opus 5.5] when it is good, and handed to ag where ag is still waiting for it.」
+private void linesAnswered(ref const Http r, void* who) {
+    import core.stdc.stdio : fopen, fwrite, fclose, rename;
+    import said : said;
+    import core.stdc.stdlib : free;
+    import refused : answer, fromPeer, ownError;
+    import zbuf : ZBufOf;
+
+    auto o = cast(LinesOut*) who;
+    auto url = linesUrl();
+    // 「[Opus 5.5] A good answer may be megabytes, more than a Reply holds: it goes whole, status first.」
+    __gshared ZBufOf!(LINES_BYTES + 64) good;
+    __gshared Reply bad;
+    good.reset();
+    bad.reset();
+    char[16] statusAt = 0;
+    bool ok = false;
+    if (r.overran) {
+        auto e = ownError(url, "Provenance's lines were not kept", "they are longer than mycelia keeps of one answer");
+        answer(bad, "0", e);
+    } else if (r.status == 0) {
+        auto e = ownError(url, "Provenance was not reached", r.why());
+        answer(bad, "0", e);
+    } else if (r.status >= 200 && r.status < 300) {
+        good.put(statusText(r.status, statusAt));
+        good.put("\n");
+        good.put(o.got[0 .. r.len]);
+        ok = !good.over;
+        if (!ok) {
+            auto e = ownError(url, "Provenance's lines were not kept", "they are longer than mycelia keeps of one answer");
+            answer(bad, "0", e);
+        }
+    } else {
+        auto e = fromPeer("Provenance", "asked for the lines from", r.status, o.got[0 .. r.len]);
+        answer(bad, statusText(r.status, statusAt), e);
+    }
+    auto whole = ok ? good.slice() : bad.slice();
+    size_t nl = 0;
+    while (nl < whole.length && whole[nl] != '\n') nl++;
+    said("mycelia lines: answered %.*s in %ld ms, %ld bytes%s\n", cast(int) nl, whole.ptr,
+        cast(long)(nowMs() - o.fromMs), cast(long) r.len, o.client < 0 ? " (ag had the kept answer)".ptr : "".ptr);
+    if (ok) {
+        char[512] keptAt = 0, writing = 0;
+        linesKeptInto(keptAt, writing);
+        auto f = fopen(writing.ptr, "wb");
+        if (f !is null) {
+            auto put = fwrite(whole.ptr, 1, whole.length, f);
+            fclose(f);
+            if (put == whole.length) rename(writing.ptr, keptAt.ptr);
+        }
+    }
+    if (o.client >= 0) say(o.client, whole);
+    free(o.got);
+    *o = LinesOut.init;
+}
+
 __gshared const(char)[] homeHeld;
 
 // ag asks to press for the person: the person confirms it here, once, with
@@ -945,6 +1085,8 @@ extern (C) int main(int argc, char** argv) {
             {
                 import mycelia : pullsAsked, alsoTurn;
                 pullsAsked = &pullsStart;
+                import mycelia : linesAsked;
+                linesAsked = &linesStart;
                 alsoTurn = &pairTurn;
             }
             return myceliaMain(h[0 .. hl], &press, &door, &pair, &collects);
