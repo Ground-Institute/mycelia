@@ -24,10 +24,9 @@ const ANSWER = KEPT
 // "it needs to show the provenance lines of said session."
 // 「[Opus 5.5] Provenance's scene as mycelia hands it on (QNTX-Provenance scening.go): every」
 // 「[Opus 5.5] session a line, each turn its symbol (line.go), and the page, which ag does not draw.」
-const LINES = JSON.stringify({ scene: { sessions: [
-  { id: 'sid', from: -1, fork_at: -1, turns: [{ depth: 3, at_ms: 1, symbol: '-' }, { depth: 2, at_ms: 2, symbol: 'g' }, { depth: 1, at_ms: 3, symbol: '=' }, { depth: 0, at_ms: 4, symbol: ':' }] },
-  { id: 'other', from: -1, fork_at: -1, turns: [{ depth: 4, at_ms: 1, symbol: 'S' }] },
-], threads: [] }, page: '<html></html>', drawn_at: '2026-12-04T12:00:00Z' })
+// 「[Opus 5.5] mycelia hands ag its own session alone: the scene of every session was 5670510」
+// 「[Opus 5.5] bytes, over the 4194304 a plugin may be handed (ag's pane, 2026-12-05).」
+const LINES = JSON.stringify({ id: 'sid', from: -1, fork_at: -1, turns: [{ depth: 3, at_ms: 1, symbol: '-' }, { depth: 2, at_ms: 2, symbol: 'g' }, { depth: 1, at_ms: 3, symbol: '=' }, { depth: 0, at_ms: 4, symbol: ':' }] })
 
 const BAND = {
   plugin: 'ag',
@@ -712,7 +711,6 @@ test('the ground pane draws this session\'s line from Provenance: each turn its 
   const pane = await $.ui.mount({ plugin: 'ag', component: 'Pane', requestId: 'ground', props: {}, surface: 'terminal' })
   const drawn = (await pane.findAll({ type: 'Text' })).map(t => t.text).join('')
   expect(drawn).toContain('-g=:')
-  expect(drawn).not.toContain('S')
   await pane.unmount()
   await ui.unmount()
 })
