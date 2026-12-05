@@ -1,0 +1,33 @@
+#!/bin/sh
+# "Tell Weft that it needs to make Mycelia agnostic, it should not contain default config like this, or contain knowledge of our machines"
+# 「[Opus 5.5] In a clean container, of the asset at $1: it names none of our machines, it starts,」
+# 「[Opus 5.5] and started with no node named it opens no connection and says in one line that it」
+# 「[Opus 5.5] has no node and how one is named. Any of it otherwise fails the job.」
+set -eu
+asset=${1:?release/proven <asset>}
+apt-get update -qq >/dev/null && apt-get install -y -qq strace >/dev/null
+for name in sbvh ground.institute kapteyn k.localhost .ts.net; do
+  if grep -a -i -q -F "$name" "$asset"; then
+    echo "the asset names $name" >&2
+    exit 1
+  fi
+done
+"$asset" version
+mkdir -p /tmp/stranger
+status=0
+env -i HOME=/tmp/stranger PATH=/usr/bin:/bin timeout 12 strace -f -qq -e trace=connect -o /tmp/connects "$asset" > /tmp/said 2>&1 || status=$?
+cat /tmp/said
+if [ "$status" != 124 ]; then
+  echo "unconfigured, mycelia stopped by itself (status $status) rather than running on" >&2
+  exit 1
+fi
+if grep -q -F -e AF_INET /tmp/connects; then
+  echo "unconfigured, mycelia opened a connection:" >&2
+  grep -F -e AF_INET /tmp/connects >&2
+  exit 1
+fi
+if ! grep -q -F 'no node is named' /tmp/said; then
+  echo "unconfigured, mycelia did not say it has no node" >&2
+  exit 1
+fi
+echo "unconfigured for 12 s: no connection opened"
