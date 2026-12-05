@@ -356,7 +356,7 @@ async function askLines($: EngineInterface, sessionId: string) {
   }
   const [, ...said] = asking.answered.split('\n')
   try {
-    await update($, lined, () => ({ line: lineOf(said.join('\n'), sessionId) }))
+    await update($, lined, () => ({ line: lineOf(said.join('\n')) }))
   } catch (unread) {
     await update($, lined, () => ({ why: `what Provenance said of the lines did not read: ${String(unread)}` }))
   }
