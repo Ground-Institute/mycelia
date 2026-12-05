@@ -57,7 +57,9 @@ jobs:
       - name: the release, with its asset
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" mycelia-x86_64-linux --title "mycelia ${{ github.ref_name }}" --notes "mycelia for x86_64 Linux: one static binary, nothing to install beside it. How to get it: README.md, Get mycelia."
+        run: |
+          gh release create "${{ github.ref_name }}" mycelia-x86_64-linux --title "mycelia ${{ github.ref_name }}" \
+            --notes "mycelia for x86_64 Linux as one static binary, with nothing to install beside it. How to get it is in the README."
 
   # "the release job itself proves it: it downloads its own asset into a clean container with no Nix"
   proven:
