@@ -10,7 +10,7 @@ set -eu
 tag=${1:?release/linux <tag>}
 apk add --no-cache make gcc musl-dev binutils pkgconf ldc \
   curl-dev curl-static openssl-libs-static nghttp2-static zlib-static zstd-static brotli-static \
-  libpsl-static libidn2-static libunistring-static c-ares-static \
+  libpsl-static libidn2-static libunistring-static \
   libsodium-dev libsodium-static sqlite-dev sqlite-static >/dev/null
 cat > released.d <<D
 module released;
