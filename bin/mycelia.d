@@ -19,6 +19,8 @@ extern (C) int touch_take_paired(ubyte* out_, int cap, int* n);
 // The url the system opened Mycelia.app with (door.m).
 extern (C) int door_url(char* out_, int cap, double seconds);
 // The person's own confirmation, by Touch ID or the Mac's password (door.m).
+// 「[Opus 5.5] libsodium's random bytes, for a pairing's secret: musl has no arc4random_buf.」
+extern (C) void randombytes_buf(void* buf, size_t size);
 extern (C) int touch_ask(const(char)* reason, char* why, int cap);
 
 // The person's session, once a touch has taken it out of the Keychain or the
@@ -612,7 +614,6 @@ void pairTurn() {
     } else {
         ubyte[32] raw;
         // 「[Opus 5.5] libsodium's, linked already: musl has no arc4random_buf (the release's build, 2026-12-05).」
-        import signed : randombytes_buf;
         randombytes_buf(raw.ptr, raw.length);
         char[64] secret;
         enum hex = "0123456789abcdef";
