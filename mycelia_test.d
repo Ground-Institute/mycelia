@@ -250,3 +250,14 @@ static assert(aSession("ca78ba0e-1232-4704-b194-8497a934f9d3"));
 static assert(!aSession(""));
 static assert(!aSession("../../.ssh/id_ed25519"));
 static assert(!aSession("CA78BA0E"));
+
+// "it needs to show the provenance lines of said session."
+// 「[Opus 5.5] Provenance's lines hold every session, 5670510 bytes, over the 4194304 a plugin」
+// 「[Opus 5.5] may be handed (seen in ag's pane, 2026-12-05): ag is handed its own session's alone.」
+import mycelia : sessionOf;
+enum SCENE = `{"scene":{"sessions":[{"id":"a1","turns":[{"symbol":"S","said":"{ and }"}]},` ~
+    `{"id":"sid","from":-1,"turns":[{"at_ms":1,"symbol":"-"},{"at_ms":2,"symbol":"g"}]}],"threads":[]},"page":"<html>"}`;
+static assert(sessionOf(SCENE, "sid") == `{"id":"sid","from":-1,"turns":[{"at_ms":1,"symbol":"-"},{"at_ms":2,"symbol":"g"}]}`);
+static assert(sessionOf(SCENE, "a1") == `{"id":"a1","turns":[{"symbol":"S","said":"{ and }"}]}`, "a brace in what was said is text");
+static assert(sessionOf(SCENE, "none") is null, "a session the lines do not hold is none");
+static assert(sessionOf(`{"page":"x"}`, "sid") is null, "a scene with no sessions holds none");
