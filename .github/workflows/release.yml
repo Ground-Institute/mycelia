@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: mycelia, static, in Alpine
-        run: docker run --rm -v "$PWD":/src -w /src alpine:edge sh release/linux "${{ github.ref_type == 'tag' && github.ref_name || 'unreleased' }}"
+        run: docker run --rm -v "$PWD":/src -w /src alpine:3.22 sh release/linux "${{ github.ref_type == 'tag' && github.ref_name || 'unreleased' }}"
       - uses: actions/upload-artifact@v4
         with:
           name: mycelia-x86_64-linux
