@@ -20,7 +20,6 @@ extern (C) int touch_take_paired(ubyte* out_, int cap, int* n);
 extern (C) int door_url(char* out_, int cap, double seconds);
 // The person's own confirmation, by Touch ID or the Mac's password (door.m).
 extern (C) int touch_ask(const(char)* reason, char* why, int cap);
-extern (C) void arc4random_buf(void* buf, size_t n);
 
 // The person's session, once a touch has taken it out of the Keychain or the
 // door has just collected it: held until mycelia stops, which a reboot or a
@@ -612,7 +611,9 @@ void pairTurn() {
         refusedHere(later, "/pair", "the person did not confirm pairing ag", pairWhy[0 .. w]);
     } else {
         ubyte[32] raw;
-        arc4random_buf(raw.ptr, raw.length);
+        // 「[Opus 5.5] libsodium's, linked already: musl has no arc4random_buf (the release's build, 2026-12-05).」
+        import signed : randombytes_buf;
+        randombytes_buf(raw.ptr, raw.length);
         char[64] secret;
         enum hex = "0123456789abcdef";
         foreach (i, b; raw) { secret[i * 2] = hex[b >> 4]; secret[i * 2 + 1] = hex[b & 15]; }
