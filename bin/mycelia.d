@@ -19,8 +19,9 @@ extern (C) int touch_take_paired(ubyte* out_, int cap, int* n);
 // The url the system opened Mycelia.app with (door.m).
 extern (C) int door_url(char* out_, int cap, double seconds);
 // The person's own confirmation, by Touch ID or the Mac's password (door.m).
+// 「[Opus 5.5] libsodium's random bytes, for a pairing's secret: musl has no arc4random_buf.」
+extern (C) void randombytes_buf(void* buf, size_t size);
 extern (C) int touch_ask(const(char)* reason, char* why, int cap);
-extern (C) void arc4random_buf(void* buf, size_t n);
 
 // The person's session, once a touch has taken it out of the Keychain or the
 // door has just collected it: held until mycelia stops, which a reboot or a
@@ -612,7 +613,8 @@ void pairTurn() {
         refusedHere(later, "/pair", "the person did not confirm pairing ag", pairWhy[0 .. w]);
     } else {
         ubyte[32] raw;
-        arc4random_buf(raw.ptr, raw.length);
+        // 「[Opus 5.5] libsodium's, linked already: musl has no arc4random_buf (the release's build, 2026-12-05).」
+        randombytes_buf(raw.ptr, raw.length);
         char[64] secret;
         enum hex = "0123456789abcdef";
         foreach (i, b; raw) { secret[i * 2] = hex[b >> 4]; secret[i * 2 + 1] = hex[b & 15]; }
@@ -1040,6 +1042,12 @@ extern (C) int main(int argc, char** argv) {
             return connectMain(h[0 .. hl]);
         case Verb.serves:
             return servesMain();
+        case Verb.released: {
+            import core.stdc.stdio : printf;
+            import released : RELEASED, BUILT;
+            printf("mycelia %.*s (%.*s)\n", cast(int) RELEASED.length, RELEASED.ptr, cast(int) BUILT.length, BUILT.ptr);
+            return 0;
+        }
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -1128,5 +1136,6 @@ extern (C) int main(int argc, char** argv) {
 
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
+       mycelia version   which release this is
        mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";

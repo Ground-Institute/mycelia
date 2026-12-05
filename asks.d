@@ -207,8 +207,8 @@ bool waitAsks(int fd, int ms) {
     if (multi is null) {
         // 「[Fable 5.2] Nothing can be out without it, so this is a wait on fd alone.」
         import core.sys.posix.poll : poll, pollfd, POLLIN;
-        import core.sys.posix.unistd : usleep;
-        if (fd < 0) { usleep(ms * 1000); return false; }
+        // 「[Opus 5.5] poll on no fd waits ms: musl's druntime declares no usleep (the release's build, 2026-12-05).」
+        if (fd < 0) { poll(null, 0, ms); return false; }
         pollfd p;
         p.fd = fd;
         p.events = POLLIN;

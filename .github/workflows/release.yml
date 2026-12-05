@@ -1,0 +1,79 @@
+# "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
+# "if they dont offer it, make them offer it, it's that simple."
+# 「[Opus 5.5] A tag v* builds mycelia for x86_64 Linux as one static binary (release/linux),」
+# 「[Opus 5.5] releases it, and then proves the release: its own asset, downloaded from the」
+# 「[Opus 5.5] release into plain ubuntu and debian containers, with no Nix, must start there.」
+# 「[Opus 5.5] A pull request that touches the release builds it and runs it the same way, unreleased.」
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'release/**', 'released.d', 'Makefile', '**.d', '**.c']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: mycelia, static, in Alpine
+        run: docker run --rm -v "$PWD":/src -w /src alpine:3.22 sh release/linux "${{ github.ref_type == 'tag' && github.ref_name || 'unreleased' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mycelia-x86_64-linux
+          path: mycelia-x86_64-linux
+          if-no-files-found: error
+
+  # 「[Opus 5.5] Unreleased: the built binary started in clean containers, as a release would be.」
+  starts:
+    if: github.ref_type != 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: ['ubuntu:24.04', 'debian:12']
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-x86_64-linux
+      - name: mycelia version, in ${{ matrix.image }}
+        run: |
+          chmod +x mycelia-x86_64-linux
+          docker run --rm -v "$PWD":/m ${{ matrix.image }} /m/mycelia-x86_64-linux version
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-x86_64-linux
+      - name: the release, with its asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" mycelia-x86_64-linux --title "mycelia ${{ github.ref_name }}" \
+            --notes "mycelia for x86_64 Linux as one static binary, with nothing to install beside it. How to get it is in the README."
+
+  # "the release job itself proves it: it downloads its own asset into a clean container with no Nix"
+  proven:
+    needs: release
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: ['ubuntu:24.04', 'debian:12']
+    steps:
+      - name: the released asset, downloaded and started in ${{ matrix.image }}
+        run: |
+          docker run --rm ${{ matrix.image }} sh -c '
+            set -e
+            apt-get update -qq >/dev/null && apt-get install -y -qq curl ca-certificates >/dev/null
+            curl -fsSL -o /usr/local/bin/mycelia https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/mycelia-x86_64-linux
+            chmod +x /usr/local/bin/mycelia
+            mycelia version'
