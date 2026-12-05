@@ -1110,6 +1110,14 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         auto cp = collectedPathInto(home, collectedPath[]);
         if (!atLaye && at !is null && cp > 0) watched = watchFrom(at, collectedPath[0 .. cp]);
     }
+    // "Tell Weft that it needs to make Mycelia agnostic, it should not contain default config like this, or contain knowledge of our machines"
+    // 「[Opus 5.5] No node named, nothing is asked: said once, and ag is still answered what is kept.」
+    import probe : host, NO_NODE;
+    bool named = host() !is null || laye() !is null;
+    if (!named) {
+        import said : said;
+        said("%.*s\n", cast(int) NO_NODE.length, NO_NODE.ptr);
+    }
     while (true) {
         auto now = cast(long) time(null);
         // "Sure we keep that beat"
@@ -1121,11 +1129,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
-        passStart(home, now);
+        if (named) passStart(home, now);
         // 「[Fable 5.2] A press asks for what is collected again. While the ask before it is」
         // 「[Fable 5.2] still out it is not asked, and stays owed: that answer may be from before」
         // 「[Fable 5.2] the press.」
-        if (!watched && collectedDue(collectedAt, now, pressed)) {
+        if (named && !watched && collectedDue(collectedAt, now, pressed)) {
             if (atLaye ? collects(home, now) : collectedPass(home, now)) {
                 collectedAt = now;
                 pressed = false;

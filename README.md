@@ -89,6 +89,11 @@ chmod +x ~/.local/bin/mycelia
 mycelia version
 ```
 
+mycelia knows no node of its own and asks nobody until you name yours, in
+its environment: `QNTX_HOST` your node, `LAYE_HOST` your laye where one
+collects for it, and `PROVENANCE_HOST` your Provenance, with
+`PROVENANCE_AUDIENCE` the origin it signs for where that is another.
+
 `make test` runs the tests. mycelia was `ug/mycelia.d` in
 [Ground-Code](https://github.com/Ground-Institute/Ground-Code), and this
 history is its own and that of the modules it is built with: `tmux.d`,

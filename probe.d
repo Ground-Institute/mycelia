@@ -6,17 +6,14 @@ module probe;
 import qntx : State, classify, indexOf;
 import http : Http, ToNode;
 
-enum HOST = "https://api.q.sbvh.nl";
+// "Tell Weft that it needs to make Mycelia agnostic, it should not contain default config like this, or contain knowledge of our machines"
+// 「[Opus 5.5] The node is the one the person names in QNTX_HOST, and none when they name none:」
+// 「[Opus 5.5] mycelia knows no machine of its own. With a node of ours built in, a stranger's」
+// 「[Opus 5.5] release asked q every five seconds (R, 2026-12-05 21:55Z).」
+enum NO_NODE = "mycelia: no node is named, so nothing is asked; name yours in mycelia's environment: QNTX_HOST=https://your.node (and LAYE_HOST=https://your.laye where a laye collects for it)";
 
-// QNTX_HOST replaces HOST for one process. The live test points it at an
-// address that never answers, so no test request reaches the real node.
 const(char)[] host() {
-    import core.stdc.stdlib : getenv;
-    auto e = getenv("QNTX_HOST\0".ptr);
-    if (e is null) return HOST;
-    size_t n = 0;
-    while (e[n] != 0) n++;
-    return n > 0 ? e[0 .. n] : HOST;
+    return envOr("QNTX_HOST\0", null);
 }
 
 // "it needs to move to laye anyways"
@@ -33,16 +30,15 @@ const(char)[] laye() {
 }
 
 // "repo pills with pr per repo in it"
-// 「[Opus 5.5] Where QNTX-Provenance answers which pull requests a session is part of (#76):」
-// 「[Opus 5.5] k, reached at https://k.sbvh.nl, which holds a signature to its own public」
-// 「[Opus 5.5] origin, http://k.localhost:8770. PROVENANCE_HOST and PROVENANCE_AUDIENCE」
-// 「[Opus 5.5] replace them for one process.」
+// 「[Opus 5.5] Where QNTX-Provenance answers for a session (#76), as the person names it in」
+// 「[Opus 5.5] PROVENANCE_HOST, and the origin it holds a signature to where that is another, in」
+// 「[Opus 5.5] PROVENANCE_AUDIENCE. None named, none is asked.」
 const(char)[] provenance() {
-    return envOr("PROVENANCE_HOST\0", "https://k.sbvh.nl");
+    return envOr("PROVENANCE_HOST\0", null);
 }
 
 const(char)[] provenanceAudience() {
-    return envOr("PROVENANCE_AUDIENCE\0", "http://k.localhost:8770");
+    return envOr("PROVENANCE_AUDIENCE\0", null);
 }
 
 private const(char)[] envOr(string name, const(char)[] otherwise) {

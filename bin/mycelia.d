@@ -171,6 +171,12 @@ bool press(const(char)[] path, const(char)[] body_, int client, ref Reply reply)
     import refused : answer, ownError;
 
     SacredError failed;
+    // 「[Opus 5.5] No node and no laye named: the press is carried nowhere, and says so.」
+    if (laye() is null && host() is null) {
+        failed = ownError(path, "the press was not carried", "no node is named: QNTX_HOST, or LAYE_HOST, in mycelia's environment");
+        answer(reply, "0", failed);
+        return false;
+    }
     PressOut* slot = null;
     foreach (ref o; pressOut) if (!o.out_) { slot = &o; break; }
     if (slot is null) {
@@ -308,6 +314,14 @@ bool pullsStart(const(char)[] session, int client, ref Reply reply) {
     import http : ToNode;
     import probe : provenanceAudience;
     import refused : refusedHere;
+    // 「[Opus 5.5] No Provenance named, none is asked.」
+    {
+        import probe : provenance;
+        if (provenance() is null) {
+            refusedHere(reply, "/pulls", "the pull requests were not asked", "no Provenance is named: PROVENANCE_HOST in mycelia's environment");
+            return false;
+        }
+    }
 
     // 「[Opus 5.5] k answered /pulls in 38 s (19:5x) and ag's fetch gives up at 30 s, which the」
     // 「[Opus 5.5] engine fixes. The last good answer for the session is kept: when there is one,」
@@ -454,6 +468,14 @@ bool linesStart(int client, ref Reply reply) {
     import http : ToNode;
     import probe : provenanceAudience;
     import refused : refusedHere;
+    // 「[Opus 5.5] No Provenance named, none is asked.」
+    {
+        import probe : provenance;
+        if (provenance() is null) {
+            refusedHere(reply, "/lines", "the lines were not asked", "no Provenance is named: PROVENANCE_HOST in mycelia's environment");
+            return false;
+        }
+    }
 
     bool answered = false;
     {
