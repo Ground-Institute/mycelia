@@ -518,10 +518,6 @@ async function drawn($: EngineInterface, sessionId: string) {
     decided: ((await read($, decided)) ?? []).filter(k => at - k.at < HALF_AN_HOUR_MS),
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
-    ground: () => groundPressed($, pressed.ground === true, async open => {
-      await update($, view, was => ({ ...was, ground: open ? true : undefined }))
-      if (open) await askLines($, sessionId)
-    }, why => errored($, why, sessionId)),
   })
 }
 
@@ -579,15 +575,29 @@ export const register: Register = on => {
     const now = await read($, said)
     const why = await read($, refused)
     // 「[Opus 5.5] ⏚ is always drawn, so the band is, whatever else waits or went wrong.」
-    const { Box, Text, Client, Input } = $.ui.resolve(e)
+    const { Box, Text, Client, Input, Button } = $.ui.resolve(e)
     bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const band = await drawn($, sessionId)
     // 「[Opus 5.5] Taller than its room, and holding something new: its window goes to its end, where the row of pills is (end.ts).」
     const seen = (await read($, view)) ?? {}
     const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (why === null ? 0 : 1)
     toItsEnd($, e.requestId, heldOf(seen.open, seen.editing, high), high, (e.props as { maxRows?: number }).maxRows ?? high, failure => errored($, failure, sessionId))
+    // "i tried, not seeing it"
+    // 「[Opus 5.5] ⏚ is the engine's own plain Button, beside the band's last line: a Client's click is」
+    // 「[Opus 5.5] not the person's to the engine, and the pane it opened waited unplaced below 144」
+    // 「[Opus 5.5] columns (2026-12-04 13:52). A Button's press is the person's, placed at any width.」
+    const ground = async () => {
+      await groundPressed($, seen.ground === true, async open => {
+        await update($, view, was => ({ ...was, ground: open ? true : undefined }))
+        if (open) await askLines($, sessionId)
+      }, async failure => {
+        const shown = await errored($, failure, sessionId)
+        await update($, refused, () => shown)
+      })
+    }
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="row" alignItems="flex-end">
+      <Box flexDirection="column" flexGrow={1} flexShrink={1}>
         {/* 「[Fable 5.2] What went wrong stands over the band: its last row, the pills, stays next to the prompt.」 */}
         {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
         {why === null ? null : <Text color="red">{why}</Text>}
@@ -607,6 +617,9 @@ export const register: Register = on => {
           )
         })}
         <Client key={band.fields.length > 0 ? 'row' : 'pills'} module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
+      </Box>
+        {/* "i want it to always be present rightmost side dim" */}
+        <Button key={GROUND} plain dimColor={seen.ground !== true} onPress={ground}>⏚</Button>
       </Box>
     )
   })
