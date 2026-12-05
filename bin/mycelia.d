@@ -1040,6 +1040,12 @@ extern (C) int main(int argc, char** argv) {
             return connectMain(h[0 .. hl]);
         case Verb.serves:
             return servesMain();
+        case Verb.released: {
+            import core.stdc.stdio : printf;
+            import released : RELEASED, BUILT;
+            printf("mycelia %.*s (%.*s)\n", cast(int) RELEASED.length, RELEASED.ptr, cast(int) BUILT.length, BUILT.ptr);
+            return 0;
+        }
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -1128,5 +1134,6 @@ extern (C) int main(int argc, char** argv) {
 
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
+       mycelia version   which release this is
        mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";

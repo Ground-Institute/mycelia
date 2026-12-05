@@ -538,12 +538,16 @@ Kept readKept(const(char)[] home) {
 // With no verb mycelia asks the node, pass after pass. connect sends the
 // person home for the passkey, and the mycelia that is running collects the
 // session the node sends back.
-enum Verb { ask, connect, serves, unknown }
+// "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
+// 「[Opus 5.5] version says which release this binary is, so a standard user, and the release」
+// 「[Opus 5.5] job proving its own asset, see it start.」
+enum Verb { ask, connect, serves, released, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
     if (verb == "connect") return Verb.connect;
     if (verb == "serves") return Verb.serves;
+    if (verb == "version") return Verb.released;
     return Verb.unknown;
 }
 
