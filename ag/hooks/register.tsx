@@ -7,6 +7,7 @@ import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
 import { heldOf, toItsEnd } from './end'
 import { GROUND, groundPressed } from './ground'
+import { lineOf } from './lines'
 import { heightOf } from './band'
 import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
@@ -344,6 +345,23 @@ async function moved($: EngineInterface, sessionId: string) {
 // What is drawn now, and what each press of it does.
 // 「[Opus 5.5] The person's open pull requests, asked of GitHub, kept for the band. A」
 // 「[Opus 5.5] failure to ask is said under the pills, and told to Sentry, as any is.」
+// "it needs to show the provenance lines of said session."
+// 「[Opus 5.5] The lines, asked of Provenance through mycelia: this session's turns' symbols, oldest」
+// 「[Opus 5.5] first, kept for the pane; what went wrong kept in their place, said in the pane.」
+async function askLines($: EngineInterface, sessionId: string) {
+  const asking = await asked($, '/lines', { session: sessionId })
+  if ('failure' in asking) {
+    await update($, lined, () => ({ why: asText(asking.failure) }))
+    return
+  }
+  const [, ...said] = asking.answered.split('\n')
+  try {
+    await update($, lined, () => ({ line: lineOf(said.join('\n'), sessionId) }))
+  } catch (unread) {
+    await update($, lined, () => ({ why: `what Provenance said of the lines did not read: ${String(unread)}` }))
+  }
+}
+
 async function askPulls($: EngineInterface, sessionId: string) {
   const r = await $.process.run(pullsArgv(), { timeoutMs: 30000 })
   if (r.exitCode !== 0) {
@@ -394,6 +412,10 @@ async function askPulls($: EngineInterface, sessionId: string) {
 const landed = atom({ plugin: 'ag', key: 'landed' } as const, null)
 // 「[Opus 5.5] The approvals a press here answered, and when: drawn on for half an hour.」
 const decided = atom({ plugin: 'ag', key: 'decided' } as const, null)
+// 「[Opus 5.5] This session's line, kept for the pane ⏚ opens.」
+const lined = atom({ plugin: 'ag', key: 'lined' } as const, null)
+// 「[Opus 5.5] Provenance draws the lines again at most once a minute (scening.go sceneFresh).」
+const LINES_EVERY_MS = 60 * 1000
 const HALF_AN_HOUR_MS = 30 * 60 * 1000
 const A_DAY_MS = 24 * 60 * 60 * 1000
 // 「[Fable 5.2] What GitHub says is open, less what a press here landed, and those after it.」
@@ -496,7 +518,6 @@ async function drawn($: EngineInterface, sessionId: string) {
     decided: ((await read($, decided)) ?? []).filter(k => at - k.at < HALF_AN_HOUR_MS),
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
-    ground: () => groundPressed($, pressed.ground === true, open => update($, view, was => ({ ...was, ground: open ? true : undefined })), why => errored($, why, sessionId)),
   })
 }
 
@@ -519,6 +540,8 @@ export const register: Register = on => {
     await askPulls($, sessionId)
     $.clock.every(PULLS_EVERY_MS, () => askPulls($, sessionId))
     $.clock.every(1000, () => moved($, sessionId))
+    // 「[Opus 5.5] While the pane ⏚ opens is open, the lines are asked again as Provenance redraws them.」
+    $.clock.every(LINES_EVERY_MS, async () => ((await read($, view))?.ground ? askLines($, sessionId) : undefined))
     return started
   })
 
@@ -539,23 +562,42 @@ export const register: Register = on => {
 
   // 「[Opus 5.5] The pane ⏚ opens: empty until it draws this session's line (Provenance's lines).」
   on('ui.render', { component: 'Pane', requestId: GROUND }, async ($, e) => {
-    const { Box } = $.ui.resolve(e)
-    return <Box />
+    const { Box, Text } = $.ui.resolve(e)
+    // "it needs to show the provenance lines of said session."
+    // 「[Opus 5.5] This session's line, a turn a symbol, as many lines of the pane as it takes.」
+    const shown = await read($, lined)
+    if (shown === null) return <Box />
+    if ('why' in shown) return <Box><Text color="red">{shown.why}</Text></Box>
+    return <Box><Text wrap="wrap">{shown.line}</Text></Box>
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
     const now = await read($, said)
     const why = await read($, refused)
     // 「[Opus 5.5] ⏚ is always drawn, so the band is, whatever else waits or went wrong.」
-    const { Box, Text, Client, Input } = $.ui.resolve(e)
+    const { Box, Text, Client, Input, Button } = $.ui.resolve(e)
     bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const band = await drawn($, sessionId)
     // 「[Opus 5.5] Taller than its room, and holding something new: its window goes to its end, where the row of pills is (end.ts).」
     const seen = (await read($, view)) ?? {}
     const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (why === null ? 0 : 1)
     toItsEnd($, e.requestId, heldOf(seen.open, seen.editing, high), high, (e.props as { maxRows?: number }).maxRows ?? high, failure => errored($, failure, sessionId))
+    // "i tried, not seeing it"
+    // 「[Opus 5.5] ⏚ is the engine's own plain Button, beside the band's last line: a Client's click is」
+    // 「[Opus 5.5] not the person's to the engine, and the pane it opened waited unplaced below 144」
+    // 「[Opus 5.5] columns (2026-12-04 13:52). A Button's press is the person's, placed at any width.」
+    const ground = async () => {
+      await groundPressed($, seen.ground === true, async open => {
+        await update($, view, was => ({ ...was, ground: open ? true : undefined }))
+        if (open) await askLines($, sessionId)
+      }, async failure => {
+        const shown = await errored($, failure, sessionId)
+        await update($, refused, () => shown)
+      })
+    }
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="row" alignItems="flex-end">
+      <Box flexDirection="column" flexGrow={1} flexShrink={1}>
         {/* 「[Fable 5.2] What went wrong stands over the band: its last row, the pills, stays next to the prompt.」 */}
         {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
         {why === null ? null : <Text color="red">{why}</Text>}
@@ -575,6 +617,9 @@ export const register: Register = on => {
           )
         })}
         <Client key={band.fields.length > 0 ? 'row' : 'pills'} module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
+      </Box>
+        {/* "i want it to always be present rightmost side dim" */}
+        <Button key={GROUND} plain dimColor={seen.ground !== true} onPress={ground}>⏚</Button>
       </Box>
     )
   })

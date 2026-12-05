@@ -854,6 +854,14 @@ enum PULLS_PATH = "/pulls";
 alias Pulls = bool function(const(char)[] session, int client, ref Reply reply);
 __gshared Pulls pullsAsked;
 
+// "it needs to show the provenance lines of said session."
+// 「[Opus 5.5] What ag asks at LINES_PATH: Provenance's lines (QNTX-Provenance scening.go), every」
+// 「[Opus 5.5] session of the namespace, ag drawing its own. Handed in as pulls is, and answered」
+// 「[Opus 5.5] the same way: true when the client is the asking's to answer and close.」
+enum LINES_PATH = "/lines";
+alias Lines = bool function(int client, ref Reply reply);
+__gshared Lines linesAsked;
+
 // How many bytes an HTTP request holds in all, once its headers are read; 0
 // while they are not.
 private size_t wholeOf(const(char)[] got) {
@@ -1024,6 +1032,9 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 if (!aSession(session)) refusedHere(reply, req.path, "the pull requests were not asked", "ag names its session, as Claude Code writes its id");
                 else if (pullsAsked is null) refusedHere(reply, req.path, "the pull requests were not asked", "this mycelia asks nobody for them");
                 else if (pullsAsked(session, c, reply)) continue;
+            } else if (req.path == LINES_PATH) {
+                if (linesAsked is null) refusedHere(reply, req.path, "the lines were not asked", "this mycelia asks nobody for them");
+                else if (linesAsked(c, reply)) continue;
             } else if (req.path == AG_COLLECTED) {
                 // Answered whole here: what mycelia keeps is longer than a reply holds.
                 __gshared char[4 << 20] answer = void;
