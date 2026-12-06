@@ -75,18 +75,18 @@ Only a binary signed with the team's profile and its Keychain group sees the
 session, so mycelia is built as `Mycelia.app` and signed: `make Mycelia.app`,
 with how this machine signs in `~/.config/mycelia/signing.mk`, outside the
 repository. `~/.local/bin/mycelia` points into it, and `make install`
-registers the app for `mycelia://`.
+「[Opus 5.5] registers the app for `mycelia://`.」
 
 "if they dont offer it, make them offer it, it's that simple."
 
-Off a Mac, mycelia is one static binary in each
-[release](https://github.com/Ground-Institute/mycelia/releases), built for
-x86_64 Linux, NixOS among them, with nothing to install beside it:
+「[Opus 5.5] Off a Mac, mycelia is one static binary in each」
+「[Opus 5.5] [release](https://github.com/Ground-Institute/mycelia/releases), built for」
+「[Opus 5.5] x86_64 Linux, NixOS among them, with nothing to install beside it:」
 
 ```
-curl -fsSL -o ~/.local/bin/mycelia https://github.com/Ground-Institute/mycelia/releases/latest/download/mycelia-x86_64-linux
-chmod +x ~/.local/bin/mycelia
-mycelia version
+「[Opus 5.5] curl -fsSL -o ~/.local/bin/mycelia https://github.com/Ground-Institute/mycelia/releases/latest/download/mycelia-x86_64-linux」
+「[Opus 5.5] chmod +x ~/.local/bin/mycelia」
+「[Opus 5.5] mycelia version」
 ```
 
 mycelia knows no node of its own and asks nobody until you name yours, in
