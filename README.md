@@ -89,10 +89,10 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 「[Opus 5.5] mycelia version」
 ```
 
-mycelia knows no node of its own and asks nobody until you name yours, in
-its environment: `QNTX_HOST` your node, `LAYE_HOST` your laye where one
-collects for it, and `PROVENANCE_HOST` your Provenance, with
-`PROVENANCE_AUDIENCE` the origin it signs for where that is another.
+「[Opus 5.5] mycelia knows no node of its own and asks nobody until you name yours, in」
+「[Opus 5.5] its environment: `QNTX_HOST` your node, `LAYE_HOST` your laye where one」
+「[Opus 5.5] collects for it, and `PROVENANCE_HOST` your Provenance, with」
+「[Opus 5.5] `PROVENANCE_AUDIENCE` the origin it signs for where that is another.」
 
 `make test` runs the tests. mycelia was `ug/mycelia.d` in
 [Ground-Code](https://github.com/Ground-Institute/Ground-Code), and this
