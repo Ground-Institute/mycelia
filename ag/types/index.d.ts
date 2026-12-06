@@ -74,7 +74,9 @@ export type Decided = { line: Line; said: 'approved' | 'denied'; at: number }
 
 // "it needs to show the provenance lines of said session."
 // 「[Opus 5.5] This session's line as Provenance's scene says it, a turn a symbol, or why it is not.」
-export type Lined = { line: string } | { why: string }
+export type LineRow = { symbol: string; m: string; faint: boolean }
+// 「[Opus 5.5] A refresh that failed keeps the rows the last one gave, and says why beside them.」
+export type Lined = { rows: LineRow[]; why?: string }
 
 declare module 'claude-code' {
   interface PluginState {
