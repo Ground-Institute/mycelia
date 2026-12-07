@@ -438,6 +438,9 @@ enum LINES_EVERY_MS = 60 * 1000;
 
 private struct LinesOut {
     bool out_;
+    // 「[Opus 5.5] The session whose ag waits for its line.」
+    char[64] session = 0;
+    size_t sessionLen;
     // 「[Opus 5.5] ag's connection, held until Provenance answers; -1 when ag had the kept answer.」
     int client = -1;
     char* got;
@@ -452,6 +455,22 @@ private void linesKeptInto(ref char[512] keptAt, ref char[512] writing) {
     snprintf(writing.ptr, writing.length, "%s.new", keptAt.ptr);
 }
 
+// 「[Opus 5.5] Provenance's whole answer, status first, as ag is handed it: the status, then the」
+// 「[Opus 5.5] session's own object alone (mycelia.d sessionOf), {} where the lines hold none.」
+private void sayLine(int client, const(char)[] whole, const(char)[] session) {
+    import mycelia : sessionOf;
+    import zbuf : ZBufOf;
+    size_t nl = 0;
+    while (nl < whole.length && whole[nl] != '\n') nl++;
+    __gshared ZBufOf!(LINES_BYTES + 64) toAg;
+    toAg.reset();
+    toAg.put(whole[0 .. nl]);
+    toAg.put("\n");
+    auto own = nl < whole.length ? sessionOf(whole[nl + 1 .. $], session) : null;
+    toAg.put(own is null ? "{}" : own);
+    say(client, toAg.slice());
+}
+
 private const(char)[] linesUrl() {
     import probe : provenance;
     __gshared zbuf.ZBuf url;
@@ -461,7 +480,7 @@ private const(char)[] linesUrl() {
     return url.slice();
 }
 
-bool linesStart(int client, ref Reply reply) {
+bool linesStart(const(char)[] session, int client, ref Reply reply) {
     import core.stdc.stdio : fopen, fread, fclose;
     import core.stdc.stdlib : malloc, free;
     import asks : ask;
@@ -487,7 +506,7 @@ bool linesStart(int client, ref Reply reply) {
             if (was !is null) {
                 auto n = fread(was, 1, LINES_BYTES + 16, f);
                 if (n > 0 && n < LINES_BYTES + 16) {
-                    say(client, was[0 .. n]);
+                    sayLine(client, was[0 .. n], session);
                     answered = true;
                 }
                 free(was);
@@ -513,6 +532,8 @@ bool linesStart(int client, ref Reply reply) {
         return false;
     }
     linesOut.out_ = true;
+    foreach (i, c; session) linesOut.session[i] = c;
+    linesOut.sessionLen = session.length;
     linesOut.client = answered ? -1 : client;
     linesOut.fromMs = nowMs();
     linesAskedMs = linesOut.fromMs;
@@ -571,7 +592,10 @@ private void linesAnswered(ref const Http r, void* who) {
             if (put == whole.length) rename(writing.ptr, keptAt.ptr);
         }
     }
-    if (o.client >= 0) say(o.client, whole);
+    if (o.client >= 0) {
+        if (ok) sayLine(o.client, whole, o.session[0 .. o.sessionLen]);
+        else say(o.client, whole);
+    }
     free(o.got);
     *o = LinesOut.init;
 }

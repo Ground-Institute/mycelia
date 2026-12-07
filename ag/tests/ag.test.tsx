@@ -24,10 +24,15 @@ const ANSWER = KEPT
 // "it needs to show the provenance lines of said session."
 // 「[Opus 5.5] Provenance's scene as mycelia hands it on (QNTX-Provenance scening.go): every」
 // 「[Opus 5.5] session a line, each turn its symbol (line.go), and the page, which ag does not draw.」
-const LINES = JSON.stringify({ scene: { sessions: [
-  { id: 'sid', from: -1, fork_at: -1, turns: [{ depth: 3, at_ms: 1, symbol: '-' }, { depth: 2, at_ms: 2, symbol: 'g' }, { depth: 1, at_ms: 3, symbol: '=' }, { depth: 0, at_ms: 4, symbol: ':' }] },
-  { id: 'other', from: -1, fork_at: -1, turns: [{ depth: 4, at_ms: 1, symbol: 'S' }] },
-], threads: [] }, page: '<html></html>', drawn_at: '2026-12-04T12:00:00Z' })
+// 「[Opus 5.5] mycelia hands ag its own session alone: the scene of every session was 5670510」
+// 「[Opus 5.5] bytes, over the 4194304 a plugin may be handed (ag's pane, 2026-12-05).」
+// 「[Opus 5.5] Each turn with what governed it, as the scene says it: controls, rewrites, contexts.」
+const LINES = JSON.stringify({ id: 'sid', from: -1, fork_at: -1, turns: [
+  { depth: 3, at_ms: 1, symbol: '-' },
+  { depth: 2, at_ms: 2, symbol: 'g', controls: ['gates on', 'quotes held'] },
+  { depth: 1, at_ms: 3, symbol: '=', rewrites: ['a push waited for its pull'] },
+  { depth: 0, at_ms: 4, symbol: ':', contexts: ['k-stack'] },
+] })
 
 const BAND = {
   plugin: 'ag',
@@ -702,7 +707,13 @@ test('⏚ pressed opens the ground pane and is bright; pressed again, it closes 
 // "so ag needs to be a renderer of it."
 // 「[Opus 5.5] ⏚ pressed, ag asks mycelia for the lines, and the pane draws this session's line:」
 // 「[Opus 5.5] its turns' symbols, oldest first, and no other session's.」
-test('the ground pane draws this session\'s line from Provenance: each turn its symbol', async ($, on) => {
+// "P: middle and takes the width of provenance lines in parallel, it’s centre aligned"
+// "M: right-side from P"
+// "and what keys do in P is switch what M shows"
+// 「[Opus 5.5] As fia draws them (QNTX-Provenance pdk fia.rs): P this session's line top to bottom,」
+// 「[Opus 5.5] a turn a row, the newest last, next to the prompt; M beside each turn what governed it,」
+// 「[Opus 5.5] control, rewrite, then context, the first with +n for the rest, context faint.」
+test('the ground pane is P and M: a turn a row, its symbol, and what governed it beside it', async ($, on) => {
   const asked: Asked[] = []
   engine(on, [], ANSWER, asked)
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -710,9 +721,9 @@ test('the ground pane draws this session\'s line from Provenance: each turn its 
   await $.ui.press({ plugin: 'ag', key: 'ground' })
   expect(asked.some(a => a[0] === '/lines' && a[1] === SECRET)).toBe(true)
   const pane = await $.ui.mount({ plugin: 'ag', component: 'Pane', requestId: 'ground', props: {}, surface: 'terminal' })
-  const drawn = (await pane.findAll({ type: 'Text' })).map(t => t.text).join('')
-  expect(drawn).toContain('-g=:')
-  expect(drawn).not.toContain('S')
+  const texts = (await pane.findAll({ type: 'Text' })).map(t => t.text)
+  expect(texts).toEqual([' - ', '', ' g ', ' control +1 gates on', ' = ', ' rewrite a push waited for its pull', ' : ', ' context k-stack'])
+  expect((await pane.findAll({ type: 'Text' })).find(t => t.text === ' context k-stack')?.props.dimColor).toBe(true)
   await pane.unmount()
   await ui.unmount()
 })

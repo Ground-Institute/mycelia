@@ -863,7 +863,29 @@ __gshared Pulls pullsAsked;
 // 「[Opus 5.5] session of the namespace, ag drawing its own. Handed in as pulls is, and answered」
 // 「[Opus 5.5] the same way: true when the client is the asking's to answer and close.」
 enum LINES_PATH = "/lines";
-alias Lines = bool function(int client, ref Reply reply);
+alias Lines = bool function(const(char)[] session, int client, ref Reply reply);
+
+// 「[Opus 5.5] The session's own object in Provenance's lines, null where they hold none: ag is」
+// 「[Opus 5.5] handed this alone, as all of them were 5670510 bytes, over the 4194304 a plugin」
+// 「[Opus 5.5] may be handed (ag's pane, 2026-12-05).」
+const(char)[] sessionOf(const(char)[] scene, const(char)[] session) {
+    import statusline : nextObject;
+    import json : jsonString;
+    enum key = `"sessions":[`;
+    size_t at = 0;
+    while (at + key.length <= scene.length && scene[at .. at + key.length] != key) at++;
+    if (at + key.length > scene.length) return null;
+    at += key.length;
+    while (true) {
+        while (at < scene.length && (scene[at] == ' ' || scene[at] == ',' || scene[at] == '\n')) at++;
+        if (at >= scene.length || scene[at] != '{') return null;
+        auto span = nextObject(scene, at);
+        if (!span.ok) return null;
+        auto obj = scene[span.start .. span.end];
+        if (jsonString(obj, "id") == session) return obj;
+        at = span.end;
+    }
+}
 __gshared Lines linesAsked;
 
 // How many bytes an HTTP request holds in all, once its headers are read; 0
@@ -1037,8 +1059,11 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                 else if (pullsAsked is null) refusedHere(reply, req.path, "the pull requests were not asked", "this mycelia asks nobody for them");
                 else if (pullsAsked(session, c, reply)) continue;
             } else if (req.path == LINES_PATH) {
-                if (linesAsked is null) refusedHere(reply, req.path, "the lines were not asked", "this mycelia asks nobody for them");
-                else if (linesAsked(c, reply)) continue;
+                import json : jsonString;
+                auto session = jsonString(req.body_, "session");
+                if (!aSession(session)) refusedHere(reply, req.path, "the lines were not asked", "ag names its session, as Claude Code writes its id");
+                else if (linesAsked is null) refusedHere(reply, req.path, "the lines were not asked", "this mycelia asks nobody for them");
+                else if (linesAsked(session, c, reply)) continue;
             } else if (req.path == AG_COLLECTED) {
                 // Answered whole here: what mycelia keeps is longer than a reply holds.
                 __gshared char[4 << 20] answer = void;
