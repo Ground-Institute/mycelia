@@ -102,6 +102,20 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 「[Opus 5.5] collects for it, and `PROVENANCE_HOST` your Provenance, with」
 「[Opus 5.5] `PROVENANCE_AUDIENCE` the origin it signs for where that is another.」
 
+"but only one user is allowed to be truly active at a time"
+
+"mycelia should know about this, if a user is actually active, it should not let another user start services. so mycelia get's a marker meaning, 'in use' and another marker 'use requested'"
+
+"the compter is in use because i am using it now."
+
+"a simple signal could be that the screen is unlocked"
+
+「[Opus 5.5] Each pass mycelia reads whether the screen of the user it runs as is unlocked,」
+「[Opus 5.5] as it reads the rest of the machine (machine.d). Where it is, the machine is in」
+「[Opus 5.5] use by that user, and mycelia marks it so in `/tmp/mycelia/in-use`. A mycelia」
+「[Opus 5.5] that finds the machine in use by another user starts no services of its user's,」
+「[Opus 5.5] and marks `/tmp/mycelia/use-requested` with its user instead.」
+
 `make test` runs the tests. mycelia was `ug/mycelia.d` in
 [Ground-Code](https://github.com/Ground-Institute/Ground-Code), and this
 history is its own and that of the modules it is built with: `tmux.d`,
