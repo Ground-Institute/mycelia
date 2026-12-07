@@ -185,3 +185,11 @@ enum saidSecond = nextObject(said_, saidFirst.end);
 static assert(saidSecond.ok);
 static assert(said_[saidSecond.start .. saidSecond.end] == `{"id":"b","note":"} and {"}`);
 static assert(!nextObject(said_, saidSecond.end).ok);
+
+// 「[Opus 5.5] curl 77, the CA bundle not read, has its own word: the static release looked only」
+// 「[Opus 5.5] at /etc/ssl/cert.pem, which NixOS has none of, and every ask on k drew QNTX」
+// 「[Opus 5.5] unreachable as probeError (Kept's strace on k, 2026-12-06 18:30).」
+import qntx : CURL_CA_FILE;
+static assert(classify(CURL_CA_FILE, 0) == State.caBundle);
+static assert(word(State.caBundle) == "ca bundle");
+static assert(standing(State.caBundle), "a bundle nobody installed does not install itself");

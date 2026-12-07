@@ -5,7 +5,13 @@
 # 「[Opus 5.5] has no node and how one is named. Any of it otherwise fails the job.」
 set -eu
 asset=${1:?release/proven <asset>}
-apt-get update -qq >/dev/null && apt-get install -y -qq strace >/dev/null
+apt-get update -qq >/dev/null && apt-get install -y -qq strace ca-certificates >/dev/null
+# 「[Opus 5.5] NixOS keeps its bundle at /etc/ssl/certs/ca-bundle.crt and nowhere else: with」
+# 「[Opus 5.5] LAYOUT=nixos the container is laid out so, as k and R are.」
+if [ "${LAYOUT:-}" = nixos ]; then
+  mv /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-bundle.crt
+  rm -f /etc/ssl/cert.pem
+fi
 for name in sbvh ground.institute kapteyn k.localhost .ts.net; do
   if grep -a -i -q -F "$name" "$asset"; then
     echo "the asset names $name" >&2
@@ -31,3 +37,23 @@ if ! grep -q -F 'no node is named' /tmp/said; then
   exit 1
 fi
 echo "unconfigured for 12 s: no connection opened"
+
+# "4819 opened for 4845 asks"
+# 「[Opus 5.5] Named a node that answers over HTTPS, mycelia gets its answer, and keeps one」
+# 「[Opus 5.5] connection: the static release failed every handshake on NixOS and opened one per ask.」
+mkdir -p /tmp/named
+status=0
+env -i HOME=/tmp/named PATH=/usr/bin:/bin QNTX_HOST=https://github.com timeout 25 "$asset" > /tmp/named.log 2>&1 || status=$?
+grep -F -e 'opened a connection' -e 'curl ' /tmp/named.log || true
+row=$(tail -n +2 /tmp/named/.local/state/ug/mycelia 2>/dev/null || true)
+echo "named https://github.com for 25 s, its row: $row"
+case "$row" in
+  *404*) ;;
+  *) echo "named, mycelia had no answer over HTTPS" >&2; cat /tmp/named.log >&2; exit 1 ;;
+esac
+opened=$(grep -c -F 'opened a connection' /tmp/named.log || true)
+if [ "$opened" -gt 2 ]; then
+  echo "named, mycelia opened $opened connections in 25 s" >&2
+  exit 1
+fi
+echo "named for 25 s: $opened connection opened"
