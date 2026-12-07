@@ -49,6 +49,7 @@ extern (C) {
 private enum {
     CURLOPT_WRITEDATA       = 10_001,
     CURLOPT_URL             = 10_002,
+    CURLOPT_CAINFO          = 10_065,
     CURLOPT_WRITEFUNCTION   = 20_011,
     CURLOPT_LOW_SPEED_LIMIT = 19,
     CURLOPT_LOW_SPEED_TIME  = 20,
@@ -161,6 +162,10 @@ private extern (C) void* watchMain(void*) {
         saidLen = 0;
         overran = false;
         curl_easy_setopt(h, CURLOPT_URL, url.ptr());
+        {
+            import http : caInfo;
+            if (auto ca = caInfo()) curl_easy_setopt(h, CURLOPT_CAINFO, ca);
+        }
         curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, "https,http\0".ptr);
         curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
         curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT, 10L);

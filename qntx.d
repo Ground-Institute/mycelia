@@ -25,6 +25,8 @@ enum State {
     timeout,
     tlsFailure,
     probeError,
+    // 「[Opus 5.5] curl could not read a CA bundle: no handshake can be done.」
+    caBundle,
 }
 
 // curl's own exit codes, read from `man curl` on this machine, curl 8.7.1.
@@ -34,6 +36,7 @@ enum CURL_CONNECT = 7;   // failed to connect to host
 enum CURL_TIMEOUT = 28;  // operation timeout
 enum CURL_SSL     = 35;  // SSL connect error, handshaking failed
 enum CURL_CACERT  = 60;  // peer certificate cannot be authenticated
+enum CURL_CA_FILE = 77;  // problem with reading the SSL CA cert (path? access rights?)
 
 // What the probe measured, transport first, so each answer names the step
 // that failed.
@@ -44,6 +47,7 @@ State classify(int curlExit, int httpStatus) {
         case CURL_TIMEOUT: return State.timeout;
         case CURL_SSL:     return State.tlsFailure;
         case CURL_CACERT:  return State.tlsFailure;
+        case CURL_CA_FILE: return State.caBundle;
         case CURL_OK:      break;
         default:           return State.probeError;
     }
@@ -72,6 +76,7 @@ const(char)[] word(State s) {
         case State.refused:         return "refused";
         case State.timeout:         return "timeout";
         case State.tlsFailure:      return "tls";
+        case State.caBundle:        return "ca bundle";
         default:                    return "error";
     }
 }
@@ -80,7 +85,7 @@ const(char)[] word(State s) {
 // the bar keeps the node's last row through a short silence rather than wiping
 // it. A key nobody set will not set itself, and that stands at once.
 bool standing(State s) {
-    return s == State.noKey;
+    return s == State.noKey || s == State.caBundle;
 }
 
 // Yellow is ours to fix, red is not.
@@ -90,6 +95,7 @@ const(char)[] colourOf(State s) {
         case State.unauthed:    return YELLOW;
         case State.clientError: return YELLOW;
         case State.oddStatus:   return YELLOW;
+        case State.caBundle:    return YELLOW;
         default:                return RED;
     }
 }

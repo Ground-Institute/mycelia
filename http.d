@@ -28,6 +28,7 @@ extern (C) {
 private enum {
     CURLOPT_WRITEDATA      = 10_001,
     CURLOPT_URL            = 10_002,
+    CURLOPT_CAINFO         = 10_065,
     CURLOPT_ERRORBUFFER    = 10_010,
     CURLOPT_WRITEFUNCTION  = 20_011,
     CURLOPT_TIMEOUT        = 13,
@@ -52,6 +53,29 @@ struct Abort {
     void* data;
 }
 enum CURLE_ABORTED_BY_CALLBACK = 42;
+
+// "4819 opened for 4845 asks"
+// 「[Opus 5.5] The CA bundle the machine keeps: the one the person names in SSL_CERT_FILE or」
+// 「[Opus 5.5] CURL_CA_BUNDLE, else the first of the places Linux keeps one that is there. The」
+// 「[Opus 5.5] static release knew only /etc/ssl/cert.pem, which NixOS has none of: on k every」
+// 「[Opus 5.5] handshake failed (Kept's strace, 2026-12-06 18:30). Null where none is: curl's own.」
+const(char)* caInfo() {
+    import core.stdc.stdlib : getenv;
+    import core.sys.posix.unistd : access, R_OK;
+    __gshared bool looked;
+    __gshared const(char)* found;
+    if (looked) return found;
+    looked = true;
+    foreach (name; ["SSL_CERT_FILE\0", "CURL_CA_BUNDLE\0"]) {
+        auto e = getenv(name.ptr);
+        if (e !is null && e[0] != 0 && access(e, R_OK) == 0) return found = e;
+    }
+    foreach (at; ["/etc/ssl/certs/ca-certificates.crt\0", "/etc/ssl/certs/ca-bundle.crt\0",
+                  "/etc/pki/tls/certs/ca-bundle.crt\0", "/etc/ssl/ca-bundle.pem\0", "/etc/ssl/cert.pem\0"]) {
+        if (access(at.ptr, R_OK) == 0) return found = at.ptr;
+    }
+    return null;
+}
 
 // 「[Opus 5.5] A token read from a file carries the newline the file ends with, and a newline」
 // 「[Opus 5.5] inside a header value is a malformed request, not a bad token.」
@@ -197,6 +221,7 @@ bool dress(void* h, ref Held held, ref Http r, const(char)[] url, const(char)[] 
     held.sink.dest = dest;
 
     curl_easy_setopt(h, CURLOPT_URL, urlZ.ptr());
+    if (auto ca = caInfo()) curl_easy_setopt(h, CURLOPT_CAINFO, ca);
     curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, protoZ.ptr());
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(h, CURLOPT_TIMEOUT, cast(long) timeoutSec);
