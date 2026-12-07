@@ -104,6 +104,8 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 
 "but only one user is allowed to be truly active at a time"
 
+「[Opus 5.5] when [one user] logs in while [another user]'s session is running, what should happen?」
+
 "mycelia should know about this, if a user is actually active, it should not let another user start services. so mycelia get's a marker meaning, 'in use' and another marker 'use requested'"
 
 "the compter is in use because i am using it now."
@@ -115,6 +117,8 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 「[Opus 5.5] use by that user, and mycelia marks it so in `/tmp/mycelia/in-use`. A mycelia」
 「[Opus 5.5] that finds the machine in use by another user starts no services of its user's,」
 「[Opus 5.5] and marks `/tmp/mycelia/use-requested` with its user instead.」
+
+「[Opus 5.5] laye and ground keep running under your account while [another user] uses l.」
 
 "no but, this is what i wanted to prevent"
 
