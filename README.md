@@ -116,6 +116,12 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 「[Opus 5.5] that finds the machine in use by another user starts no services of its user's,」
 「[Opus 5.5] and marks `/tmp/mycelia/use-requested` with its user instead.」
 
+"no but, this is what i wanted to prevent"
+
+「[Opus 5.5] So its user's services that run are stopped while another user holds the」
+「[Opus 5.5] machine, and started again once it is free. `MYCELIA_SERVICES` names them;」
+「[Opus 5.5] mycelia itself runs on, to see the machine come free.」
+
 `make test` runs the tests. mycelia was `ug/mycelia.d` in
 [Ground-Code](https://github.com/Ground-Institute/Ground-Code), and this
 history is its own and that of the modules it is built with: `tmux.d`,
