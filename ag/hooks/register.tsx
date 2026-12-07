@@ -7,7 +7,7 @@ import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
 import { heldOf, toItsEnd } from './end'
 import { GROUND, groundPressed } from './ground'
-import { lineOf } from './lines'
+import { rowsOf } from './lines'
 import { heightOf } from './band'
 import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
@@ -350,15 +350,18 @@ async function moved($: EngineInterface, sessionId: string) {
 // 「[Opus 5.5] first, kept for the pane; what went wrong kept in their place, said in the pane.」
 async function askLines($: EngineInterface, sessionId: string) {
   const asking = await asked($, '/lines', { session: sessionId })
+  // 「[Opus 5.5] The pane went blank while one refresh came back late ("no complete answer within」
+  // 「[Opus 5.5] 3000 ms"): what it drew stays, and why the refresh failed is said above it.」
   if ('failure' in asking) {
-    await update($, lined, () => ({ why: asText(asking.failure) }))
+    await update($, lined, was => ({ rows: was?.rows ?? [], why: asText(asking.failure) }))
     return
   }
   const [, ...said] = asking.answered.split('\n')
   try {
-    await update($, lined, () => ({ line: lineOf(said.join('\n'), sessionId) }))
+    const rows = rowsOf(said.join('\n'))
+    await update($, lined, () => ({ rows }))
   } catch (unread) {
-    await update($, lined, () => ({ why: `what Provenance said of the lines did not read: ${String(unread)}` }))
+    await update($, lined, was => ({ rows: was?.rows ?? [], why: `what Provenance said of the lines did not read: ${String(unread)}` }))
   }
 }
 
@@ -564,11 +567,23 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: GROUND }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     // "it needs to show the provenance lines of said session."
-    // 「[Opus 5.5] This session's line, a turn a symbol, as many lines of the pane as it takes.」
+    // 「[Opus 5.5] P and M, a turn a row, the newest last: as many of the last turns as the pane shows.」
     const shown = await read($, lined)
     if (shown === null) return <Box />
-    if ('why' in shown) return <Box><Text color="red">{shown.why}</Text></Box>
-    return <Box><Text wrap="wrap">{shown.line}</Text></Box>
+    const room = (e.props as { scroll?: { bodyRows?: number } }).scroll?.bodyRows
+    const why = shown.why === undefined ? 0 : 1
+    const rows = room ? shown.rows.slice(-Math.max(1, room - why)) : shown.rows
+    return (
+      <Box flexDirection="column">
+        {shown.why === undefined ? null : <Text color="red" wrap="truncate">{shown.why}</Text>}
+        {rows.map((row, i) => (
+          <Box key={`turn${i}`} flexDirection="row">
+            <Box flexShrink={0}><Text>{` ${row.symbol} `}</Text></Box>
+            <Text dimColor={row.faint || undefined} wrap="truncate">{row.m}</Text>
+          </Box>
+        ))}
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
