@@ -14,6 +14,7 @@ import http : Http, Held, ToNode, Abort, dress, settle, WEB;
 
 extern (C) {
     void* curl_easy_init();
+    const(char)* curl_easy_strerror(int code);
     int curl_easy_setopt(void* handle, int option, ...);
     int curl_easy_getinfo(void* handle, int info, ...);
     void curl_easy_cleanup(void* handle);
@@ -171,6 +172,18 @@ void turn() {
                 auto at = originOf(url);
                 said("mycelia: opened a connection to %.*s: %llu opened for %llu asks\n",
                     cast(int) at.length, at.ptr, opened_, asked_);
+            }
+            // 「[Opus 5.5] An ask curl ended is said with curl's own code and words: on k the bar drew」
+            // 「[Opus 5.5] QNTX unreachable while curl said the CA bundle could not be read (77).」
+            if (code != 0) {
+                import said : said;
+                const(char)* url = null;
+                curl_easy_getinfo(easy, CURLINFO_EFFECTIVE_URL, &url);
+                auto at = originOf(url);
+                auto words = curl_easy_strerror(code);
+                size_t n = 0;
+                while (words !is null && words[n] != 0) n++;
+                said("mycelia: an ask of %.*s ended: curl %d %.*s\n", cast(int) at.length, at.ptr, code, cast(int) n, words);
             }
             Http r;
             settle(easy, code, o.held, r);

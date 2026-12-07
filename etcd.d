@@ -225,6 +225,7 @@ extern (C) {
 private enum {
     CURLOPT_WRITEDATA      = 10_001,
     CURLOPT_URL            = 10_002,
+    CURLOPT_CAINFO         = 10_065,
     CURLOPT_WRITEFUNCTION  = 20_011,
     CURLOPT_TIMEOUT        = 13,
     CURLOPT_POSTFIELDS     = 10_015,
@@ -305,6 +306,10 @@ private Asked ask(const(char)[] host, const(char)[] path, const(char)[] body_, b
     watchSaid = false;
     carryLen = 0;
     curl_easy_setopt(h, CURLOPT_URL, &url[0]);
+    {
+        import http : caInfo;
+        if (auto ca = caInfo()) curl_easy_setopt(h, CURLOPT_CAINFO, ca);
+    }
     curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, "http,https\0".ptr);
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(h, CURLOPT_TIMEOUT, cast(long) seconds);
