@@ -492,12 +492,13 @@ void keepAt(const(char)[] at, long now, const(char)[] text_) {
     if (n == 0 || n + 6 > path.length) return;
     foreach (i, c; at) path[i] = c;
     path[n] = 0;
-    foreach_reverse (i; 0 .. n) {
+    // 「[Opus 5.5] Every folder on the way, as mkdir -p makes them: a fresh home has no」
+    // 「[Opus 5.5] ~/.local/state, and the row was kept nowhere (the release proof, 2026-12-07).」
+    foreach (i; 1 .. n) {
         if (path[i] != '/') continue;
         path[i] = 0;
         mkdir(&path[0], 493); // 0755
         path[i] = '/';
-        break;
     }
     __gshared char[520] beside = void;
     foreach (i; 0 .. n) beside[i] = path[i];
