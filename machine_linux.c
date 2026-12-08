@@ -29,10 +29,12 @@ struct machine_read {
     unsigned long long disk_written;
     unsigned long long net_in;
     unsigned long long net_out;
+    unsigned long long cpu_busy;
+    unsigned long long cpu_idle;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128 };
 
 // 「[Fable 5.2] A file of the kernel's, whole, zero-terminated. Its length; -1 when it did not」
 // 「[Fable 5.2] open, did not read, or is longer than `into`: a part of it is no reading.」
@@ -174,6 +176,27 @@ static int interfaces(unsigned long long *in, unsigned long long *out) {
     return found > 0 ? known : -1;
 }
 
+// "i see, but then we can add busy to it"
+// 「[Opus 5.5] The ticks every core spent working and idle since boot: /proc/stat's line `cpu`,」
+// 「[Opus 5.5] whose numbers are user, nice, system, idle, iowait, irq, softirq and steal, then」
+// 「[Opus 5.5] guest and guest_nice, which the kernel already counts in user and nice. Idle and」
+// 「[Opus 5.5] iowait are not working; the other six are.」
+static int cpu(unsigned long long *busy, unsigned long long *idle) {
+    static char text[65536];
+    if (whole("/proc/stat", text, sizeof text) < 0 || strncmp(text, "cpu ", 4) != 0) return -1;
+    char *at = text + 4;
+    unsigned long long n[8];
+    for (int i = 0; i < 8; i++) {
+        char *end;
+        n[i] = strtoull(at, &end, 10);
+        if (end == at) return -1;
+        at = end;
+    }
+    *busy = n[0] + n[1] + n[2] + n[5] + n[6] + n[7];
+    *idle = n[3] + n[4];
+    return 0;
+}
+
 // 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」
 // 「[Fable 5.2] of `into` is then 0 and is not a reading.」
 int machine_read(struct machine_read *into) {
@@ -204,6 +227,7 @@ int machine_read(struct machine_read *into) {
 
     if (disks(&into->disk_read, &into->disk_written) != 0) unread |= NO_DISK_RATE;
     if (interfaces(&into->net_in, &into->net_out) != 0) unread |= NO_NET;
+    if (cpu(&into->cpu_busy, &into->cpu_idle) != 0) unread |= NO_CPU;
     return unread;
 }
 

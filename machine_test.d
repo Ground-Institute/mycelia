@@ -3,7 +3,7 @@ module machine_test;
 // 「[Fable 5.2] CTFE tests — failure shows as a compile error.」
 
 // "Net also means throughput"
-import machine : rateOf, diskDue, readingOf, Machine, MachineRead, Unread, NO_RATE, DISK_EVERY;
+import machine : rateOf, busyOf, diskDue, readingOf, Machine, MachineRead, Unread, NO_RATE, DISK_EVERY;
 
 // 「[Fable 5.2] A rate is what a counter moved, by the seconds it took.」
 static assert(rateOf(1000, 6000, 5) == 1000);
@@ -87,3 +87,29 @@ static assert(!(kept.unread & Unread.diskFree));
 
 // 「[Fable 5.2] Before any reading, nothing is said to have been read.」
 static assert(Machine.init.at == 0 && Machine.init.unread == uint.max);
+
+// "i see, but then we can add busy to it"
+// 「[Opus 5.5] Busy is the part of the ticks between two readings that went to work.」
+static assert(busyOf(1000, 3000, 1300, 3100) == 0.75);
+static assert(busyOf(1000, 3000, 1000, 3400) == 0, "all idle is busy none, and is said");
+static assert(busyOf(1000, 3000, 1000, 3000) == NO_RATE, "no tick passed is no part");
+static assert(busyOf(1000, 3000, 10, 20) == NO_RATE, "ticks that started over say nothing of what they counted");
+
+// 「[Opus 5.5] A reading says busy only from two that both gave the ticks.」
+enum busyRead = () {
+    MachineRead before, got;
+    before.cpuBusy = 1000; before.cpuIdle = 3000;
+    got.cpuBusy = 1300; got.cpuIdle = 3100;
+    Machine was = first;
+    return readingOf(was, true, before, 0, got, 0, 5, 1_800_000_005);
+}();
+static assert(busyRead.busy == 0.75);
+static assert(first.busy == NO_RATE, "the first reading has none before it");
+enum busyUnread = () {
+    MachineRead before, got;
+    before.cpuBusy = 1000; before.cpuIdle = 3000;
+    got.cpuBusy = 1300; got.cpuIdle = 3100;
+    Machine was = first;
+    return readingOf(was, true, before, Unread.cpu, got, 0, 5, 1_800_000_005);
+}();
+static assert(busyUnread.busy == NO_RATE, "busy is not counted from a reading that gave no ticks");
