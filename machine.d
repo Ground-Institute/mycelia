@@ -30,6 +30,7 @@ extern (C) struct MachineRead {
 extern (C) @nogc nothrow {
     int machine_read(MachineRead* into);
     int machine_disk_free(const(char)* path, ulong* freeBytes);
+    int machine_away(long* idleSeconds, int* locked);
     double machine_seconds();
 }
 
@@ -44,6 +45,7 @@ enum Unread : uint {
     net = 32,
     diskFree = 64,
     cpu = 128,
+    away = 256,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -77,6 +79,11 @@ struct Machine {
     // "i see, but then we can add busy to it"
     // 「[Opus 5.5] How much of every core's time went to work since the reading before, 0 to 1.」
     double busy = NO_RATE;
+    // "Why wouldn't we be able to use L ? When I am not using it myself."
+    // 「[Opus 5.5] Seconds since the person last touched keyboard, mouse or trackpad, and」
+    // 「[Opus 5.5] whether their screen is locked: away is locked.」
+    long idle;
+    bool locked;
 }
 
 // 「[Fable 5.2] How much a second a counter moved. No rate when no time passed, or the counter」
@@ -166,6 +173,10 @@ size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
     if (m.diskWriteRate != NO_RATE) put("disk_write_rate %.0f\n", m.diskWriteRate);
     if (m.netInRate != NO_RATE) put("net_in_rate %.0f\n", m.netInRate);
     if (m.netOutRate != NO_RATE) put("net_out_rate %.0f\n", m.netOutRate);
+    if (given(Unread.away)) {
+        putLong("idle %lld\n", m.idle);
+        putLong("locked %lld\n", m.locked ? 1 : 0);
+    }
     return o;
 }
 
@@ -187,6 +198,14 @@ void beat(const(char)[] home, long now) {
     auto unread = cast(uint) machine_read(&got);
     auto seconds = machine_seconds();
     auto next = readingOf(held, hadLast, last, lastUnread, got, unread, hadLast ? seconds - lastSeconds : 0, now);
+    {
+        long idle;
+        int locked;
+        if (machine_away(&idle, &locked) == 0) {
+            next.idle = idle;
+            next.locked = locked != 0;
+        } else next.unread |= Unread.away;
+    }
     if (diskDue(held.diskAt, now)) {
         char[1024] path = 0;
         ulong free;

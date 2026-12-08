@@ -385,8 +385,9 @@ extern (C) int main() {
     auto two = machineNow();
     {
         // 「[Fable 5.2] Every part on a Mac; on Linux every part but the pressure, which its kernel gives no level of.」
+        // 「[Opus 5.5] and whether the person is there, which Linux's kernel keeps nothing of.」
         version (OSX) enum uint expected = 0;
-        else enum uint expected = Unread.pressure;
+        else enum uint expected = Unread.pressure | Unread.away;
         check(two.unread == expected, "the second beat read every part", expected, expected, two.unread);
         check(two.netInRate >= 0 && two.netOutRate >= 0 && two.diskReadRate >= 0 && two.diskWriteRate >= 0 && two.swapOutRate >= 0,
             "the second beat says each rate", 0, 0, two.netInRate);
@@ -420,6 +421,24 @@ extern (C) int main() {
         Machine never;
         n = saidInto(never, said[]);
         check(n > 2 && said[0 .. 2] == "0\n", "nothing is said before a reading", 0, 0, n);
+    }
+    // "Why wouldn't we be able to use L ? When I am not using it myself."
+    // 「[Opus 5.5] On a Mac: the seconds since the last input, against ioreg, which asks the same」
+    // 「[Opus 5.5] HID system another way; and the screen, which a running test is not locked behind.」
+    version (OSX) {
+        __gshared char[65536] hid = void;
+        beat(h, 1_800_000_004);
+        auto before = machineNow();
+        printed("/usr/sbin/ioreg -c IOHIDSystem -d 4 -r -k HIDIdleTime", hid[]);
+        beat(h, 1_800_000_005);
+        auto after = machineNow();
+        auto said = numberAfter(hid.ptr, "\"HIDIdleTime\" = ") / 1e9;
+        check(!(after.unread & Unread.away), "whether the person is there was read", 0, 0, after.unread);
+        near("seconds since the last input", before.idle, after.idle, said, 1);
+        check(!after.locked, "the screen is not locked", 0, 0, after.locked);
+        char[1024] text = 0;
+        auto n = saidInto(after, text[]);
+        check(strstr(text.ptr, "\nidle ") !is null && strstr(text.ptr, "\nlocked 0\n") !is null, "idle and locked are said", 0, 0, n);
     }
     weighed(h);
     printf("machine: %d failed\n", failed);

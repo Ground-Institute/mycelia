@@ -246,3 +246,12 @@ double machine_seconds(void) {
     if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0;
     return (double) t.tv_sec + (double) t.tv_nsec / 1e9;
 }
+
+// "Why wouldn't we be able to use L ? When I am not using it myself."
+// 「[Opus 5.5] Whether the person is at the machine is the Mac's to say here: Linux's kernel」
+// 「[Opus 5.5] keeps no idle time of a person and no lock of their screen, so it is said unread.」
+int machine_away(long long *idle_seconds, int *locked) {
+    (void) idle_seconds;
+    (void) locked;
+    return -1;
+}

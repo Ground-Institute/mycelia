@@ -6,6 +6,7 @@
 // 「[Fable 5.2] fills is the one its own header declares (machine.d holds what is read).」
 
 #include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/storage/IOBlockStorageDriver.h>
 #include <mach/mach.h>
@@ -171,4 +172,38 @@ double machine_seconds(void) {
     struct timespec t;
     if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0;
     return (double) t.tv_sec + (double) t.tv_nsec / 1e9;
+}
+
+// "Why wouldn't we be able to use L ? When I am not using it myself."
+// 「[Opus 5.5] Whether the person is at the Mac: the seconds since their last keyboard, mouse」
+// 「[Opus 5.5] or trackpad input (IOHIDSystem's HIDIdleTime, in nanoseconds), and whether」
+// 「[Opus 5.5] their screen is locked, as the session they are logged in to says it. 0, or -1」
+// 「[Opus 5.5] when either was not said.」
+int machine_away(long long *idle_seconds, int *locked) {
+    int said = 0;
+    io_iterator_t found;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"), &found) == KERN_SUCCESS) {
+        io_registry_entry_t hid = IOIteratorNext(found);
+        if (hid != 0) {
+            CFTypeRef idle = IORegistryEntryCreateCFProperty(hid, CFSTR("HIDIdleTime"), kCFAllocatorDefault, 0);
+            if (idle != NULL) {
+                long long ns = 0;
+                if (CFGetTypeID(idle) == CFNumberGetTypeID() && CFNumberGetValue(idle, kCFNumberSInt64Type, &ns)) {
+                    *idle_seconds = ns / 1000000000LL;
+                    said++;
+                }
+                CFRelease(idle);
+            }
+            IOObjectRelease(hid);
+        }
+        IOObjectRelease(found);
+    }
+    CFDictionaryRef session = CGSessionCopyCurrentDictionary();
+    if (session != NULL) {
+        CFBooleanRef held = CFDictionaryGetValue(session, CFSTR("CGSSessionScreenIsLocked"));
+        *locked = held != NULL && CFBooleanGetValue(held);
+        said++;
+        CFRelease(session);
+    }
+    return said == 2 ? 0 : -1;
 }
