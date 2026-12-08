@@ -631,6 +631,11 @@ size_t sessionSaidPathInto(const(char)[] home, char[] dest) {
 enum SOCKET = ".local/state/ug/mycelia.sock";
 enum DOOR_PATH = "door";
 
+// "This needs to be Mycelia"
+// 「[Opus 5.5] What the machine has now, asked of mycelia's socket on a line of its own: what」
+// 「[Opus 5.5] mycelia holds from its last reading (machine.d saidInto). ramen asks it.」
+enum MACHINE_PATH = "machine";
+
 struct Press {
     const(char)[] path;
     const(char)[] body_;
@@ -1098,6 +1103,11 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         if (press.path == DOOR_PATH) {
             if (doors is null) reply.put("0\nthis mycelia is no door");
             else if (doors(press.body_, c, reply)) continue;
+        } else if (press.path == MACHINE_PATH) {
+            import machine : machineNow, saidInto;
+            __gshared char[1024] machineSaid = void;
+            auto now = machineNow();
+            reply.put(machineSaid[0 .. saidInto(now, machineSaid[])]);
         } else {
             // "BUT AG WOULD KNOW, RIGHT ?"
             reply.put("0\na press is a click in ag, and this was asked of mycelia's socket by something else");

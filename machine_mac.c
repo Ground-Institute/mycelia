@@ -27,10 +27,12 @@ struct machine_read {
     unsigned long long disk_written;
     unsigned long long net_in;
     unsigned long long net_out;
+    unsigned long long cpu_busy;
+    unsigned long long cpu_idle;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128 };
 
 // 「[Fable 5.2] The bytes every disk read and wrote since boot (IOBlockStorageDriver's Statistics).」
 static int disks(unsigned long long *read, unsigned long long *written) {
@@ -142,6 +144,16 @@ int machine_read(struct machine_read *into) {
 
     if (disks(&into->disk_read, &into->disk_written) != 0) unread |= NO_DISK_RATE;
     if (interfaces(&into->net_in, &into->net_out) != 0) unread |= NO_NET;
+
+    // "i see, but then we can add busy to it"
+    // 「[Opus 5.5] The ticks every core spent working and idle since boot, as the host counts」
+    // 「[Opus 5.5] them (HOST_CPU_LOAD_INFO): user, system and nice are working.」
+    host_cpu_load_info_data_t cpu;
+    count = HOST_CPU_LOAD_INFO_COUNT;
+    if (host_statistics(host, HOST_CPU_LOAD_INFO, (host_info_t) &cpu, &count) == KERN_SUCCESS) {
+        into->cpu_busy = (unsigned long long) cpu.cpu_ticks[CPU_STATE_USER] + cpu.cpu_ticks[CPU_STATE_SYSTEM] + cpu.cpu_ticks[CPU_STATE_NICE];
+        into->cpu_idle = cpu.cpu_ticks[CPU_STATE_IDLE];
+    } else unread |= NO_CPU;
     return unread;
 }
 

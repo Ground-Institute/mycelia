@@ -11,6 +11,7 @@ import machine;
 import core.stdc.stdio : printf, FILE, fread;
 import core.stdc.stdlib : strtod, strtoull, getenv;
 import core.stdc.string : strstr, strlen;
+import core.sys.posix.unistd : sysconf, _SC_NPROCESSORS_ONLN;
 
 extern (C) FILE* popen(const(char)* command, const(char)* mode);
 extern (C) int pclose(FILE* f);
@@ -283,6 +284,16 @@ version (OSX) {
         printed("LC_ALL=C vmstat -s", out_[]);
         machine_read(&after);
         between("pages swapped out", before.swapOuts, after.swapOuts, numberBefore(out_.ptr, " pages swapped out"));
+        // "i see, but then we can add busy to it"
+        // 「[Opus 5.5] vmstat -s: the ticks of each kind; working is all but idle and IO-wait.」
+        {
+            auto worked = numberBefore(out_.ptr, " non-nice user cpu ticks") + numberBefore(out_.ptr, " nice user cpu ticks")
+                + numberBefore(out_.ptr, " system cpu ticks") + numberBefore(out_.ptr, " IRQ cpu ticks")
+                + numberBefore(out_.ptr, " softirq cpu ticks") + numberBefore(out_.ptr, " stolen cpu ticks");
+            auto idled = numberBefore(out_.ptr, " idle cpu ticks") + numberBefore(out_.ptr, " IO-wait cpu ticks");
+            between("cpu ticks working", before.cpuBusy, after.cpuBusy, worked);
+            between("cpu ticks idle", before.cpuIdle, after.cpuIdle, idled);
+        }
 
         // 「[Fable 5.2] The net is counted by what moved between two readings, so what moved is」
         // 「[Fable 5.2] what is held against the interfaces' own counters: at least what they」
@@ -383,6 +394,32 @@ extern (C) int main() {
         printf("     load %.2f, memory free %.0f MiB, pressure %ld, swap %.0f MiB, swapping %.0f pages/s, disk free %.0f MiB, disk %.0f read %.0f written B/s, net %.0f in %.0f out B/s\n",
             two.load, two.memFree / 1048576.0, cast(long) two.memPressure, two.swapUsed / 1048576.0, two.swapOutRate,
             two.diskFree / 1048576.0, two.diskReadRate, two.diskWriteRate, two.netInRate, two.netOutRate);
+    }
+    // "i see, but then we can add busy to it"
+    // 「[Opus 5.5] Busy follows work: a second of this process working one core at most is at」
+    // 「[Opus 5.5] least most of one core's share of the machine, and never more than all of it.」
+    {
+        import core.stdc.time : time;
+        auto cores = sysconf(_SC_NPROCESSORS_ONLN);
+        beat(h, 1_800_000_002);
+        auto until = machine_seconds() + 1;
+        ulong spun = 0;
+        while (machine_seconds() < until) spun++;
+        beat(h, 1_800_000_003);
+        auto worked = machineNow();
+        auto share = 1.0 / cores;
+        check(worked.busy >= 0.8 * share && worked.busy <= 1, "busy, one core working", 0.8 * share, 1, worked.busy);
+        printf("     busy %.4f over a second of one of %ld cores working (%llu turns)\n", worked.busy, cast(long) cores, spun);
+
+        // 「[Opus 5.5] What the socket answers `machine`: \"200\", then the busy said above, to four places.」
+        char[1024] said = 0;
+        auto n = saidInto(worked, said[]);
+        check(n > 4 && said[0 .. 4] == "200\n", "the machine is said", 0, 0, n);
+        check(strstr(said.ptr, "\nbusy ") !is null && apart(numberAfter(said.ptr, "\nbusy "), worked.busy) < 0.0001,
+            "busy is said", worked.busy, worked.busy, numberAfter(said.ptr, "\nbusy "));
+        Machine never;
+        n = saidInto(never, said[]);
+        check(n > 2 && said[0 .. 2] == "0\n", "nothing is said before a reading", 0, 0, n);
     }
     weighed(h);
     printf("machine: %d failed\n", failed);

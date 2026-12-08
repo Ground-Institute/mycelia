@@ -23,6 +23,8 @@ extern (C) struct MachineRead {
     ulong diskWritten;
     ulong netIn;
     ulong netOut;
+    ulong cpuBusy;
+    ulong cpuIdle;
 }
 
 extern (C) @nogc nothrow {
@@ -41,6 +43,7 @@ enum Unread : uint {
     diskRate = 16,
     net = 32,
     diskFree = 64,
+    cpu = 128,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -71,6 +74,9 @@ struct Machine {
     double diskWriteRate = NO_RATE;
     double netInRate = NO_RATE;
     double netOutRate = NO_RATE;
+    // "i see, but then we can add busy to it"
+    // 「[Opus 5.5] How much of every core's time went to work since the reading before, 0 to 1.」
+    double busy = NO_RATE;
 }
 
 // 「[Fable 5.2] How much a second a counter moved. No rate when no time passed, or the counter」
@@ -78,6 +84,15 @@ struct Machine {
 double rateOf(ulong before, ulong after, double seconds) {
     if (seconds <= 0 || after < before) return NO_RATE;
     return cast(double)(after - before) / seconds;
+}
+
+// 「[Opus 5.5] The part of the ticks between two readings that went to work. No part when no」
+// 「[Opus 5.5] tick passed, or the ticks stand lower than they did.」
+double busyOf(ulong busyBefore, ulong idleBefore, ulong busyAfter, ulong idleAfter) {
+    if (busyAfter < busyBefore || idleAfter < idleBefore) return NO_RATE;
+    auto worked = busyAfter - busyBefore, ticks = worked + (idleAfter - idleBefore);
+    if (ticks == 0) return NO_RATE;
+    return cast(double) worked / ticks;
 }
 
 bool diskDue(long last, long now) {
@@ -109,7 +124,49 @@ Machine readingOf(ref const Machine was, bool hadBefore, ref const MachineRead b
         m.netInRate = rateOf(before.netIn, got.netIn, seconds);
         m.netOutRate = rateOf(before.netOut, got.netOut, seconds);
     }
+    if (both(Unread.cpu)) m.busy = busyOf(before.cpuBusy, before.cpuIdle, got.cpuBusy, got.cpuIdle);
     return m;
+}
+
+// "This needs to be Mycelia"
+// 「[Opus 5.5] What the machine has, as mycelia's socket answers `machine`: "200", then a line」
+// 「[Opus 5.5] each, a name and its number. A part the kernel did not give, and a rate with no」
+// 「[Opus 5.5] reading before it, is not said. Nothing is said before the first reading.」
+size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
+    import core.stdc.stdio : snprintf;
+    size_t o = 0;
+    void put(const(char)* format, double v) {
+        if (o >= dest.length) return;
+        auto n = snprintf(dest.ptr + o, dest.length - o, format, v);
+        if (n > 0) o = o + n < dest.length ? o + n : dest.length;
+    }
+    void putLong(const(char)* format, long v) {
+        if (o >= dest.length) return;
+        auto n = snprintf(dest.ptr + o, dest.length - o, format, v);
+        if (n > 0) o = o + n < dest.length ? o + n : dest.length;
+    }
+    if (m.at == 0) {
+        foreach (c; "0\nmycelia has not read the machine yet") if (o < dest.length) dest[o++] = c;
+        return o;
+    }
+    foreach (c; "200\n") if (o < dest.length) dest[o++] = c;
+    putLong("at %lld\n", m.at);
+    bool given(uint part) { return !(m.unread & part); }
+    if (given(Unread.load)) put("load %.2f\n", m.load);
+    if (m.busy != NO_RATE) put("busy %.4f\n", m.busy);
+    if (given(Unread.memory)) putLong("mem_free %lld\n", m.memFree);
+    if (given(Unread.pressure)) putLong("mem_pressure %lld\n", m.memPressure);
+    if (given(Unread.swap)) putLong("swap_used %lld\n", m.swapUsed);
+    if (m.swapOutRate != NO_RATE) put("swap_out_rate %.1f\n", m.swapOutRate);
+    if (given(Unread.diskFree)) {
+        putLong("disk_free %lld\n", m.diskFree);
+        putLong("disk_at %lld\n", m.diskAt);
+    }
+    if (m.diskReadRate != NO_RATE) put("disk_read_rate %.0f\n", m.diskReadRate);
+    if (m.diskWriteRate != NO_RATE) put("disk_write_rate %.0f\n", m.diskWriteRate);
+    if (m.netInRate != NO_RATE) put("net_in_rate %.0f\n", m.netInRate);
+    if (m.netOutRate != NO_RATE) put("net_out_rate %.0f\n", m.netOutRate);
+    return o;
 }
 
 private __gshared Machine held;
