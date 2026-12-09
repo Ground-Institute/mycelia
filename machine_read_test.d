@@ -10,7 +10,7 @@ module machine_read_test;
 import machine;
 import core.stdc.stdio : printf, FILE, fread;
 import core.stdc.stdlib : strtod, strtoull, getenv;
-import core.stdc.string : strstr, strlen;
+import core.stdc.string : strstr, strlen, strncmp;
 import core.sys.posix.unistd : sysconf, _SC_NPROCESSORS_ONLN;
 
 extern (C) FILE* popen(const(char)* command, const(char)* mode);
@@ -439,6 +439,26 @@ extern (C) int main() {
         char[1024] text = 0;
         auto n = saidInto(after, text[]);
         check(strstr(text.ptr, "\nidle ") !is null && strstr(text.ptr, "\nlocked 0\n") !is null, "idle and locked are said", 0, 0, n);
+    }
+    // "well, it depends, if there's no network connectivity it would not be usefull"
+    // 「[Opus 5.5] A way out or none, against the routing table as the system's own tool reads」
+    // 「[Opus 5.5] it: a default route `route` finds on a Mac, one `ip` lists first on a line on Linux.」
+    {
+        __gshared char[16384] routes = 0;
+        beat(h, 1_800_000_006);
+        auto c = machineNow();
+        check(!(c.unread & Unread.connected), "whether there is a way out was read", 0, 0, c.unread);
+        version (OSX) {
+            printed("/sbin/route -n get default 2>&1; /sbin/route -n get -inet6 default 2>&1", routes[]);
+            bool way = strstr(routes.ptr, "interface: ") !is null;
+        } else {
+            printed("/sbin/ip route show default 2>&1; /sbin/ip -6 route show default 2>&1", routes[]);
+            bool way = strncmp(routes.ptr, "default", 7) == 0 || strstr(routes.ptr, "\ndefault") !is null;
+        }
+        check(c.connected == way, "a way out, as the routing table says", way, way, c.connected);
+        char[1024] out_ = 0;
+        auto told = saidInto(c, out_[]);
+        check(strstr(out_.ptr, c.connected ? "\nconnected 1\n".ptr : "\nconnected 0\n".ptr) !is null, "connected is said", 0, 0, told);
     }
     weighed(h);
     printf("machine: %d failed\n", failed);
