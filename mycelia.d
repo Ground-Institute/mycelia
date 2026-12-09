@@ -1162,15 +1162,6 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import machine : beat;
             beat(home, now);
         }
-        // "Why wouldn't we be able to use L ? When I am not using it myself."
-        // 「[Opus 5.5] Away is a locked screen: the act is started or stopped by it (act.d).」
-        {
-            import act : actTurn;
-            import machine : machineNow, Unread;
-            import core.stdc.stdlib : getenv;
-            auto m = machineNow();
-            actTurn(!(m.unread & Unread.away) && m.locked, getenv("MYCELIA_ACT"));
-        }
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
