@@ -255,3 +255,42 @@ int machine_away(long long *idle_seconds, int *locked) {
     (void) locked;
     return -1;
 }
+
+// "well, it depends, if there's no network connectivity it would not be usefull"
+// 「[Opus 5.5] Whether the machine has a way out: a default route the kernel holds and uses,」
+// 「[Opus 5.5] IPv4's (/proc/net/route) or IPv6's (/proc/net/ipv6_route), as `ip route show」
+// 「[Opus 5.5] default` would find one. 0, or -1 when the kernel did not say.」
+enum { ROUTE_UP = 0x1, ROUTE_REJECT = 0x200 };
+
+int machine_connected(int *connected) {
+    int found = 0, read = 0;
+    char line[512];
+    FILE *f = fopen("/proc/net/route", "r");
+    if (f != NULL) {
+        read++;
+        while (fgets(line, sizeof line, f) != NULL) {
+            char iface[64], dest[16], gateway[16];
+            unsigned int flags;
+            if (sscanf(line, "%63s %15s %15s %x", iface, dest, gateway, &flags) == 4
+                && strcmp(dest, "00000000") == 0 && (flags & ROUTE_UP) && !(flags & ROUTE_REJECT))
+                found = 1;
+        }
+        fclose(f);
+    }
+    f = fopen("/proc/net/ipv6_route", "r");
+    if (f != NULL) {
+        read++;
+        while (fgets(line, sizeof line, f) != NULL) {
+            char dest[40], prefix[4];
+            unsigned int flags;
+            if (sscanf(line, "%39s %3s %*s %*s %*s %*s %*s %*s %x", dest, prefix, &flags) == 3
+                && strcmp(dest, "00000000000000000000000000000000") == 0 && strcmp(prefix, "00") == 0
+                && (flags & ROUTE_UP) && !(flags & ROUTE_REJECT))
+                found = 1;
+        }
+        fclose(f);
+    }
+    if (read == 0) return -1;
+    *connected = found;
+    return 0;
+}
