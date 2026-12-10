@@ -1146,6 +1146,10 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         auto cp = collectedPathInto(home, collectedPath[]);
         if (!atLaye && at !is null && cp > 0) watched = watchFrom(at, collectedPath[0 .. cp]);
     }
+    {
+        import backlog : placesFrom;
+        placesFrom();
+    }
     // "Tell Weft that it needs to make Mycelia agnostic, it should not contain default config like this, or contain knowledge of our machines"
     // 「[Opus 5.5] No node named, nothing is asked: said once, and ag is still answered what is kept.」
     import probe : host, NO_NODE;
@@ -1161,6 +1165,14 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         {
             import machine : beat;
             beat(home, now);
+        }
+        // "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog"
+        // 「[Fable 5.2] Asked of what was just read: whether this machine carries work now (backlog.d).」
+        {
+            import backlog : pass;
+            import machine : machineNow;
+            auto has = machineNow();
+            pass(has);
         }
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
