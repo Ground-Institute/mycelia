@@ -155,7 +155,7 @@ bool deletedOne(const(char)[] answer) {
     return jsonString(answer, "deleted") == "1";
 }
 
-// --- The pickup, in mycelia's loop ---
+// 「[Fable 5.2] --- The pickup, in mycelia's loop ---」
 
 private __gshared {
     char[256] host_ = 0;
