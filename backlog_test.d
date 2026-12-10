@@ -10,12 +10,14 @@ import machine : Machine, Unread;
 // "well, it depends, if there's no network connectivity it would not be usefull"
 // 「[Fable 5.2] A machine carries work when its person's screen is locked and it has a way out,」
 // 「[Fable 5.2] each only when it was read.」
-bool carriesWith(long at, uint unread, bool locked, bool connected) {
+bool carriesWith(long at, uint unread, bool locked, bool connected, bool charger = true, long battery = 100) {
     Machine m;
     m.at = at;
     m.unread = unread;
     m.locked = locked;
     m.connected = connected;
+    m.charger = charger;
+    m.battery = battery;
     return carries(m);
 }
 
@@ -26,6 +28,15 @@ static assert(!carriesWith(0, 0, true, true), "not read yet");
 static assert(!carriesWith(1_800_000_000, Unread.away, true, true), "what was not read is no yes");
 static assert(!carriesWith(1_800_000_000, Unread.connected, true, true));
 static assert(carriesWith(1_800_000_000, Unread.load | Unread.diskFree, true, true), "the parts it does not ask may be unread");
+
+// "for example Mycelia wont put more into ramen's backlog if we have less than 19% battery and no charger"
+import backlog : LOW_BATTERY;
+static assert(LOW_BATTERY == 19);
+static assert(!carriesWith(1_800_000_000, 0, true, true, false, 18), "under 19% and no charger");
+static assert(carriesWith(1_800_000_000, 0, true, true, false, 19), "19% is not less than 19%");
+static assert(carriesWith(1_800_000_000, 0, true, true, true, 5), "low, on the charger");
+static assert(!carriesWith(1_800_000_000, Unread.charger, true, true, true, 5), "low, and the charger not read, is no yes");
+static assert(carriesWith(1_800_000_000, Unread.charger | Unread.battery, true, true, false, 0), "no battery, as k, runs none low");
 
 // 「[Fable 5.2] A key says a kind and an item's name, both as ramen names them.」
 string placed(string key) {

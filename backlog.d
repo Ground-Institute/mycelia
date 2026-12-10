@@ -33,7 +33,19 @@ enum PREFIX_END = "/backlog0";
 bool carries(ref const Machine m) {
     if (m.at == 0) return false;
     if (m.unread & (Unread.away | Unread.connected)) return false;
+    if (lowWithoutCharger(m)) return false;
     return m.locked && m.connected;
+}
+
+// "for example Mycelia wont put more into ramen's backlog if we have less than 19% battery and no charger"
+// 「[Opus 5.5] A battery read under LOW_BATTERY, with no charger read in. A machine with no」
+// 「[Opus 5.5] battery, as k, has none to run low.」
+enum LOW_BATTERY = 19;
+
+bool lowWithoutCharger(ref const Machine m) {
+    if (m.unread & Unread.battery) return false;
+    if (m.battery >= LOW_BATTERY) return false;
+    return (m.unread & Unread.charger) || !m.charger;
 }
 
 // 「[Fable 5.2] A kind's name, as ramen names one (its bounds.d, kindNamed): a-z, 0-9 and '-'.」

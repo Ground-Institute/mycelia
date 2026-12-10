@@ -103,13 +103,15 @@ const(char)[] placed(const(char)* under) {
 
 // 「[Fable 5.2] One pass of mycelia's with this reading, and its asks moved along until the」
 // 「[Fable 5.2] pickup is through, for ten seconds at most.」
-void passWith(bool locked, bool connected) {
+void passWith(bool locked, bool connected, bool charger = true, long battery = 100) {
     import asks : turn, waitAsks;
     Machine m;
     m.at = 1_800_000_000;
     m.unread = 0;
     m.locked = locked;
     m.connected = connected;
+    m.charger = charger;
+    m.battery = battery;
     pass(m);
     foreach (_; 0 .. 100) {
         turn();
@@ -143,6 +145,9 @@ int main() {
     // "well, it depends, if there's no network connectivity it would not be usefull"
     passWith(true, false);
     check(placed("linkedin/first") is null && held(FIRST) == ITEM ~ "\n", "no way out: the item stays in etcd");
+    // "for example Mycelia wont put more into ramen's backlog if we have less than 19% battery and no charger"
+    passWith(true, true, false, 18);
+    check(placed("linkedin/first") is null && held(FIRST) == ITEM ~ "\n", "18% and no charger: the item stays in etcd");
 
     passWith(true, true);
     check(placed("linkedin/first") == ITEM ~ "\n", "the machine carries work: the item stands in ramen's backlog");
