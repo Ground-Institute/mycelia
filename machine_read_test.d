@@ -388,7 +388,10 @@ extern (C) int main() {
         // 「[Opus 5.5] and whether the person is there, which Linux's kernel keeps nothing of.」
         version (OSX) enum uint expected = 0;
         else enum uint expected = Unread.pressure | Unread.away;
-        check(two.unread == expected, "the second beat read every part", expected, expected, two.unread);
+        // 「[Opus 5.5] A machine with no battery and no charger to name, as CI's runners, has none」
+        // 「[Opus 5.5] to read: that is the machine's, not a part its kernel did not give.」
+        auto parts = two.unread & ~(Unread.charger | Unread.battery);
+        check(parts == expected, "the second beat read every part", expected, expected, parts);
         check(two.netInRate >= 0 && two.netOutRate >= 0 && two.diskReadRate >= 0 && two.diskWriteRate >= 0 && two.swapOutRate >= 0,
             "the second beat says each rate", 0, 0, two.netInRate);
         check(two.diskAt == 1_800_000_000 && two.diskFree > 0, "the disk's free is held from the first", 0, 0, two.diskFree / 1048576.0);
@@ -471,9 +474,11 @@ extern (C) int main() {
         version (OSX) {
             __gshared char[4096] batt = 0;
             printed("/usr/bin/pmset -g batt 2>&1", batt[]);
-            check(!(c.unread & Unread.charger), "whether the charger is in was read", 0, 0, c.unread);
-            bool onAC = strstr(batt.ptr, "'AC Power'") !is null;
-            check(c.charger == onAC, "the charger, as pmset says", onAC, onAC, c.charger);
+            if (strstr(batt.ptr, "Now drawing from") !is null) {
+                check(!(c.unread & Unread.charger), "whether the charger is in was read", 0, 0, c.unread);
+                bool onAC = strstr(batt.ptr, "'AC Power'") !is null;
+                check(c.charger == onAC, "the charger, as pmset says", onAC, onAC, c.charger);
+            }
             auto pct = strstr(batt.ptr, "%;");
             if (pct !is null) {
                 auto at = pct;
