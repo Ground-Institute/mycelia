@@ -1,6 +1,6 @@
 module backlog_test;
 
-// CTFE tests — failure shows as a compile error.
+// 「[Fable 5.2] CTFE tests — failure shows as a compile error.」
 
 // "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog, and it cares about resource utilisation"
 import backlog : carries, placeOf, itemOf, kindNamed, itemNamed, keysBodyInto, keyBodyInto, putBodyInto, deletedOne;
