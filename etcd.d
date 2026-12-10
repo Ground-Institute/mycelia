@@ -379,7 +379,10 @@ private void refused(long now, const(char)[] what, ref Asked r) {
     keepAt(keptPath[0 .. keptPathLen], now, why[0 .. w.o]);
 }
 
-private extern (C) void* watchMain(void*) {
+// 「[Fable 5.2] Its own name: etcd.d's and pushed.d's routines were both `watchMain`, one C symbol,」
+// 「[Fable 5.2] and the binary kept one of the two. With an etcd named and no laye, mycelia」
+// 「[Fable 5.2] started the other module's routine and ended at address 0 (l, 2026-12-10 21:14).」
+private extern (C) void* collectedMain(void*) {
     import core.stdc.time : time;
     import core.sys.posix.unistd : sleep;
     __gshared char[1024] request = void;
@@ -468,5 +471,5 @@ bool watchFrom(const(char)[] host, const(char)[] path) {
     foreach (i, c; path) keptPath[i] = c;
     keptPathLen = path.length;
     pthread_t t;
-    return pthread_create(&t, null, &watchMain, null) == 0;
+    return pthread_create(&t, null, &collectedMain, null) == 0;
 }
