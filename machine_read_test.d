@@ -460,6 +460,34 @@ extern (C) int main() {
         auto told = saidInto(c, out_[]);
         check(strstr(out_.ptr, c.connected ? "\nconnected 1\n".ptr : "\nconnected 0\n".ptr) !is null, "connected is said", 0, 0, told);
     }
+    // "make Mycelia Battery and Charger aware."
+    // 「[Opus 5.5] The charger and the battery, against what the system's own tool says: pmset on」
+    // 「[Opus 5.5] a Mac; on Linux, that what was read is said.」
+    {
+        beat(h, 1_800_000_007);
+        auto c = machineNow();
+        char[1024] out_ = 0;
+        auto told = saidInto(c, out_[]);
+        version (OSX) {
+            __gshared char[4096] batt = 0;
+            printed("/usr/bin/pmset -g batt 2>&1", batt[]);
+            check(!(c.unread & Unread.charger), "whether the charger is in was read", 0, 0, c.unread);
+            bool onAC = strstr(batt.ptr, "'AC Power'") !is null;
+            check(c.charger == onAC, "the charger, as pmset says", onAC, onAC, c.charger);
+            auto pct = strstr(batt.ptr, "%;");
+            if (pct !is null) {
+                auto at = pct;
+                while (at > batt.ptr && at[-1] >= '0' && at[-1] <= '9') at--;
+                long percent = 0;
+                for (auto q = at; q < pct; q++) percent = percent * 10 + (*q - '0');
+                check(c.battery >= percent - 1 && c.battery <= percent + 1, "the battery, as pmset says", percent - 1, percent + 1, c.battery);
+            } else check(cast(bool)(c.unread & Unread.battery), "no battery is said none", 0, 0, c.battery);
+        }
+        if (!(c.unread & Unread.charger))
+            check(strstr(out_.ptr, c.charger ? "\ncharger 1\n".ptr : "\ncharger 0\n".ptr) !is null, "the charger is said", 0, 0, told);
+        if (!(c.unread & Unread.battery))
+            check(strstr(out_.ptr, "\nbattery ".ptr) !is null, "the battery is said", 0, 0, told);
+    }
     weighed(h);
     printf("machine: %d failed\n", failed);
     return failed == 0 ? 0 : 1;

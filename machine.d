@@ -32,6 +32,7 @@ extern (C) @nogc nothrow {
     int machine_disk_free(const(char)* path, ulong* freeBytes);
     int machine_away(long* idleSeconds, int* locked);
     int machine_connected(int* connected);
+    int machine_power(int* charger, int* battery);
     double machine_seconds();
 }
 
@@ -48,6 +49,8 @@ enum Unread : uint {
     cpu = 128,
     away = 256,
     connected = 512,
+    charger = 1024,
+    battery = 2048,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -89,6 +92,10 @@ struct Machine {
     // "well, it depends, if there's no network connectivity it would not be usefull"
     // 「[Opus 5.5] Whether the machine has a way out: a default route the kernel holds.」
     bool connected;
+    // "make Mycelia Battery and Charger aware."
+    // 「[Opus 5.5] Whether the machine runs on its charger, and how full its battery is, 0 to 100.」
+    bool charger;
+    long battery;
 }
 
 // 「[Fable 5.2] How much a second a counter moved. No rate when no time passed, or the counter」
@@ -183,6 +190,8 @@ size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
         putLong("locked %lld\n", m.locked ? 1 : 0);
     }
     if (given(Unread.connected)) putLong("connected %lld\n", m.connected ? 1 : 0);
+    if (given(Unread.charger)) putLong("charger %lld\n", m.charger ? 1 : 0);
+    if (given(Unread.battery)) putLong("battery %lld\n", m.battery);
     return o;
 }
 
@@ -216,6 +225,15 @@ void beat(const(char)[] home, long now) {
         int connected;
         if (machine_connected(&connected) == 0) next.connected = connected != 0;
         else next.unread |= Unread.connected;
+    }
+    {
+        // 「[Opus 5.5] A machine with no battery says none: its battery is unread, not 0.」
+        int charger, battery;
+        if (machine_power(&charger, &battery) == 0) {
+            next.charger = charger != 0;
+            if (battery >= 0) next.battery = battery;
+            else next.unread |= Unread.battery;
+        } else next.unread |= Unread.charger | Unread.battery;
     }
     if (diskDue(held.diskAt, now)) {
         char[1024] path = 0;
