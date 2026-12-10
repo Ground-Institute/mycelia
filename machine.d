@@ -31,6 +31,7 @@ extern (C) @nogc nothrow {
     int machine_read(MachineRead* into);
     int machine_disk_free(const(char)* path, ulong* freeBytes);
     int machine_away(long* idleSeconds, int* locked);
+    int machine_connected(int* connected);
     double machine_seconds();
 }
 
@@ -46,6 +47,7 @@ enum Unread : uint {
     diskFree = 64,
     cpu = 128,
     away = 256,
+    connected = 512,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -84,6 +86,9 @@ struct Machine {
     // 「[Opus 5.5] whether their screen is locked: away is locked.」
     long idle;
     bool locked;
+    // "well, it depends, if there's no network connectivity it would not be usefull"
+    // 「[Opus 5.5] Whether the machine has a way out: a default route the kernel holds.」
+    bool connected;
 }
 
 // 「[Fable 5.2] How much a second a counter moved. No rate when no time passed, or the counter」
@@ -177,6 +182,7 @@ size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
         putLong("idle %lld\n", m.idle);
         putLong("locked %lld\n", m.locked ? 1 : 0);
     }
+    if (given(Unread.connected)) putLong("connected %lld\n", m.connected ? 1 : 0);
     return o;
 }
 
@@ -205,6 +211,11 @@ void beat(const(char)[] home, long now) {
             next.idle = idle;
             next.locked = locked != 0;
         } else next.unread |= Unread.away;
+    }
+    {
+        int connected;
+        if (machine_connected(&connected) == 0) next.connected = connected != 0;
+        else next.unread |= Unread.connected;
     }
     if (diskDue(held.diskAt, now)) {
         char[1024] path = 0;

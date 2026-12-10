@@ -12,6 +12,7 @@
 #include <mach/mach.h>
 #include <net/if.h>
 #include <net/route.h>
+#include <netinet/in.h>
 #include <stdlib.h>
 #include <sys/mount.h>
 #include <sys/sysctl.h>
@@ -206,4 +207,39 @@ int machine_away(long long *idle_seconds, int *locked) {
         CFRelease(session);
     }
     return said == 2 ? 0 : -1;
+}
+
+// "well, it depends, if there's no network connectivity it would not be usefull"
+// 「[Opus 5.5] Whether the machine has a way out: a default route the kernel holds and uses,」
+// 「[Opus 5.5] IPv4's or IPv6's, as `route -n get default` would find one. 0, or -1 when the」
+// 「[Opus 5.5] kernel did not say.」
+static int has_default(int family, int *found) {
+    int mib[6] = { CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0 };
+    size_t len = 0;
+    if (sysctl(mib, 6, NULL, &len, NULL, 0) != 0) return -1;
+    if (len == 0) return 0;
+    len += 16 * sizeof(struct rt_msghdr);
+    char *list = malloc(len);
+    if (list == NULL) return -1;
+    if (sysctl(mib, 6, list, &len, NULL, 0) != 0) { free(list); return -1; }
+    for (char *at = list; at < list + len;) {
+        struct rt_msghdr *r = (struct rt_msghdr *) at;
+        if (r->rtm_msglen == 0) break;
+        if ((r->rtm_flags & RTF_UP) && !(r->rtm_flags & (RTF_REJECT | RTF_BLACKHOLE)) && (r->rtm_addrs & RTA_DST)) {
+            struct sockaddr *dst = (struct sockaddr *) (r + 1);
+            if (dst->sa_family == AF_INET && ((struct sockaddr_in *) dst)->sin_addr.s_addr == 0) *found = 1;
+            if (dst->sa_family == AF_INET6 && IN6_IS_ADDR_UNSPECIFIED(&((struct sockaddr_in6 *) dst)->sin6_addr)) *found = 1;
+        }
+        at += r->rtm_msglen;
+    }
+    free(list);
+    return 0;
+}
+
+int machine_connected(int *connected) {
+    int found = 0;
+    int v4 = has_default(AF_INET, &found), v6 = has_default(AF_INET6, &found);
+    if (v4 != 0 && v6 != 0) return -1;
+    *connected = found;
+    return 0;
 }
