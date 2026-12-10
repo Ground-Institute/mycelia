@@ -20,6 +20,30 @@ import probe : Answer;
 enum PASS = 5;
 enum SILENT = 60;
 
+// "we dont need to do that many reqyests."
+// "Every 30 s"
+// 「[Opus 5.5] How often the node is asked for its row: a pass is two asks or more, and at every」
+// 「[Opus 5.5] PASS it was 4 of the 5 in 10 seconds laye's edge lets one sender ask, mycelia's」
+// 「[Opus 5.5] alone (2026-12-10: QNTX 429, Cloudflare 1015).」
+enum ROW_EVERY = 30;
+
+// 「[Opus 5.5] The row is due once ROW_EVERY has passed since it was last asked for, and not」
+// 「[Opus 5.5] while a 429 holds the node.」
+bool rowDue(long last, long now, long heldUntil) {
+    return now >= heldUntil && (last <= 0 || now - last >= ROW_EVERY);
+}
+
+// "3. Redial backs off, and on a 429 waits as long as C says."
+// 「[Opus 5.5] Until when the node is not asked, as its last 429 said (probe.d heldUntilAfter).」
+private __gshared long nodeHeldUntil;
+
+private void heard(Answer answer) {
+    import core.stdc.time : time;
+    import probe : heldUntilAfter;
+    auto until = heldUntilAfter(answer.status, answer.retryAfter, cast(long) time(null));
+    if (until > nodeHeldUntil) nodeHeldUntil = until;
+}
+
 // Where the row is kept. ug's state lives beside it.
 enum KEPT = ".local/state/ug/mycelia";
 
@@ -128,9 +152,9 @@ private __gshared char[8192] passLine = void;
 private __gshared char[65536] passItems = void;
 private __gshared char[512] passPath = void;
 
-void passStart(const(char)[] home, long now) {
+bool passStart(const(char)[] home, long now) {
     import tmux : readFocus, rowPathInto;
-    if (passing.out_) return;
+    if (passing.out_) return false;
     passing = Passing.init;
     passing.out_ = true;
     passing.now = now;
@@ -139,6 +163,7 @@ void passStart(const(char)[] home, long now) {
     __gshared char[160] rowPath = void;
     auto rp = rowPathInto(passing.focus, "tmux", rowPath[]);
     askRow(rowPath[0 .. rp]);
+    return true;
 }
 
 private void askRow(const(char)[] path) {
@@ -154,6 +179,7 @@ private void rowAnswered(Answer answer) {
     import statusline : lastAnswer, keepAnswer, QUIET;
     import tmux : clearFocus, oneLineInto, statusInto, stateInto, sinceInto;
 
+    heard(answer);
     auto home = passing.home;
     auto now = passing.now;
 
@@ -210,6 +236,7 @@ private void rowAnswered(Answer answer) {
 private void newsAnswered(Answer answer) {
     import qntx : State;
     import tmux : isJson;
+    heard(answer);
     rowItems = null;
     rowAt = 0;
     if (answer.state == State.ok && isJson(answer.body_)) {
@@ -322,6 +349,7 @@ private void lostSaid() {
 
 private void itemAnswered(Answer whole) {
     import qntx : State;
+    heard(whole);
     if (whole.state == State.ok) leaveItem(whole.body_);
     else lose("the node did not give an item whole");
     nextItem();
@@ -463,6 +491,7 @@ bool collectedPass(const(char)[] home, long now) {
 }
 
 private void collectedAnswered(Answer answer) {
+    heard(answer);
     __gshared char[512] path = void;
     auto n = collectedPathInto(collectingHome, path[]);
     collecting = false;
@@ -1130,6 +1159,7 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     auto fd = listenAt(home);
     agHome = home;
     long collectedAt = 0;
+    long passAt = 0;
     bool pressed = false;
     // "it needs to move to laye anyways"
     // Where a laye is named, what is collected is asked of it, in the
@@ -1165,11 +1195,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
-        if (named) passStart(home, now);
+        if (named && rowDue(passAt, now, nodeHeldUntil) && passStart(home, now)) passAt = now;
         // 「[Fable 5.2] A press asks for what is collected again. While the ask before it is」
         // 「[Fable 5.2] still out it is not asked, and stays owed: that answer may be from before」
         // 「[Fable 5.2] the press.」
-        if (named && !watched && collectedDue(collectedAt, now, pressed)) {
+        if (named && !watched && collectedDue(collectedAt, now, pressed) && (atLaye || now >= nodeHeldUntil)) {
             if (atLaye ? collects(home, now) : collectedPass(home, now)) {
                 collectedAt = now;
                 pressed = false;

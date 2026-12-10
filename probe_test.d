@@ -59,3 +59,11 @@ static assert(urlInto("https://h", "/am/statusline?format=tmux&plugin=cleanAPI",
 // for. What used to be refused for the shell's sake now goes as written.
 static assert(urlInto("https://h", "/a'b", new char[200]) == "https://h/a'b".length);
 static assert(urlInto("https://h", "/long", new char[4]) == 0, "too long is nothing, not half a URL");
+
+// "3. Redial backs off, and on a 429 waits as long as C says."
+// 「[Opus 5.5] A 429 holds the node as long as its Retry-After says; nothing else holds it.」
+import probe : heldUntilAfter;
+static assert(heldUntilAfter(429, 2, 1000) == 1002, "Cloudflare's 1015 said retry-after: 2");
+static assert(heldUntilAfter(429, 0, 1000) == 0, "a 429 that says no wait holds nothing more");
+static assert(heldUntilAfter(200, 2, 1000) == 0);
+static assert(heldUntilAfter(503, 30, 1000) == 0);
