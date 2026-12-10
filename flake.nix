@@ -37,7 +37,8 @@
         in {
           default = pkgs.mkShell {
             # 「[Fable 5.2] The Linux reading is tested against uptime, free and vmstat (machine_read_test.d).」
-            buildInputs = [ pkgs.ldc ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
+            # 「[Fable 5.2] The backlog's pickup is tested against an etcd of the test's own (backlog_run_test).」
+            buildInputs = [ pkgs.ldc pkgs.etcd ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
           };
         });
     };
