@@ -63,6 +63,15 @@ struct Answer {
     State state;
     int status;
     const(char)[] body_;
+    // 「[Opus 5.5] What the answer's Retry-After said, in seconds (http.d); 0 when it said none.」
+    long retryAfter;
+}
+
+// "3. Redial backs off, and on a 429 waits as long as C says."
+// 「[Opus 5.5] Until when the node is not asked again, after an answer at now: a 429 holds it as」
+// 「[Opus 5.5] long as its Retry-After says; anything else holds nothing.」
+long heldUntilAfter(int status, long retryAfter, long now) {
+    return status == 429 && retryAfter > 0 ? now + retryAfter : 0;
 }
 
 // "A signature proves the key, and nothing reusable leaves the node."
@@ -136,7 +145,7 @@ private void fetched(ref const Http r, void* who) {
     auto done = fetchedDone[lane];
     fetchedDone[lane] = null;
     if (r.overran) done(Answer(State.malformedBody, r.status, ""));
-    else done(Answer(classify(r.code, r.status), r.status, fetchedOut[lane][0 .. r.len]));
+    else done(Answer(classify(r.code, r.status), r.status, fetchedOut[lane][0 .. r.len], r.retryAfter));
 }
 
 bool fetchThen(const(char)[] home, const(char)[] path, Fetched done, out Answer notAsked, Lane lane = Lane.pass) {

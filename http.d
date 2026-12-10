@@ -42,6 +42,7 @@ private enum {
     CURLOPT_XFERINFODATA   = 10_057,
     CURLOPT_XFERINFOFUNCTION = 20_219,
     CURLINFO_RESPONSE_CODE = 0x200000 + 2,
+    CURLINFO_RETRY_AFTER   = 0x600000 + 57,
     CURL_ERROR_SIZE        = 256,
 }
 
@@ -97,6 +98,10 @@ void bearerLine(ref ZBuf line, const(char)[] token) {
 struct Http {
     int status;   // the HTTP status, 0 when nothing answered
     int code;     // libcurl's CURLcode, 0 when the transfer completed
+    // "3. Redial backs off, and on a 429 waits as long as C says."
+    // 「[Opus 5.5] The seconds the answer's Retry-After said to wait, as libcurl reads it; 0 when it」
+    // 「[Opus 5.5] said none.」
+    long retryAfter;
     size_t len;   // body bytes in the caller's buffer
     // The body was larger than the buffer it was read into. Not a failure of
     // the far end and not a failure to reach it, so it is neither of those.
@@ -255,6 +260,9 @@ void settle(void* h, int code, ref Held held, ref Http r) {
     long status = 0;
     curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
     r.status = cast(int) status;
+    long retryAfter = 0;
+    curl_easy_getinfo(h, CURLINFO_RETRY_AFTER, &retryAfter);
+    r.retryAfter = retryAfter;
     if (held.headers !is null) {
         curl_slist_free_all(held.headers);
         held.headers = null;

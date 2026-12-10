@@ -261,3 +261,14 @@ static assert(sessionOf(SCENE, "sid") == `{"id":"sid","from":-1,"turns":[{"at_ms
 static assert(sessionOf(SCENE, "a1") == `{"id":"a1","turns":[{"symbol":"S","said":"{ and }"}]}`, "a brace in what was said is text");
 static assert(sessionOf(SCENE, "none") is null, "a session the lines do not hold is none");
 static assert(sessionOf(`{"page":"x"}`, "sid") is null, "a scene with no sessions holds none");
+
+// "we dont need to do that many reqyests."
+// "Every 30 s"
+// 「[Opus 5.5] The row is asked for once ROW_EVERY, and not while a 429 holds the node.」
+import mycelia : rowDue, ROW_EVERY;
+static assert(rowDue(0, 1000, 0), "never asked is due");
+static assert(!rowDue(1000, 1000 + ROW_EVERY - 1, 0), "asked within ROW_EVERY is not");
+static assert(rowDue(1000, 1000 + ROW_EVERY, 0));
+static assert(!rowDue(1000, 1000 + ROW_EVERY, 1000 + ROW_EVERY + 1), "held by a 429, it waits");
+static assert(rowDue(1000, 1000 + ROW_EVERY + 1, 1000 + ROW_EVERY + 1), "and is asked once the hold is over");
+static assert(ROW_EVERY == 30);
