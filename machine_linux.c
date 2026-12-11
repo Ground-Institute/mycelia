@@ -294,3 +294,43 @@ int machine_connected(int *connected) {
     *connected = found;
     return 0;
 }
+
+// "make Mycelia Battery and Charger aware."
+// 「[Opus 5.5] What /sys/class/power_supply says: on the charger while a Mains or USB supply is」
+// 「[Opus 5.5] online, or no battery says Discharging; a Battery's capacity, in percent, -1 when」
+// 「[Opus 5.5] there is none. A machine that names no supply at all is unread.」
+static int supply_line(const char *name, const char *file, char *into, size_t cap) {
+    char path[512];
+    snprintf(path, sizeof path, "/sys/class/power_supply/%s/%s", name, file);
+    FILE *f = fopen(path, "r");
+    if (f == NULL) return -1;
+    if (fgets(into, (int) cap, f) == NULL) { fclose(f); return -1; }
+    fclose(f);
+    into[strcspn(into, "\n")] = 0;
+    return 0;
+}
+
+int machine_power(int *charger, int *battery) {
+    DIR *d = opendir("/sys/class/power_supply");
+    if (d == NULL) return -1;
+    int supplies = 0, mains = 0, online = 0, discharging = 0;
+    *battery = -1;
+    struct dirent *e;
+    char type[64], value[64];
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        if (supply_line(e->d_name, "type", type, sizeof type) != 0) continue;
+        supplies++;
+        if (strcmp(type, "Mains") == 0 || strcmp(type, "USB") == 0) {
+            mains++;
+            if (supply_line(e->d_name, "online", value, sizeof value) == 0 && strcmp(value, "1") == 0) online = 1;
+        } else if (strcmp(type, "Battery") == 0) {
+            if (*battery < 0 && supply_line(e->d_name, "capacity", value, sizeof value) == 0) *battery = atoi(value);
+            if (supply_line(e->d_name, "status", value, sizeof value) == 0 && strcmp(value, "Discharging") == 0) discharging = 1;
+        }
+    }
+    closedir(d);
+    if (supplies == 0) return -1;
+    *charger = mains > 0 ? online : !discharging;
+    return 0;
+}

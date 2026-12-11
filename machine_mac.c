@@ -8,6 +8,8 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitLib.h>
+#include <IOKit/ps/IOPowerSources.h>
+#include <IOKit/ps/IOPSKeys.h>
 #include <IOKit/storage/IOBlockStorageDriver.h>
 #include <mach/mach.h>
 #include <net/if.h>
@@ -241,5 +243,37 @@ int machine_connected(int *connected) {
     int v4 = has_default(AF_INET, &found), v6 = has_default(AF_INET6, &found);
     if (v4 != 0 && v6 != 0) return -1;
     *connected = found;
+    return 0;
+}
+
+// "make Mycelia Battery and Charger aware."
+// 「[Opus 5.5] Whether the Mac draws from its charger (IOPSGetProvidingPowerSourceType says AC」
+// 「[Opus 5.5] Power), and its internal battery's charge, current over max, in percent; -1 when」
+// 「[Opus 5.5] it has none.」
+int machine_power(int *charger, int *battery) {
+    CFTypeRef info = IOPSCopyPowerSourcesInfo();
+    if (info == NULL) return -1;
+    CFStringRef from = IOPSGetProvidingPowerSourceType(info);
+    if (from == NULL) { CFRelease(info); return -1; }
+    *charger = CFStringCompare(from, CFSTR(kIOPMACPowerKey), 0) == kCFCompareEqualTo;
+    *battery = -1;
+    CFArrayRef list = IOPSCopyPowerSourcesList(info);
+    if (list != NULL) {
+        for (CFIndex i = 0; i < CFArrayGetCount(list); i++) {
+            CFDictionaryRef one = IOPSGetPowerSourceDescription(info, CFArrayGetValueAtIndex(list, i));
+            if (one == NULL) continue;
+            CFStringRef type = CFDictionaryGetValue(one, CFSTR(kIOPSTypeKey));
+            if (type == NULL || CFStringCompare(type, CFSTR(kIOPSInternalBatteryType), 0) != kCFCompareEqualTo) continue;
+            CFNumberRef now = CFDictionaryGetValue(one, CFSTR(kIOPSCurrentCapacityKey));
+            CFNumberRef most = CFDictionaryGetValue(one, CFSTR(kIOPSMaxCapacityKey));
+            int n = 0, m = 0;
+            if (now != NULL && most != NULL && CFNumberGetValue(now, kCFNumberIntType, &n)
+                && CFNumberGetValue(most, kCFNumberIntType, &m) && m > 0)
+                *battery = n * 100 / m;
+            break;
+        }
+        CFRelease(list);
+    }
+    CFRelease(info);
     return 0;
 }
