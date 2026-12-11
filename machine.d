@@ -251,9 +251,125 @@ void beat(const(char)[] home, long now) {
             next.unread |= Unread.diskFree;
         }
     }
+    processesBeat(now);
     held = next;
     last = got;
     lastUnread = unread;
     lastSeconds = seconds;
     hadLast = true;
+}
+
+// "make per-process memory observable on q"
+// "this should be Mycelia owned"
+// "i thought Mycelia keeps some information in mem"
+//
+// 「[Opus 5.5] Every process the kernel lets mycelia read, once PROCESSES_EVERY: what it holds」
+// 「[Opus 5.5] resident and swapped out, the systemd unit it runs in, and what started it. The」
+// 「[Opus 5.5] largest PROCESSES_HELD are held here, in place of the ones before; as the rest of」
+// 「[Opus 5.5] the machine, nothing is written: not a file, not the node, not etcd.」
+extern (C) struct Process {
+    long pid;
+    ulong resident;
+    ulong swapped;
+    char[96] unit = 0;
+    char[128] name = 0;
+}
+
+extern (C) @nogc nothrow int machine_processes(Process* into, int room, int* count);
+
+enum PROCESSES_EVERY = 15;
+enum PROCESSES_HELD = 12;
+enum PROCESSES_READ = 2048;
+
+bool processesDue(long last, long now) {
+    return last <= 0 || now - last >= PROCESSES_EVERY;
+}
+
+// 「[Opus 5.5] The largest of `all` into `into`, largest first, by resident and swapped together.」
+// 「[Opus 5.5] How many were put.」
+size_t largestInto(const(Process)[] all, Process[] into) {
+    size_t held = 0;
+    foreach (ref p; all) {
+        auto size = p.resident + p.swapped;
+        size_t at = held;
+        while (at > 0 && into[at - 1].resident + into[at - 1].swapped < size) at--;
+        if (at >= into.length) continue;
+        auto last = held < into.length ? held : into.length - 1;
+        for (size_t i = last; i > at; i--) into[i] = into[i - 1];
+        into[at] = p;
+        if (held < into.length) held++;
+    }
+    return held;
+}
+
+private const(char)[] zString(const(char)[] z) {
+    size_t n = 0;
+    while (n < z.length && z[n] != 0) n++;
+    return z[0 .. n];
+}
+
+// 「[Opus 5.5] As mycelia's socket answers `processes`: "200", when they were read, then a line」
+// 「[Opus 5.5] each, largest first. A unit the kernel did not say is "-"; swapped, where the」
+// 「[Opus 5.5] kernel gives none, is not said. Nothing is said before the first reading.」
+size_t processesSaidInto(long at, const(Process)[] held, uint unread, char[] dest) {
+    size_t o = 0;
+    void put(const(char)[] s) {
+        foreach (c; s) if (o < dest.length) dest[o++] = c;
+    }
+    void putNumber(ulong v) {
+        char[24] digits;
+        size_t n = 0;
+        do {
+            digits[n++] = cast(char)('0' + v % 10);
+            v /= 10;
+        } while (v > 0);
+        while (n > 0) put(digits[--n .. n + 1]);
+    }
+    if (at == 0) {
+        put("0\nmycelia has not read the processes yet");
+        return o;
+    }
+    put("200\nat ");
+    putNumber(at);
+    put("\n");
+    foreach (ref p; held) {
+        put("process ");
+        putNumber(p.pid);
+        put(" resident ");
+        putNumber(p.resident);
+        if (!(unread & Unread.swap)) {
+            put(" swapped ");
+            putNumber(p.swapped);
+        }
+        put(" unit ");
+        auto unit = zString(p.unit[]);
+        put(unit.length ? unit : "-");
+        put(" ");
+        put(zString(p.name[]));
+        put("\n");
+    }
+    return o;
+}
+
+private __gshared Process[PROCESSES_READ] processesRead;
+private __gshared Process[PROCESSES_HELD] processesHeld;
+private __gshared size_t processesCount;
+private __gshared long processesAt;
+private __gshared uint processesUnread;
+
+// 「[Opus 5.5] What the socket answers for `processes`, from what is held.」
+size_t processesNowInto(char[] dest) {
+    return processesSaidInto(processesAt, processesHeld[0 .. processesCount], processesUnread, dest);
+}
+
+// 「[Opus 5.5] One reading of the processes, when PROCESSES_EVERY has passed since the last.」
+void processesBeat(long now) {
+    if (!processesDue(processesAt, now)) return;
+    int count = 0;
+    auto unread = cast(uint) machine_processes(processesRead.ptr, cast(int) processesRead.length, &count);
+    if (count < 0) count = 0;
+    if (count > processesRead.length) count = cast(int) processesRead.length;
+    processesCount = largestInto(processesRead[0 .. count], processesHeld[]);
+    processesUnread = unread;
+    processesAt = now;
 }

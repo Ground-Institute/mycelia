@@ -277,3 +277,39 @@ int machine_power(int *charger, int *battery) {
     CFRelease(info);
     return 0;
 }
+
+// "make per-process memory observable on q"
+// 「[Opus 5.5] Every process this user may read (libproc): its resident size, and its path. The」
+// 「[Opus 5.5] Mac's kernel gives no swap a process holds and no systemd unit, so swapped is said」
+// 「[Opus 5.5] unread and the unit left empty. The same struct as machine.d's Process.」
+#include <libproc.h>
+#include <string.h>
+#include <sys/resource.h>
+
+struct machine_process {
+    long long pid;
+    unsigned long long resident;
+    unsigned long long swapped;
+    char unit[96];
+    char name[128];
+};
+
+int machine_processes(struct machine_process *into, int room, int *count) {
+    *count = 0;
+    static pid_t pids[8192];
+    int listed = proc_listallpids(pids, sizeof pids);
+    if (listed <= 0) return 2 | 8;
+    for (int i = 0; i < listed && *count < room; i++) {
+        if (pids[i] <= 0) continue;
+        struct rusage_info_v0 ri;
+        if (proc_pid_rusage(pids[i], RUSAGE_INFO_V0, (rusage_info_t *) &ri) != 0) continue;
+        struct machine_process *p = &into[*count];
+        memset(p, 0, sizeof *p);
+        p->pid = pids[i];
+        p->resident = ri.ri_resident_size;
+        char path[PROC_PIDPATHINFO_MAXSIZE];
+        if (proc_pidpath(pids[i], path, sizeof path) > 0) strncpy(p->name, path, sizeof p->name - 1);
+        (*count)++;
+    }
+    return 8;
+}
