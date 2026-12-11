@@ -344,6 +344,50 @@ version (OSX) {
     }
 }
 
+
+// "make per-process memory observable on q"
+// 「[Opus 5.5] The processes mycelia reads, held against ps at the same moment: this process's」
+// 「[Opus 5.5] resident size near what ps says of it, and the largest mycelia reads near the」
+// 「[Opus 5.5] largest ps says of the processes mycelia may read (on a Mac, this user's).」
+void processesAgainstPs() {
+    import core.sys.posix.unistd : getpid;
+    import core.stdc.stdio : snprintf;
+    __gshared Process[PROCESSES_READ] all = void;
+    __gshared char[262144] out_ = void;
+    int count;
+    auto unread = cast(uint) machine_processes(all.ptr, cast(int) all.length, &count);
+    check(count > 1, "processes were read", count, count, count);
+    version (OSX) check(unread == Unread.swap, "every part but swap, which the Mac gives none of", unread, unread, Unread.swap);
+    else check(unread == 0, "every part of a process was read", unread, unread, 0);
+    auto self = getpid();
+    double mine = -1, largest = 0;
+    foreach (ref p; all[0 .. count]) {
+        if (p.pid == self) mine = p.resident / 1048576.0;
+        if (p.resident / 1048576.0 > largest) largest = p.resident / 1048576.0;
+    }
+    char[64] cmd = 0;
+    snprintf(cmd.ptr, cmd.length, "ps -o rss= -p %d", cast(int) self);
+    auto psMine = strtod(printed(cmd.ptr, out_[]).ptr, null) / 1024.0;
+    near("this process, MiB", mine, mine, psMine, 8);
+    version (OSX) auto text = printed("ps -o rss= -U $(id -u)", out_[]);
+    else auto text = printed("ps -e -o rss=", out_[]);
+    double psLargest = 0;
+    char* at = text.ptr;
+    while (*at) {
+        char* end;
+        auto v = strtod(at, &end) / 1024.0;
+        if (end == at) break;
+        if (v > psLargest) psLargest = v;
+        at = end;
+    }
+    near("the largest process, MiB", largest, largest, psLargest, 32);
+    version (linux) {
+        bool unitSaid = false;
+        foreach (ref p; all[0 .. count]) if (p.pid == self && p.unit[0] != 0) unitSaid = true;
+        check(unitSaid, "this process's unit was said", 0, 0, 0);
+    }
+}
+
 // "is it possible to having something that is just ike minimal, doesnt really affect the system in a negative way"
 // 「[Fable 5.2] What a reading costs this process: its processor time, and the memory it holds」
 // 「[Fable 5.2] after many. Said, and held to a ceiling.」
@@ -493,6 +537,7 @@ extern (C) int main() {
         if (!(c.unread & Unread.battery))
             check(strstr(out_.ptr, "\nbattery ".ptr) !is null, "the battery is said", 0, 0, told);
     }
+    processesAgainstPs();
     weighed(h);
     printf("machine: %d failed\n", failed);
     return failed == 0 ? 0 : 1;

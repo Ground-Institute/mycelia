@@ -334,3 +334,66 @@ int machine_power(int *charger, int *battery) {
     *charger = mains > 0 ? online : !discharging;
     return 0;
 }
+
+// "make per-process memory observable on q"
+// 「[Opus 5.5] Every process in /proc: VmRSS and VmSwap of its status, the unit of its cgroup」
+// 「[Opus 5.5] (the line `0::`, cgroup v2), and its command line, NULs as spaces. A process with」
+// 「[Opus 5.5] no VmRSS holds no memory of its own (a kernel thread) and is not said; one that」
+// 「[Opus 5.5] went between the listing and its reading is not said. The same struct as」
+// 「[Opus 5.5] machine.d's Process.」
+struct machine_process {
+    long long pid;
+    unsigned long long resident;
+    unsigned long long swapped;
+    char unit[96];
+    char name[128];
+};
+
+int machine_processes(struct machine_process *into, int room, int *count) {
+    *count = 0;
+    DIR *proc = opendir("/proc");
+    if (proc == NULL) return NO_MEMORY | NO_SWAP;
+    static char text[8192];
+    char path[64];
+    struct dirent *e;
+    while ((e = readdir(proc)) != NULL && *count < room) {
+        char *end;
+        long long pid = strtoll(e->d_name, &end, 10);
+        if (*end != 0 || pid <= 0) continue;
+        snprintf(path, sizeof path, "/proc/%lld/status", pid);
+        if (whole(path, text, sizeof text) < 0) continue;
+        unsigned long long rss_kib, swap_kib = 0;
+        if (named(text, "VmRSS:", &rss_kib) != 0) continue;
+        named(text, "VmSwap:", &swap_kib);
+        struct machine_process *p = &into[*count];
+        memset(p, 0, sizeof *p);
+        p->pid = pid;
+        p->resident = rss_kib * 1024;
+        p->swapped = swap_kib * 1024;
+        snprintf(path, sizeof path, "/proc/%lld/cgroup", pid);
+        if (whole(path, text, sizeof text) >= 0) {
+            char *v2 = strstr(text, "0::/");
+            if (v2 != NULL) {
+                v2 += 4;
+                size_t n = strcspn(v2, "\n");
+                if (n >= sizeof p->unit) n = sizeof p->unit - 1;
+                memcpy(p->unit, v2, n);
+            }
+        }
+        snprintf(path, sizeof path, "/proc/%lld/cmdline", pid);
+        long n = -1;
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            n = read(fd, text, sizeof p->name);
+            close(fd);
+        }
+        if (n > 0) {
+            if ((size_t) n >= sizeof p->name) n = sizeof p->name - 1;
+            for (long i = 0; i < n; i++) p->name[i] = text[i] == 0 ? ' ' : text[i];
+            while (n > 0 && p->name[n - 1] == ' ') p->name[--n] = 0;
+        }
+        (*count)++;
+    }
+    closedir(proc);
+    return 0;
+}
