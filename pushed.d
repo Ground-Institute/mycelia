@@ -138,7 +138,10 @@ private __gshared Session session_;
 private __gshared char[256] host_ = 0;
 private __gshared size_t hostLen;
 
-private extern (C) void* watchMain(void*) {
+// 「[Fable 5.2] Its own name: etcd.d's and pushed.d's routines were both `watchMain`, one C symbol,」
+// 「[Fable 5.2] and the binary kept one of the two. With an etcd named and no laye, mycelia」
+// 「[Fable 5.2] started the other module's routine and ended at address 0 (l, 2026-12-10 21:14).」
+private extern (C) void* pushedMain(void*) {
     import core.sys.posix.unistd : sleep;
     import zbuf : ZBuf;
     __gshared ZBuf url, auth;
@@ -197,5 +200,5 @@ bool watchAt(const(char)[] host, const(char)[] path, Session session) {
     keptPathLen = path.length;
     session_ = session;
     pthread_t t;
-    return pthread_create(&t, null, &watchMain, null) == 0;
+    return pthread_create(&t, null, &pushedMain, null) == 0;
 }
