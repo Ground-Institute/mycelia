@@ -107,9 +107,7 @@ jobs:
       - name: mycelia at ${{ github.sha }}, static, in Alpine
         run: docker run --rm -v "$PWD":/src -w /src alpine:3.22 sh release/linux "${{ github.sha }}"
       - name: it starts, unconfigured, in debian:12 laid out as NixOS
-        run: |
-          chmod +x mycelia-x86_64-linux
-          docker run --rm --cap-add SYS_PTRACE -e LAYOUT=nixos -v "$PWD":/m debian:12 sh /m/release/proven /m/mycelia-x86_64-linux
+        run: docker run --rm --cap-add SYS_PTRACE -e LAYOUT=nixos -v "$PWD":/m debian:12 sh /m/release/proven /m/mycelia-x86_64-linux
       - name: on built-${{ github.ref_name }}
         env:
           GH_TOKEN: ${{ github.token }}
