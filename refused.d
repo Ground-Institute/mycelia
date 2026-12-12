@@ -23,6 +23,31 @@ __gshared Origin here = Origin("mycelia", &clock);
 // 「[Opus 5.5] A secret mycelia does not hold: the one code ag pairs again on.」
 enum NOT_PAIRED = Code("mycelia", "not-paired");
 
+// "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
+// 「[Opus 5.5] The person's session is over: the code ag draws loudest, with what to run.」
+enum SESSION_OVER = Code("mycelia", "session-over");
+
+// 「[Opus 5.5] What collects the person a new session, said in the Error as it is run.」
+enum CONNECT = "mycelia connect";
+
+// 「[Opus 5.5] What mycelia was to ask as the person was not asked: the session it holds」
+// 「[Opus 5.5] lasted until `ends` (lasts.d), and laye takes it no longer.」
+SacredError sessionOver(const(char)[] where, long ends) {
+    import core.stdc.stdio : snprintf;
+    import core.stdc.time : strftime, time_t, tm;
+    import core.sys.posix.time : gmtime_r;
+    char[32] at = 0;
+    time_t t = cast(time_t) ends;
+    tm g;
+    size_t a = gmtime_r(&t, &g) is null ? 0 : strftime(at.ptr, at.length, "%Y-%m-%dT%H:%M:%SZ", &g);
+    char[256] why = 0;
+    auto n = snprintf(why.ptr, why.length, "it lasted until %.*s; run %.*s to sign in again",
+        cast(int) a, at.ptr, cast(int) CONNECT.length, CONNECT.ptr);
+    if (n < 0) n = 0;
+    if (n >= why.length) n = cast(int) why.length - 1;
+    return ownError(where, "the session mycelia holds for you is over", why[0 .. n], SESSION_OVER);
+}
+
 // 「[Opus 5.5] What mycelia answers ag: its status, a newline, then what was answered. It」
 // 「[Opus 5.5] holds an Error with laye's whole answer in it (bin/mycelia.d keeps 64 KiB of one).」
 alias Reply = ZBufOf!(256 * 1024);

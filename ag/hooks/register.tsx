@@ -99,7 +99,10 @@ export function saidOf(answer: string): Said {
   if (!body) return { ok: true, text: '', lines: [] }
   // 「[Opus 5.5] What mycelia kept in place of laye's collect is the Error of why it was not」
   // 「[Opus 5.5] collected (mycelia's refused.d), or, being none, ag's finding with it whole.」
-  const failed = (hop: string): Said => ({ ok: false, text: asText(pass(here.receive('mycelia /collected', body), hop)), lines: [] })
+  const failed = (hop: string): Said => {
+    const received = here.receive('mycelia /collected', body)
+    return { ok: false, text: asText(pass(received, hop)), lines: [], ...(sessionOver(received) ? { over: true } : {}) }
+  }
   let laye: { collected?: Kept[]; error?: string }
   try {
     laye = JSON.parse(body) as { collected?: Kept[]; error?: string }
@@ -147,6 +150,13 @@ let secret = ''
 // 「[Opus 5.5] 21:56).」
 export function notPaired(failure: SacredError): boolean {
   return failure.source === 'mycelia' && failure.code?.domain === 'mycelia' && failure.code?.reason === 'not-paired'
+}
+
+// "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
+// 「[Opus 5.5] mycelia's own: the session it holds for the person is over, saying until when」
+// 「[Opus 5.5] and what to run (refused.d SESSION_OVER). Drawn loudest of all above the prompt.」
+export function sessionOver(failure: SacredError): boolean {
+  return failure.source === 'mycelia' && failure.code?.domain === 'mycelia' && failure.code?.reason === 'session-over'
 }
 
 // The person's finger, once: mycelia asks for it and gives ag its secret.
@@ -614,7 +624,10 @@ export const register: Register = on => {
       <Box flexDirection="row" alignItems="flex-end">
       <Box flexDirection="column" flexGrow={1} flexShrink={1}>
         {/* 「[Fable 5.2] What went wrong stands over the band: its last row, the pills, stays next to the prompt.」 */}
-        {now !== null && !now.ok ? <Text color="red">{now.text}</Text> : null}
+        {now !== null && !now.ok && !now.over ? <Text color="red">{now.text}</Text> : null}
+        {/* "just to have this be more easier to follow, not require an agentic session, and for it to be obvious" */}
+        {now !== null && !now.ok && now.over ? <Text backgroundColor="red" color="white" bold>{` ${now.text.split('\n')[0]} `}</Text> : null}
+        {now !== null && !now.ok && now.over && now.text.includes('\n') ? <Text color="red">{now.text.split('\n').slice(1).join('\n')}</Text> : null}
         {why === null ? null : <Text color="red">{why}</Text>}
         {/* 「[Fable 5.2] Edited, a collection is two columns: who, the time and its +- on the left, the words in their fields on the right, over the row of pills.」 */}
         {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}
