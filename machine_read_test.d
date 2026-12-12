@@ -551,7 +551,7 @@ extern (C) int main() {
     // 「[Fable 5.2] logind can: locked, not locked, and nothing.」
     version (linux) {
         import core.stdc.stdio : fopen, fputs, fclose, snprintf;
-        import core.stdc.stdlib : setenv, mkdtemp;
+        import core.sys.posix.stdlib : setenv, mkdtemp;
         import core.sys.posix.sys.stat : chmod;
         beat(h, 1_800_000_004);
         auto real_ = machineNow();
