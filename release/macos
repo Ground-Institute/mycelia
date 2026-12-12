@@ -16,9 +16,10 @@ macsdk=$(env -u SDKROOT -u DEVELOPER_DIR /usr/bin/xcrun --sdk macosx --show-sdk-
 for lib in sqlite3 curl z; do
   test -f "$macsdk/usr/lib/lib$lib.tbd" || { echo "the Mac's SDK at $macsdk holds no lib$lib" >&2; exit 1; }
 done
-case "$(file -b "$(command -v ldc2)")" in
-  *arm64*) ;;
-  *) echo "ldc2 here is not arm64: $(file -b "$(command -v ldc2)")" >&2; exit 1 ;;
+target=$(ldc2 --version | sed -n 's/^ *Default target: //p')
+case "$target" in
+  arm64-*|aarch64-*) ;;
+  *) echo "ldc2 here builds for $target, not arm64" >&2; exit 1 ;;
 esac
 cat > released.d <<D
 module released;
