@@ -496,8 +496,14 @@ private void asking() {
             import said : said;
             said("mycelia: asking what to put failed: %.*s\n", cast(int) e.msg.length, e.msg.ptr);
         }
-        // 「[Fable 5.2] Until the next asking is due, or mycelia is asked for a pull request.」
         import core.atomic : atomicLoad, atomicStore;
+        // 「[Opus 5.5] A mycelia that put itself asks nothing more: it starts again as what it put.」
+        // 「[Opus 5.5] On L, 2026-12-12, a `mycelia pull 84` that came during a round began the next round」
+        // 「[Opus 5.5] at once, and that round was fetching and copying the app again when mycelia started」
+        // 「[Opus 5.5] again (18:48:14 put, 18:48:15 asked again, 18:48:17 started again): a half-made app was」
+        // 「[Opus 5.5] left in .next. Where the system does not start it again, againNow says so and asking goes on.」
+        while (atomicLoad(again_)) Thread.sleep(1.seconds);
+        // 「[Fable 5.2] Until the next asking is due, or mycelia is asked for a pull request.」
         foreach (second; 0 .. EVERY) {
             if (atomicLoad(now_)) break;
             Thread.sleep(1.seconds);
