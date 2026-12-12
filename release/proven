@@ -38,6 +38,24 @@ if ! grep -q -F 'no node is named' /tmp/said; then
 fi
 echo "unconfigured for 12 s: no connection opened"
 
+# "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+# 「[Fable 5.2] On a machine whose pbt does not say it serves mycelia, a pull request asked of」
+# 「[Fable 5.2] mycelia is refused, with why: nothing would come of it there.」
+env -i HOME=/tmp/stranger PATH=/usr/bin:/bin "$asset" > /tmp/unserved.log 2>&1 &
+unserved=$!
+sleep 4
+refused=$(env -i HOME=/tmp/stranger PATH=/usr/bin:/bin "$asset" pull 7 2>&1 || true)
+kill "$unserved" 2>/dev/null || true
+echo "$refused"
+case "$refused" in
+  *"mycelia puts nothing on this machine, so it runs no pull request"*) ;;
+  *) echo "unserved, mycelia did not refuse a pull request" >&2; cat /tmp/unserved.log >&2; exit 1 ;;
+esac
+if [ -e /tmp/stranger/.local/state/ug/mycelia.pull ] || ls "$(dirname "$asset")"/*.pull >/dev/null 2>&1; then
+  echo "unserved, mycelia kept the pull request it refused" >&2
+  exit 1
+fi
+
 # "4819 opened for 4845 asks"
 # 「[Opus 5.5] Named a node that answers over HTTPS, mycelia gets its answer, and keeps one」
 # 「[Opus 5.5] connection: the static release failed every handshake on NixOS and opened one per ask.」

@@ -339,6 +339,7 @@ private __gshared {
     long askedAt_;
     string[] others_;
     long pull_;
+    bool serves_;
     Object held_;
 }
 private shared bool again_;
@@ -417,6 +418,7 @@ private void round() {
     string line;
     string[] others;
     long pull;
+    bool serves;
     auto dir = pbtFolder();
     Followed f;
     Served all;
@@ -434,6 +436,7 @@ private void round() {
                 ~ ") does not say this machine serves it; mycelia asks GitHub nothing and stays as it was started").idup;
         } else {
             import std.process : environment;
+            serves = true;
             auto where = whereNamed(environment.get("MYCELIA_BUILDS", ""));
             pull = pullKept();
             auto o = putHead(where, ORIGIN, RELEASED, place_, pull);
@@ -464,6 +467,7 @@ private void round() {
         askedAt_ = cast(long) time(null);
         others_ = others;
         pull_ = pull;
+        serves_ = serves;
     }
     if (changed) said("mycelia: %.*s\n", cast(int) line.length, line.ptr);
 }
@@ -512,6 +516,11 @@ string pullNow(const(char)[] asked) {
     import std.string : strip;
     import said : said;
     if (held_ is null || place_.length == 0) return "0\nthis mycelia puts nothing, so it runs no pull request";
+    // 「[Fable 5.2] Asked on a machine that does not serve mycelia, nothing would come of it: said, not kept.」
+    synchronized (held_) {
+        if (askedAt_ != 0 && !serves_)
+            return ("0\nmycelia puts nothing on this machine, so it runs no pull request: " ~ line_).idup;
+    }
     auto pull = pullSaid(asked);
     auto main = asked.strip == "main";
     if (pull == 0 && !main)
