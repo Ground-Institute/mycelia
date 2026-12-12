@@ -66,6 +66,18 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] what the last asking came to, and every process that runs from it with the commit」
 「[Fable 5.2] whose tree it runs from (`stands.d`, `tree.d`).」
 
+"you dont kill a node within letting it be for at least 10 minutes, so a session has at least that 10m window to do what it needs to do with its live version with their code."
+"MAKE SURE THE CRASH CANT HAPPEN AGAIN"
+
+「[Fable 5.2] What runs from the tree that stands is let be for its first ten minutes: no tree is」
+「[Fable 5.2] put in its place while its youngest process has run for less. Where something ran」
+「[Fable 5.2] from the tree before, what is started from the new one has to stay: one process of」
+「[Fable 5.2] it, running a minute, within three. A tree nothing stays from is taken down again:」
+「[Fable 5.2] the tree before stands and is started from, and the commit is written in」
+「[Fable 5.2] `<path>/.unstayed` and not put again. `mycelia pull <n|main> <owner/project>` is a」
+「[Fable 5.2] person asking: it is not held, and what did not stay is tried again. Whether a」
+「[Fable 5.2] program answers is not asked; it stays by running.」
+
 "and Agents cannot go around Mycelia's production workload, unless they do it via it."
 
 "and then, when Mycelia truly owns it, the stacks can die"

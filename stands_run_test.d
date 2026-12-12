@@ -14,6 +14,7 @@ enum ORIGIN = "o/other";
 enum OLD = "1111111111111111111111111111111111111111";
 enum HEAD = "2222222222222222222222222222222222222222";
 enum NEXT = "3333333333333333333333333333333333333333";
+enum LAST = "4444444444444444444444444444444444444444";
 
 static assert(treeOf(ORIGIN, HEAD) == "other-" ~ puts.ARCH ~ "-" ~ puts.OS ~ "-" ~ HEAD ~ ".tar.gz");
 static assert(commitUnder("/srv/other/", "/srv/other/" ~ HEAD ~ "/bin/other") == HEAD);
@@ -155,6 +156,70 @@ int main(string[] args) {
     o = putTree(where, ORIGIN, path);
     check(o.came == Came.put && o.why == HEAD && standing(path) == NEXT, "the next head's tree is put: " ~ treeLine(ORIGIN, path, o));
     check(!exists(path ~ "/" ~ OLD) && exists(path ~ "/" ~ HEAD), "and of the trees before only the last is kept");
+
+    // "you dont kill a node within letting it be for at least 10 minutes, so a session has at least that 10m window to do what it needs to do with its live version with their code."
+    // 「[Fable 5.2] What runs from the tree that stands is let be while it is young.」
+    auto young = spawnProcess([path ~ "/current/bin/other", "wait"]);
+    scope (exit) {
+        if (!tryWait(young).terminated) {
+            kill(young);
+            wait(young);
+        }
+    }
+    {
+        import core.thread : Thread;
+        import core.time : msecs;
+        Thread.sleep(300.msecs);
+    }
+    auto ran = ranFor(young.processID);
+    check(ran >= 0 && ran < 30, "how long a process has run is read: " ~ ran.to!string ~ " s");
+    check(youngest(path, NEXT) == ran || youngest(path, NEXT) == ran + 1, "and the youngest of a tree's is found");
+    check(youngest(path, OLD) == -1, "a tree nothing runs from has no youngest");
+    headIs(LAST);
+    treeFor(LAST, LAST);
+    o = putTree(where, ORIGIN, path, 0, 600);
+    check(o.came == Came.held && standing(path) == NEXT && !exists(path ~ "/" ~ LAST),
+        "a head is not put while what runs from the tree that stands is young: " ~ treeLine(ORIGIN, path, o));
+    check(!tryWait(young).terminated, "and what runs kept running");
+
+    // "MAKE SURE THE CRASH CANT HAPPEN AGAIN"
+    // 「[Fable 5.2] Asked for, it is put; nothing starts from it here, so it does not stay.」
+    o = putTree(where, ORIGIN, path, 0, 0);
+    check(o.came == Came.put && o.why == NEXT && standing(path) == LAST, "let be no longer, it is put: " ~ treeLine(ORIGIN, path, o));
+    e = endBefore(path, LAST);
+    bool youngOver;
+    foreach (i; 0 .. 50) {
+        import core.thread : Thread;
+        import core.time : msecs;
+        if (tryWait(young).terminated) {
+            youngOver = true;
+            break;
+        }
+        Thread.sleep(100.msecs);
+    }
+    check(e.ended >= 1 && youngOver, "what ran from the tree before is asked to end, and ended");
+    auto st = stays(path, LAST, 1, 2);
+    check(!st.stayed && st.started == 0, "a tree nothing is started from did not stay: " ~ st.why);
+    auto back = putBack(path, NEXT, LAST, st.why);
+    check(back is null && standing(path) == NEXT && readLink(path ~ "/current") == NEXT, "the tree before stands again");
+    check(unstayed(path, LAST).length > 0 && unstayed(path, NEXT) is null, "and what did not stay is written down: " ~ unstayed(path, LAST));
+    o = putTree(where, ORIGIN, path);
+    check(o.came == Came.unstayed && standing(path) == NEXT, "it is not put again: " ~ treeLine(ORIGIN, path, o));
+    check(putBack(path, OLD, NEXT, "x") !is null && standing(path) == NEXT, "a tree that is not kept is not put back to");
+
+    // 「[Fable 5.2] Asked for by a person, it is tried again; started from, it stays.」
+    forgetUnstayed(path);
+    o = putTree(where, ORIGIN, path);
+    check(o.came == Came.put && standing(path) == LAST, "asked for, it is put again: " ~ treeLine(ORIGIN, path, o));
+    auto stayer = spawnProcess([path ~ "/current/bin/other", "wait"]);
+    scope (exit) {
+        if (!tryWait(stayer).terminated) {
+            kill(stayer);
+            wait(stayer);
+        }
+    }
+    st = stays(path, LAST, 1, 10);
+    check(st.stayed && st.pid == stayer.processID && st.started == 1, "what is started from it and runs on stayed: pid " ~ st.pid.to!string);
 
     // 「[Fable 5.2] A path mycelia may not write at.」
     o = putTree(where, ORIGIN, "/proc/mycelia-stands-nowhere/other");
