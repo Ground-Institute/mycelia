@@ -241,6 +241,31 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
         if (said.length) o.why = said.strip;
         return o;
     }
+    // 「[Opus 5.5] A program that is a Mac's app is put as the app is made (app.d).」
+    version (OSX) {
+        import app : appOf, putApp;
+        auto inApp = appOf(place);
+        if (inApp.length) {
+            auto head = o.head;
+            auto why = putApp(inApp, place, next, (string program, out string programSaid) {
+                try {
+                    programSaid = versionOf(program);
+                } catch (Exception e) {
+                    programSaid = e.msg;
+                }
+                return saysCommit(programSaid, origin, head);
+            });
+            if (why.length) {
+                drop();
+                o.came = Came.unwritten;
+                o.why = why;
+                return o;
+            }
+            o.came = Came.put;
+            o.why = said.strip;
+            return o;
+        }
+    }
     try {
         rename(next, place);
     } catch (Exception e) {

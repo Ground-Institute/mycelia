@@ -1,0 +1,47 @@
+#!/bin/sh
+# "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
+# "we dont need to build it each time for evey machine, no need"
+# 「[Opus 5.5] mycelia for an arm64 Mac as one binary, on a Mac of GitHub's, with Homebrew's ldc2」
+# 「[Opus 5.5] and libsodium: it asks only what every Mac holds (/usr/lib, /System), libsodium」
+# 「[Opus 5.5] linked into it, and names no /nix/store and no /opt/homebrew, so it starts on any」
+# 「[Opus 5.5] arm64 Mac. It is signed by nobody: the Mac it is put on signs it as its own app is」
+# 「[Opus 5.5] signed (app.d). Run from the tree:」
+# 「[Opus 5.5]   release/macos <commit>   writes mycelia-aarch64-macos」
+set -eu
+tag=${1:?release/macos <tag>}
+brew list ldc >/dev/null 2>&1 || brew install ldc >/dev/null
+brew list libsodium >/dev/null 2>&1 || brew install libsodium >/dev/null
+sodium=$(brew --prefix libsodium)/lib/libsodium.a
+case "$(file -b "$(command -v ldc2)")" in
+  *arm64*) ;;
+  *) echo "ldc2 here is not arm64: $(file -b "$(command -v ldc2)")" >&2; exit 1 ;;
+esac
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cat > released.d <<D
+module released;
+enum RELEASED = "$tag";
+enum BUILT = "aarch64-macos";
+D
+clang -c -O2 -o touch.o touch.c
+clang -c -O2 -fobjc-arc -o door.o door.m
+clang -c -O2 -o machine_mac.o machine_mac.c
+ldc2 -O -of=mycelia-aarch64-macos -I=. $(make -s PINNED=/nix/store/ sources) touch.o door.o machine_mac.o \
+  "$sodium" -L-lsqlite3 -L-lcurl -L-lz \
+  -L-framework -LSecurity -L-framework -LCoreFoundation -L-framework -LAppKit -L-framework -LFoundation \
+  -L-framework -LLocalAuthentication -L-framework -LIOKit -L-framework -LCoreGraphics
+# 「[Opus 5.5] A file in a release is not a release: one that asks a library a Mac does not hold fails here.」
+if otool -L mycelia-aarch64-macos | tail -n +2 | grep -v -q -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/Library/'; then
+  echo "mycelia-aarch64-macos asks what a Mac does not hold:" >&2
+  otool -L mycelia-aarch64-macos | tail -n +2 | grep -v -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/Library/' >&2
+  exit 1
+fi
+# 「[Opus 5.5] The names release/proven holds no asset may name, and the two places of a build here.」
+names=$(sed -n 's/^for name in \(.*\); do$/\1/p' release/proven)
+[ -n "$names" ] || { echo "release/proven names nothing an asset may not name" >&2; exit 1; }
+for name in /nix/store/ /opt/homebrew $names; do
+  if grep -a -i -q -F "$name" mycelia-aarch64-macos; then
+    echo "mycelia-aarch64-macos names $name" >&2
+    exit 1
+  fi
+done
+./mycelia-aarch64-macos version
