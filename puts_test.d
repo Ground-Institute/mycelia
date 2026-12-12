@@ -18,17 +18,22 @@ static assert(buildOf("Ground-Institute/mycelia", HEAD) == "mycelia-" ~ ARCH ~ "
 
 enum Where GITHUB = Where.init;
 static assert(headUrl(GITHUB, "Ground-Institute/mycelia")
-    == "https://api.github.com/repos/Ground-Institute/mycelia/git/ref/heads/main");
+    == "https://github.com/Ground-Institute/mycelia/releases/download/built-main/head");
 static assert(buildUrl(GITHUB, "Ground-Institute/mycelia", HEAD)
     == "https://github.com/Ground-Institute/mycelia/releases/download/built-main/mycelia-" ~ ARCH ~ "-" ~ OS ~ "-" ~ HEAD);
 
-// 「[Fable 5.2] GitHub's answer for a ref, as it gave it for mycelia's main.」
-static assert(commitSaid(`{"ref":"refs/heads/main","node_id":"x","url":"u","object":{"sha":"` ~ HEAD
-    ~ `","type":"commit","url":"u"}}`) == HEAD);
-static assert(commitSaid(`{"message":"Not Found","status":"404"}`) is null);
-static assert(commitSaid(`{"object":{"sha":"main"}}`) is null, "what is no commit is not taken for one");
-static assert(commitSaid(`rate limit exceeded`) is null);
-static assert(commitSaid(``) is null);
+// 「[Fable 5.2] Unnamed, builds are asked of GitHub, over the web alone; a folder is asked only where it is named.」
+static assert(whereNamed("") == GITHUB && GITHUB.protocols == "https,http");
+static assert(whereNamed("file:///tmp/gh") == Where("file:///tmp/gh", "file"));
+static assert(whereNamed("https://mirror.example") == Where("https://mirror.example", "https,http"));
+
+// 「[Fable 5.2] The file head says a commit, as the release's job writes it.」
+static assert(commitSaid(HEAD) == HEAD);
+static assert(commitSaid(HEAD ~ "\n") == HEAD);
+static assert(commitSaid("Not Found") is null);
+static assert(commitSaid(HEAD ~ " " ~ HEAD) is null, "what is no commit is not taken for one");
+static assert(commitSaid("main\n") is null);
+static assert(commitSaid("") is null);
 
 // 「[Fable 5.2] A build says its project and its commit, as mycelia version does.」
 static assert(saysCommit("mycelia " ~ HEAD ~ " (x86_64-linux, static)\n", "Ground-Institute/mycelia", HEAD));
@@ -47,3 +52,12 @@ static assert(lineOf("o/thing", "", Outcome(Came.refused, HEAD, "thing v1 (x)"))
     == "o/thing: what was fetched for " ~ HEAD ~ " says it is: thing v1 (x); it is not put, and what runs stays");
 static assert(lineOf("o/thing", "aaa", Outcome(Came.put, HEAD, "thing " ~ HEAD ~ " (x)"))
     == "o/thing: " ~ HEAD ~ " put in place of aaa, from built-main: thing " ~ HEAD ~ " (x)");
+
+// 「[Fable 5.2] What `runs` answers: what runs, what the last asking came to, what else is served.」
+static assert(runsOf("o/thing", HEAD, 1_765_540_000, 4242, "/var/lib/thing/thing", 1_765_540_600,
+        "o/thing: what runs is the newest commit of main GitHub built, " ~ HEAD, ["o/other"])
+    == "200\nruns o/thing " ~ HEAD ~ " since 1765540000 pid 4242 from /var/lib/thing/thing\n"
+    ~ "asked 1765540600 o/thing: what runs is the newest commit of main GitHub built, " ~ HEAD ~ "\n"
+    ~ "serves o/other and mycelia does not put it\n");
+static assert(runsOf("o/thing", "unreleased", 5, 6, "/p", 0, null, null)
+    == "200\nruns o/thing unreleased since 5 pid 6 from /p\nasked 0 nothing was asked yet\n");

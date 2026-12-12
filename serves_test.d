@@ -47,6 +47,20 @@ extern (C) int main() {
     assert(followedIn(dir.ptr, f, why), why.why);
     assert(f.found && f.serves);
 
+    // "while Mycelia could own all of it, while being agnostic."
+    // 「[Fable 5.2] Every project the folder says is served, mycelia's or not; one only named is not.」
+    {
+        import serves : Served, servedIn;
+        Served all;
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n  serve {\n  }\n}\n");
+        assert(servedIn(dir.ptr, f, all, why), why.why);
+        assert(f.found && f.serves);
+        assert(all.count == 2, "mycelia and o/thing are served; teranos/QNTX is only named");
+        assert(same(all.origin(0), "Ground-Institute/mycelia") || same(all.origin(1), "Ground-Institute/mycelia"));
+        assert(same(all.origin(0), "o/thing") || same(all.origin(1), "o/thing"));
+        drop("s.pbt");
+    }
+
     // 「[Fable 5.2] Found, and not served.」
     drop("c.pbt");
     assert(followedIn(dir.ptr, f, why) && f.found && !f.serves);

@@ -1,6 +1,6 @@
 // "and Mycelia simply wont run unobservable things"
-// 「[Fable 5.2] puts.d against a folder laid out as GitHub is: a ref's answer under api/, a」
-// 「[Fable 5.2] release's files under web/. The project is o/thing, and its builds are scripts」
+// 「[Fable 5.2] puts.d against a folder laid out as GitHub is: the files of the release」
+// 「[Fable 5.2] built-main. The project is o/thing, and its builds are scripts」
 // 「[Fable 5.2] that say a version as mycelia does. Nothing outside the folder is asked.」
 
 import puts;
@@ -28,10 +28,8 @@ int main() {
     auto root = tempDir() ~ "/mycelia-puts-" ~ thisProcessID.to!string;
     mkdirRecurse(root);
     scope (exit) rmdirRecurse(root);
-    auto where = Where("file://" ~ root ~ "/api", "file://" ~ root ~ "/web", "file");
-    auto refs = root ~ "/api/repos/" ~ ORIGIN ~ "/git/ref/heads";
+    auto where = whereNamed("file://" ~ root ~ "/web");
     auto builds = root ~ "/web/" ~ ORIGIN ~ "/releases/download/built-main";
-    mkdirRecurse(refs);
     mkdirRecurse(builds);
     mkdirRecurse(root ~ "/kept");
     auto place = root ~ "/kept/thing";
@@ -39,19 +37,22 @@ int main() {
     setAttributes(place, octal!755);
     string runs() { return execute([place, "version"]).output; }
     void headIs(string commit) {
-        write(refs ~ "/main", `{"ref":"refs/heads/main","object":{"sha":"` ~ commit ~ `","type":"commit"}}`);
+        write(builds ~ "/head", commit ~ "\n");
     }
 
     // 「[Fable 5.2] GitHub says nothing.」
     auto o = putHead(where, ORIGIN, OLD, place);
-    check(o.came == Came.unasked && o.why.length > 0, "a GitHub that does not say main's head is said, with its own words: " ~ o.why);
-    check(runs() == "thing " ~ OLD ~ " (test)\n", "and what runs stays");
+    check(o.came == Came.unasked && o.why.length > 0, "a GitHub that does not say the newest commit it built is said, with its own words: " ~ o.why);
+    check(runs() == "thing " ~ OLD ~ " (test)\n" && !exists(place ~ ".head"), "and what runs stays, with nothing left beside it");
+    write(builds ~ "/head", "Not Found");
+    o = putHead(where, ORIGIN, OLD, place);
+    check(o.came == Came.unasked && !exists(place ~ ".head"), "a head that names no commit is said: " ~ lineOf(ORIGIN, OLD, o));
 
     // 「[Fable 5.2] What runs is main's head.」
     headIs(OLD);
     o = putHead(where, ORIGIN, OLD, place);
-    check(o.came == Came.same && o.head == OLD, "what runs at main's head is left as it is");
-    check(!exists(place ~ ".next"), "and nothing was fetched for it");
+    check(o.came == Came.same && o.head == OLD, "what runs at that commit is left as it is");
+    check(!exists(place ~ ".next") && !exists(place ~ ".head"), "and nothing was fetched for it");
 
     // 「[Fable 5.2] main moved, and GitHub has not built it.」
     headIs(HEAD);
@@ -74,11 +75,11 @@ int main() {
     // 「[Fable 5.2] The build of the head.」
     write(builds ~ "/" ~ buildOf(ORIGIN, HEAD), buildSaying("thing " ~ HEAD ~ " (test)"));
     o = putHead(where, ORIGIN, OLD, place);
-    check(o.came == Came.put && o.head == HEAD, "the build that says main's head is put: " ~ lineOf(ORIGIN, OLD, o));
+    check(o.came == Came.put && o.head == HEAD, "the build that says that commit is put: " ~ lineOf(ORIGIN, OLD, o));
     check(runs() == "thing " ~ HEAD ~ " (test)\n", "and stands where what ran stood, and starts");
     check((getAttributes(place) & octal!111) == octal!111 && !exists(place ~ ".next"), "as a program, with nothing left beside it");
     o = putHead(where, ORIGIN, HEAD, place);
-    check(o.came == Came.same, "asked again, it is main's head and is left");
+    check(o.came == Came.same, "asked again, it is that commit and is left");
 
     // 「[Fable 5.2] A place that cannot be written beside.」
     import core.sys.posix.unistd : getuid;

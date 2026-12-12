@@ -34,14 +34,32 @@ const(char)* pbtFolder() {
     return folder.ptr;
 }
 
+// "while Mycelia could own all of it, while being agnostic."
+// 「[Fable 5.2] Every project the machine's pbt says this machine serves, by its origin, as」
+// 「[Fable 5.2] the pbt says them: mycelia knows none of them but its own.」
+struct Served {
+    enum MOST = 32;
+    char[128][MOST] origins = 0;
+    size_t[MOST] lengths;
+    size_t count;
+    const(char)[] origin(size_t i) const return { return origins[i][0 .. lengths[i]]; }
+}
+
 // 「[Opus 5.5] Reads every .pbt in dir, in name order, as one. False, with why, where a file」
 // 「[Opus 5.5] could not be read or says something wrong; a folder that says nothing of mycelia」
 // 「[Opus 5.5] is true, and not found.」
 bool followedIn(const(char)* dir, ref Followed f, ref SacredError why) {
+    Served all;
+    return servedIn(dir, f, all, why);
+}
+
+// 「[Fable 5.2] The same reading, with every project it says is served.」
+bool servedIn(const(char)* dir, ref Followed f, ref Served all, ref SacredError why) {
     import core.stdc.stdlib : free;
     import refused : here;
 
     f = Followed.init;
+    all = Served.init;
     why.release();
     why = SacredError.init;
 
@@ -63,6 +81,12 @@ bool followedIn(const(char)* dir, ref Followed f, ref SacredError why) {
         if (!gather(r, projects[], n, p, here, why)) return false;
     }
 
+    foreach (ref p; projects[0 .. n]) {
+        if (!p.serve.present || p.origin.length == 0 || p.origin.length > all.origins[0].length) continue;
+        if (all.count >= Served.MOST) return failed(why, "the machine's pbt was not read", "it serves more projects than mycelia keeps");
+        foreach (i, c; p.origin) all.origins[all.count][i] = c;
+        all.lengths[all.count++] = p.origin.length;
+    }
     auto mine = find(projects[0 .. n], ORIGIN);
     if (mine is null) return true;
     f.found = true;

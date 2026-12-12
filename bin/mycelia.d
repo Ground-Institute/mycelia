@@ -1059,6 +1059,42 @@ int servesMain() {
     return 0;
 }
 
+// "what does it mean for anything to run on this machine"
+// 「[Fable 5.2] What runs on this machine, asked of the mycelia that runs for this user, and said.」
+int runsMain(const(char)[] home) {
+    import core.stdc.stdio : fputs, fwrite, stderr, stdout;
+    import core.sys.posix.sys.socket : shutdown, SHUT_WR;
+    import core.sys.posix.unistd : close, read, write;
+    import mycelia : RUNS_PATH;
+    auto fd = running(home);
+    if (fd < 0) {
+        fputs("mycelia runs: no mycelia runs for this user on this machine\n", stderr);
+        return 1;
+    }
+    enum asked = RUNS_PATH ~ "\n";
+    write(fd, asked.ptr, asked.length);
+    shutdown(fd, SHUT_WR);
+    char[16 * 1024] answer = void;
+    size_t n = 0;
+    while (n < answer.length) {
+        auto got = read(fd, &answer[n], answer.length - n);
+        if (got <= 0) break;
+        n += got;
+    }
+    close(fd);
+    enum ok = "200\n";
+    if (n >= ok.length && answer[0 .. ok.length] == ok) {
+        fwrite(&answer[ok.length], 1, n - ok.length, stdout);
+        return 0;
+    }
+    size_t at = 0;
+    while (at < n && answer[at] != '\n') at++;
+    fputs("mycelia runs: the mycelia that runs did not say: ", stderr);
+    if (at < n) fwrite(&answer[at + 1], 1, n - at - 1, stderr);
+    fputs("\n", stderr);
+    return 1;
+}
+
 extern (C) int main(int argc, char** argv) {
     import core.stdc.stdlib : getenv;
     import core.stdc.stdio : fputs, stderr;
@@ -1094,6 +1130,8 @@ extern (C) int main(int argc, char** argv) {
             printf("mycelia %.*s (%.*s)\n", cast(int) RELEASED.length, RELEASED.ptr, cast(int) BUILT.length, BUILT.ptr);
             return 0;
         }
+        case Verb.runs:
+            return runsMain(h[0 .. hl]);
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -1102,6 +1140,10 @@ extern (C) int main(int argc, char** argv) {
             // system opening the door's url, and hands it over.
             auto fd = running(h[0 .. hl]);
             if (fd >= 0) return handOver(fd);
+            {
+                import puts : startedWith;
+                startedWith(argv);
+            }
             // "say it wants to request a grant, like k does"
             // "why would i not be able to see q grant requests here on the ag on this machine from q?"
             // 「[Fable 5.2] mycelia asks the node as a key of its own (signed.d), and only read one:」
@@ -1183,5 +1225,6 @@ extern (C) int main(int argc, char** argv) {
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
        mycelia version   which release this is
+       mycelia runs      what runs on this machine as mycelia put it: the project, its commit, since when, from where
        mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";

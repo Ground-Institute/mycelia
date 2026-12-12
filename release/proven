@@ -57,3 +57,57 @@ if [ "$opened" -gt 2 ]; then
   exit 1
 fi
 echo "named for 25 s: $opened connection opened"
+
+# "and Mycelia simply wont run unobservable things"
+# "while Mycelia could own all of it, while being agnostic."
+# 「[Fable 5.2] Served, mycelia puts itself: started from a folder of its own, on a machine whose」
+# 「[Fable 5.2] pbt says it serves mycelia, with a folder laid out as GitHub's release that names」
+# 「[Fable 5.2] another commit as the newest built. The build there is this asset, saying that」
+# 「[Fable 5.2] commit in place of its own. The mycelia running must put it, start again as it in」
+# 「[Fable 5.2] the same process, and say so when asked what runs. An asset that says no commit」
+# 「[Fable 5.2] (a release by its tag) is not put through this.」
+said=$("$asset" version)
+commit=${said#mycelia }
+commit=${commit%% *}
+case "$commit" in
+  ""|*[!0-9a-f]*) echo "the asset says no commit ($said): putting is not proven on it"; exit 0 ;;
+esac
+if [ "${#commit}" != 40 ]; then
+  echo "the asset says no commit ($said): putting is not proven on it"
+  exit 0
+fi
+next=$(printf '%s' "$commit" | tr '0-9a-f' '1-9a-f0')
+built=/tmp/github/Ground-Institute/mycelia/releases/download/built-main
+mkdir -p "$built" /tmp/served/pbt /tmp/served/kept
+LC_ALL=C sed "s/$commit/$next/g" "$asset" > "$built/mycelia-x86_64-linux-$next"
+printf '%s\n' "$next" > "$built/head"
+cp "$asset" /tmp/served/kept/mycelia
+chmod +x /tmp/served/kept/mycelia
+printf 'project {\n  origin: "Ground-Institute/mycelia"\n  serve {\n  }\n}\n' > /tmp/served/pbt/mycelia.pbt
+env -i HOME=/tmp/served PATH=/usr/bin:/bin MYCELIA_PBT=/tmp/served/pbt MYCELIA_BUILDS=file:///tmp/github \
+  /tmp/served/kept/mycelia > /tmp/served.log 2>&1 &
+pid=$!
+runs=""
+for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+  sleep 2
+  runs=$(env -i HOME=/tmp/served PATH=/usr/bin:/bin /tmp/served/kept/mycelia runs 2>&1 || true)
+  case "$runs" in
+    *"runs Ground-Institute/mycelia $next since "*"what runs is the newest commit of main GitHub built, $next"*) break ;;
+  esac
+done
+cat /tmp/served.log
+echo "$runs"
+kill "$pid" 2>/dev/null || true
+case "$runs" in
+  *"runs Ground-Institute/mycelia $next since "*" pid $pid from /tmp/served/kept/mycelia"*) ;;
+  *) echo "served, the mycelia started as $commit (pid $pid) does not run as $next from where it was started" >&2; exit 1 ;;
+esac
+case "$runs" in
+  *"what runs is the newest commit of main GitHub built, $next"*) ;;
+  *) echo "served, the mycelia that started again did not find itself at the newest commit built" >&2; exit 1 ;;
+esac
+if ! grep -q -F "$next put in place of $commit" /tmp/served.log; then
+  echo "served, mycelia did not say what it put in place of what" >&2
+  exit 1
+fi
+echo "served: mycelia $commit put $next where it was started from, and runs as it in the same process ($pid)"
