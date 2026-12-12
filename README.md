@@ -39,6 +39,56 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] and placed. Where etcd authenticates it asks as `QNTX_ETCD_USER`, with the password」
 「[Fable 5.2] in `QNTX_ETCD_PASSWORD_FILE`.」
 
+"what does it mean for anything to run on this machine"
+
+"while i say Mycelia owns it"
+
+"and Mycelia simply wont run unobservable things"
+
+「[Fable 5.2] Where the machine's pbt says the machine serves mycelia (`project { origin:」
+「[Fable 5.2] "Ground-Institute/mycelia" serve { } }`), mycelia puts itself: every ten minutes it」
+「[Fable 5.2] asks the release `built-main` for the newest commit of main there is a build of,」
+「[Fable 5.2] fetches that build, and puts it where it was started from only when the build says」
+「[Fable 5.2] that commit as its version; then it starts again as it, in the same process.」
+「[Fable 5.2] `mycelia runs` says what runs: the project, its commit, since when, as which」
+「[Fable 5.2] process, from which file, and what the last asking came to (`puts.d`).」
+
+"Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
+
+「[Fable 5.2] Every other project the pbt says the machine serves, mycelia puts as well, one」
+「[Fable 5.2] after another (`project { origin: "o/other" path: "/srv/other" serve { } }`). Such a」
+「[Fable 5.2] project offers a tree for each commit, `other-x86_64-linux-<commit>.tar.gz`, on its」
+「[Fable 5.2] release `built-main` beside the `head` that names the newest. mycelia opens the tree」
+「[Fable 5.2] itself, as `<path>/<commit>/`, puts it only when its file `commit` says that commit,」
+「[Fable 5.2] and moves the link `<path>/current` onto it in one rename. What still runs from the」
+「[Fable 5.2] tree before is asked to end, and whatever keeps it running on the machine starts it」
+「[Fable 5.2] again from the link. `mycelia runs` says for each: the commit that stands and where,」
+「[Fable 5.2] what the last asking came to, and every process that runs from it with the commit」
+「[Fable 5.2] whose tree it runs from (`stands.d`, `tree.d`).」
+
+"you dont kill a node within letting it be for at least 10 minutes, so a session has at least that 10m window to do what it needs to do with its live version with their code."
+"MAKE SURE THE CRASH CANT HAPPEN AGAIN"
+
+「[Fable 5.2] What runs from the tree that stands is let be for its first ten minutes: no tree is」
+「[Fable 5.2] put in its place while its youngest process has run for less. Where something ran」
+「[Fable 5.2] from the tree before, what is started from the new one has to stay: one process of」
+「[Fable 5.2] it, running a minute, within three. A tree nothing stays from is taken down again:」
+「[Fable 5.2] the tree before stands and is started from, and the commit is written in」
+「[Fable 5.2] `<path>/.unstayed` and not put again. `mycelia pull <n|main> <owner/project>` is a」
+「[Fable 5.2] person asking: it is not held, and what did not stay is tried again. Whether a」
+「[Fable 5.2] program answers is not asked; it stays by running.」
+
+"and Agents cannot go around Mycelia's production workload, unless they do it via it."
+
+"and then, when Mycelia truly owns it, the stacks can die"
+
+「[Fable 5.2] What is not on main runs on a machine as a pull request: `mycelia pull 81` asks the」
+「[Fable 5.2] mycelia running there to run pull request 81, and it puts the build of that pull」
+「[Fable 5.2] request's head, from the release `built-pull-81` the pull request has while it is」
+「[Fable 5.2] open, and each head pushed after it. Closed, the release goes, and mycelia runs」
+「[Fable 5.2] main's again; `mycelia pull main` says so sooner. Nothing is merged into a branch of」
+「[Fable 5.2] the machine's for it.」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 
