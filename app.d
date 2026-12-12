@@ -42,6 +42,27 @@ string authorityIn(const(char)[] said) {
     return "-";
 }
 
+// 「[Opus 5.5] The identifier an app is signed as, as codesign says it. Empty where it says none.」
+string identifierIn(const(char)[] said) {
+    enum key = "Identifier=";
+    size_t at = 0;
+    while (at < said.length) {
+        size_t end = at;
+        while (end < said.length && said[end] != '\n') end++;
+        auto line = said[at .. end];
+        if (line.length > key.length && line[0 .. key.length] == key) return line[key.length .. $].idup;
+        at = end + 1;
+    }
+    return null;
+}
+
+// 「[Opus 5.5] Whether a file's first bytes are a Mac program's: thin 64-bit or 32-bit, or fat.」
+bool machO(const(ubyte)[] head) {
+    if (head.length < 4) return false;
+    uint m = head[0] | (head[1] << 8) | (head[2] << 16) | (cast(uint) head[3] << 24);
+    return m == 0xfeedfacf || m == 0xfeedface || m == 0xbebafeca;
+}
+
 version (OSX):
 
 private struct Ran {
@@ -171,6 +192,43 @@ string putApp(string app, string place, string next, scope bool delegate(string 
     // 「[Opus 5.5] The door, mycelia://, stays the app's: the app stands at the same path, with the」
     // 「[Opus 5.5] same identifier and Info.plist. LaunchServices is not asked again: lsregister -f,」
     // 「[Opus 5.5] started by mycelia on 2026-12-12, had not ended two minutes on, and mycelia waited.」
+    return null;
+}
+
+// 「[Opus 5.5] A tree built on GitHub's Mac is signed ad hoc, a new signature at every commit, at a」
+// 「[Opus 5.5] new path. This Mac's firewall lets nothing but loopback reach a program signed so: on」
+// 「[Opus 5.5] L, 2026-12-12, from k, a listener signed ad hoc did not answer, and the same listener」
+// 「[Opus 5.5] signed by L's identity at a path the firewall never listed did. So each program of」
+// 「[Opus 5.5] a tree is signed as the app that runs is, by its authority, as <its identifier>.<the」
+// 「[Opus 5.5] program's name>. Where mycelia runs from no app, or from one signed ad hoc, the tree」
+// 「[Opus 5.5] is as GitHub built it. Empty when every program holds; else why not.」
+string signTree(string tree, string self) {
+    import std.file : dirEntries, SpanMode;
+    import std.path : baseName;
+    import std.stdio : File;
+
+    auto app = appOf(self);
+    if (!app.length) return null;
+    auto shown = run(["/usr/bin/codesign", "-dvv", app]);
+    if (shown.status != 0) return "codesign does not say how the app that runs is signed: " ~ firstLine(shown.said);
+    auto authority = authorityIn(shown.said);
+    if (authority == "-") return null;
+    auto identifier = identifierIn(shown.said);
+    if (!identifier.length) return "codesign names no identifier of the app that runs";
+    try {
+        foreach (e; dirEntries(tree, SpanMode.depth, false)) {
+            if (e.isSymlink || !e.isFile || (e.attributes & 0o111) == 0) continue;
+            ubyte[4] head;
+            auto got = File(e.name, "rb").rawRead(head[]);
+            if (!machO(got)) continue;
+            auto signed = run(["/usr/bin/codesign", "-f", "-s", authority, "-i", identifier ~ "." ~ baseName(e.name), e.name]);
+            if (signed.status != 0) return "its " ~ baseName(e.name) ~ " could not be signed as the app that runs is: " ~ firstLine(signed.said);
+            auto checked = run(["/usr/bin/codesign", "--verify", "--strict", e.name]);
+            if (checked.status != 0) return "its " ~ baseName(e.name) ~ ", signed, does not hold: " ~ firstLine(checked.said);
+        }
+    } catch (Exception e) {
+        return "its programs could not be read: " ~ e.msg;
+    }
     return null;
 }
 
