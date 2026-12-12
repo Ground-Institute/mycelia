@@ -217,7 +217,7 @@ string signTree(string tree, string self) {
     if (!identifier.length) return "codesign names no identifier of the app that runs";
     try {
         foreach (e; dirEntries(tree, SpanMode.depth, false)) {
-            if (e.isSymlink || !e.isFile || (e.attributes & 0o111) == 0) continue;
+            if (e.isSymlink || !e.isFile || (e.attributes & 0x49) == 0) continue;
             ubyte[4] head;
             auto got = File(e.name, "rb").rawRead(head[]);
             if (!machO(got)) continue;
