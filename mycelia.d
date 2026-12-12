@@ -1212,6 +1212,12 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             auto has = machineNow();
             pass(has);
         }
+        // "but only one user is allowed to be truly active at a time"
+        // 「[Opus 5.5] Who holds the machine, read once a pass (inuse.d).」
+        {
+            import inuse : inUsePass = pass;
+            inUsePass();
+        }
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」

@@ -313,3 +313,19 @@ int machine_processes(struct machine_process *into, int room, int *count) {
     }
     return 8;
 }
+
+// "a simple signal could be that the screen is unlocked"
+// 「[Opus 5.5] Whether this user's session is on the console with its screen unlocked, as the」
+// 「[Opus 5.5] window server says it. On l on 2026-12-07 the key CGSSessionScreenIsLocked was」
+// 「[Opus 5.5] there and true while the screen was locked (21:02:39), and absent once it was」
+// 「[Opus 5.5] unlocked (21:05:04). 1 unlocked, 0 not, -1 when no session was said.」
+#include <CoreGraphics/CoreGraphics.h>
+int machine_unlocked(void) {
+    CFDictionaryRef session = CGSessionCopyCurrentDictionary();
+    if (session == NULL) return -1;
+    CFBooleanRef console = CFDictionaryGetValue(session, kCGSessionOnConsoleKey);
+    CFBooleanRef locked = CFDictionaryGetValue(session, CFSTR("CGSSessionScreenIsLocked"));
+    int unlocked = console != NULL && CFBooleanGetValue(console) && !(locked != NULL && CFBooleanGetValue(locked));
+    CFRelease(session);
+    return unlocked;
+}
