@@ -41,6 +41,8 @@ private enum {
     CURLOPT_NOPROGRESS     = 43,
     CURLOPT_XFERINFODATA   = 10_057,
     CURLOPT_XFERINFOFUNCTION = 20_219,
+    CURLOPT_FOLLOWLOCATION = 52,
+    CURLOPT_MAXREDIRS      = 68,
     CURLINFO_RESPONSE_CODE = 0x200000 + 2,
     CURLINFO_RETRY_AFTER   = 0x600000 + 57,
     CURL_ERROR_SIZE        = 256,
@@ -340,9 +342,11 @@ private extern (C) size_t intoFile(char* ptr, size_t size, size_t nmemb, void* u
 
 // GET a url, the body written to the file at path. A status that is not 200
 // leaves whatever the far end said in the file; the caller reads the status first.
+// 「[Fable 5.2] `follows`: a far end that sends the caller on is followed, five times at most.」
+// 「[Fable 5.2] GitHub answers for a release's file with where it is kept.」
 Http httpGetToFile(const(char)[] url, const(char)[] token, const(char)* path, int timeoutSec,
-                   const(char)[] protocols = WEB) {
-    return getToFile(url, token, false, path, timeoutSec, protocols);
+                   const(char)[] protocols = WEB, bool follows = false) {
+    return getToFile(url, token, false, path, timeoutSec, protocols, follows);
 }
 
 // The same, to a node.
@@ -352,7 +356,7 @@ Http httpGetToFile(const(char)[] url, ToNode node, const(char)* path, int timeou
 }
 
 private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const(char)* path, int timeoutSec,
-                       const(char)[] protocols) {
+                       const(char)[] protocols, bool follows = false) {
     import core.stdc.stdio : fopen, fclose;
     Http r;
     auto f = fopen(path, "wb");
@@ -392,6 +396,10 @@ private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const
     curl_easy_setopt(h, CURLOPT_ERRORBUFFER, &errBuf[0]);
     curl_easy_setopt(h, CURLOPT_USERAGENT, "ground\0".ptr);
     curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &intoFile);
+    if (follows) {
+        curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(h, CURLOPT_MAXREDIRS, 5L);
+    }
     curl_easy_setopt(h, CURLOPT_WRITEDATA, f);
     if (headers !is null) curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
 
