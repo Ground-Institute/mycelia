@@ -61,10 +61,12 @@ static assert(runsOf("o/thing", HEAD, 1_765_540_000, 4242, "/var/lib/thing/thing
     ~ "asked 1765540600 o/thing: what runs is the newest commit of main GitHub built, " ~ HEAD ~ "\n"
     ~ "serves o/other, and the machine's pbt names no path for it to stand at; mycelia does not put it\n");
 static assert(standsOf("o/other", "/srv/other", HEAD, 7, "o/other: said", [Runs(12, HEAD, "/srv/other/" ~ HEAD ~ "/other")])
-    == ["stands o/other " ~ HEAD ~ " at /srv/other", "asked 7 o/other: said",
+    == ["stands o/other " ~ HEAD ~ " at /srv/other", "follows main", "asked 7 o/other: said",
         "runs o/other " ~ HEAD ~ " pid 12 from /srv/other/" ~ HEAD ~ "/other"]);
 static assert(standsOf("o/other", "/srv/other", null, 0, null, null)
-    == ["stands o/other nothing at /srv/other", "asked 0 nothing was asked yet"]);
+    == ["stands o/other nothing at /srv/other", "follows main", "asked 0 nothing was asked yet"]);
+static assert(standsOf("o/other", "/srv/other", null, 0, null, null, 7)
+    == ["stands o/other nothing at /srv/other", "follows pull request 7", "asked 0 nothing was asked yet"]);
 static assert(runsOf("o/thing", "unreleased", 5, 6, "/p", 0, null, null)
     == "200\nruns o/thing unreleased since 5 pid 6 from /p\nfollows main\nasked 0 nothing was asked yet\n");
 static assert(runsOf("o/thing", HEAD, 5, 6, "/p", 0, null, null, 81)

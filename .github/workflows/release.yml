@@ -58,6 +58,9 @@ jobs:
         run: |
           chmod +x mycelia-x86_64-linux
           docker run --rm --cap-add SYS_PTRACE -e LAYOUT=${{ matrix.layout }} -v "$PWD":/m ${{ matrix.image }} sh /m/tree/release/proven /m/mycelia-x86_64-linux
+      # "Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
+      - name: mycelia puts another project the machine serves, in ${{ matrix.image }} ${{ matrix.layout }}
+        run: docker run --rm -v "$PWD":/m ${{ matrix.image }} sh /m/tree/release/stands /m/mycelia-x86_64-linux
 
   release:
     if: github.ref_type == 'tag'
