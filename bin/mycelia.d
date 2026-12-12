@@ -99,6 +99,19 @@ bool askLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson
         failed = ownError(named, "the person's session was not taken out of the Keychain", why.slice());
         return false;
     }
+    // "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
+    // 「[Opus 5.5] A session past its end is not shown to laye: mycelia says it is over, until」
+    // 「[Opus 5.5] when, and what to run, where laye's 401 said it in words ag never drew.」
+    if (asThePerson) {
+        import lasts : until, over;
+        import refused : sessionOver;
+        import core.stdc.time : time;
+        auto ends = until(session[0 .. sessionLen]);
+        if (over(ends, cast(long) time(null))) {
+            failed = sessionOver(named, ends);
+            return false;
+        }
+    }
     const(char)[] token = asThePerson ? session[0 .. sessionLen] : null;
     if (askAs(url, post, body_, token, false, ToNode(), dest, seconds, done, who)) return true;
     failed = ownError(named, "laye was not asked", "mycelia has as many asks out as it holds");
