@@ -5,7 +5,8 @@
 # 「[Opus 5.5] folder laid out as GitHub's release. It must fetch the asset, sign it as its own app」
 # 「[Opus 5.5] is signed, put the app, start again as it in the same process, and say so when asked」
 # 「[Opus 5.5] what runs; the app it stood in place of is kept in .was, and the app holds.」
-# 「[Opus 5.5] $2 names who signs (default "-", ad hoc, as on a Mac of GitHub's).」
+# 「[Opus 5.5] $2 names who signs (default "-", ad hoc, as on a Mac of GitHub's). KEEP=1 leaves」
+# 「[Opus 5.5] the folder and the process, to be looked at.」
 set -eu
 asset=${1:?release/app <asset> [identity]}
 identity=${2:--}
@@ -50,7 +51,7 @@ for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26
 done
 cat "$home/said.log"
 echo "$runs"
-kill "$pid" 2>/dev/null || true
+[ -n "${KEEP:-}" ] || kill "$pid" 2>/dev/null || true
 case "$runs" in
   *"runs Ground-Institute/mycelia $commit since "*" pid $pid from $app/Contents/MacOS/mycelia"*) ;;
   *) echo "the app started as $before (pid $pid) does not run $commit from $app" >&2; exit 1 ;;
@@ -66,4 +67,4 @@ if [ -e "$home/lib/.next" ]; then
   exit 1
 fi
 echo "on a Mac: Mycelia.app at $before put $commit as an app signed as it was ($identity), and runs as it in the same process ($pid); the app before is in .was"
-rm -rf "$home"
+[ -n "${KEEP:-}" ] || rm -rf "$home"

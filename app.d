@@ -168,8 +168,9 @@ string putApp(string app, string place, string next, scope bool delegate(string 
     } catch (Exception) {
     }
     clear(nextFolder);
-    // 「[Opus 5.5] The door, mycelia://, is the app's: LaunchServices is told the app changed.」
-    run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", app]);
+    // 「[Opus 5.5] The door, mycelia://, stays the app's: the app stands at the same path, with the」
+    // 「[Opus 5.5] same identifier and Info.plist. LaunchServices is not asked again: lsregister -f,」
+    // 「[Opus 5.5] started by mycelia on 2026-12-12, had not ended two minutes on, and mycelia waited.」
     return null;
 }
 
