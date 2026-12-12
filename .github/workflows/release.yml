@@ -9,7 +9,7 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: ['*-stack']
+    branches: ['*-stack', 'main']
   pull_request:
     paths: ['.github/workflows/release.yml', 'release/**', 'released.d', 'Makefile', '**.d', '**.c']
   workflow_dispatch:
@@ -97,6 +97,9 @@ jobs:
   # 「[Opus 5.5] commit, proves it starts, and puts it on the release built-<branch> as」
   # 「[Opus 5.5] mycelia-x86_64-linux-<commit>: the node fetches the commit it follows, and builds」
   # 「[Opus 5.5] nothing itself. The five newest are kept there.」
+  # "but i dont want pinning, i just want it to always have the latest Mycelia, and this should be true for everything, including R, Q, T"
+  # 「[Fable 5.2] main is built the same way, onto built-main: the latest mycelia is main's head, and」
+  # 「[Fable 5.2] a machine that follows it fetches that commit's binary.」
   stack:
     if: github.ref_type == 'branch' && github.event_name == 'push'
     runs-on: ubuntu-latest
