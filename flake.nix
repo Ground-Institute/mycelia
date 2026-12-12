@@ -13,7 +13,7 @@
         "x86_64-darwin"
         "aarch64-darwin"
       ];
-      libs = pkgs: [ pkgs.sqlite pkgs.curl pkgs.libsodium ];
+      libs = pkgs: [ pkgs.sqlite pkgs.curl pkgs.libsodium pkgs.zlib ];
     in {
       # The binary alone. On a Mac the Keychain is a signed Mycelia.app's,
       # which `make install` builds with ~/.config/mycelia/signing.mk.
