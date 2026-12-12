@@ -57,7 +57,25 @@ static assert(lineOf("o/thing", "aaa", Outcome(Came.put, HEAD, "thing " ~ HEAD ~
 static assert(runsOf("o/thing", HEAD, 1_765_540_000, 4242, "/var/lib/thing/thing", 1_765_540_600,
         "o/thing: what runs is the newest commit of main GitHub built, " ~ HEAD, ["o/other"])
     == "200\nruns o/thing " ~ HEAD ~ " since 1765540000 pid 4242 from /var/lib/thing/thing\n"
+    ~ "follows main\n"
     ~ "asked 1765540600 o/thing: what runs is the newest commit of main GitHub built, " ~ HEAD ~ "\n"
     ~ "serves o/other and mycelia does not put it\n");
 static assert(runsOf("o/thing", "unreleased", 5, 6, "/p", 0, null, null)
-    == "200\nruns o/thing unreleased since 5 pid 6 from /p\nasked 0 nothing was asked yet\n");
+    == "200\nruns o/thing unreleased since 5 pid 6 from /p\nfollows main\nasked 0 nothing was asked yet\n");
+static assert(runsOf("o/thing", HEAD, 5, 6, "/p", 0, null, null, 81)
+    == "200\nruns o/thing " ~ HEAD ~ " since 5 pid 6 from /p\nfollows pull request 81\nasked 0 nothing was asked yet\n");
+
+// "and then, when Mycelia truly owns it, the stacks can die"
+// 「[Fable 5.2] A pull request is asked by its number, and its builds are on a release of its own.」
+static assert(pullSaid("81") == 81 && pullSaid("81\n") == 81 && pullSaid(" 7 ") == 7);
+static assert(pullSaid("main") == 0 && pullSaid("") == 0 && pullSaid("0") == 0 && pullSaid("-3") == 0);
+static assert(pullSaid("81 82") == 0 && pullSaid("8a") == 0 && pullSaid("1234567890") == 0);
+static assert(releaseOf(0) == "built-main" && releaseOf(81) == "built-pull-81");
+static assert(headUrl(GITHUB, "Ground-Institute/mycelia", 81)
+    == "https://github.com/Ground-Institute/mycelia/releases/download/built-pull-81/head");
+static assert(buildUrl(GITHUB, "Ground-Institute/mycelia", HEAD, 81)
+    == "https://github.com/Ground-Institute/mycelia/releases/download/built-pull-81/mycelia-" ~ ARCH ~ "-" ~ OS ~ "-" ~ HEAD);
+static assert(lineOf("o/thing", "aaa", Outcome(Came.same, HEAD), 81)
+    == "o/thing: what runs is the head of pull request 81 GitHub built, " ~ HEAD);
+static assert(lineOf("o/thing", "aaa", Outcome(Came.put, HEAD, "thing " ~ HEAD ~ " (x)"), 81)
+    == "o/thing: " ~ HEAD ~ " put in place of aaa, from built-pull-81: thing " ~ HEAD ~ " (x)");

@@ -31,6 +31,45 @@ else enum OS = "unknown";
 enum BUILT = "built-main";
 enum HEAD = "head";
 
+// "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+// "and then, when Mycelia truly owns it, the stacks can die"
+// 「[Fable 5.2] What is not on main yet runs on a machine as a pull request does: asked of」
+// 「[Fable 5.2] mycelia by its number. A pull request's builds are on a release of its own,」
+// 「[Fable 5.2] built-pull-<number>, laid out as built-main is, whose `head` names the pull」
+// 「[Fable 5.2] request's head; the release is there while the pull request is open, and goes」
+// 「[Fable 5.2] when it closes (release.yml, pull). So what runs is a commit a person reads in」
+// 「[Fable 5.2] a pull request, and nothing was merged into a branch of the machine's to get it there.」
+enum BUILT_PULL = "built-pull-";
+
+// 「[Fable 5.2] A pull request's number as it is asked: digits, no more than nine, and not 0.」
+// 「[Fable 5.2] 0 for anything else.」
+long pullSaid(const(char)[] asked) {
+    size_t from = 0, to = asked.length;
+    bool space(char c) { return c == ' ' || c == '\n' || c == '\r' || c == '\t'; }
+    while (from < to && space(asked[from])) from++;
+    while (to > from && space(asked[to - 1])) to--;
+    if (to == from || to - from > 9) return 0;
+    long n = 0;
+    foreach (c; asked[from .. to]) {
+        if (c < '0' || c > '9') return 0;
+        n = n * 10 + (c - '0');
+    }
+    return n;
+}
+
+// 「[Fable 5.2] The release that is asked: main's, or a pull request's.」
+string releaseOf(long pull) {
+    import std.conv : to;
+    return pull > 0 ? BUILT_PULL ~ pull.to!string : BUILT;
+}
+
+// 「[Fable 5.2] What a release's head is, in words: for the log and for `runs`.」
+string headOf(long pull, string by = "GitHub") {
+    import std.conv : to;
+    return pull > 0 ? "the head of pull request " ~ pull.to!string ~ " " ~ by ~ " built"
+        : "the newest commit of main " ~ by ~ " built";
+}
+
 // 「[Fable 5.2] Where builds are asked: GitHub. MYCELIA_BUILDS names another place laid out as」
 // 「[Fable 5.2] it, and only there may it be a folder (file://): the proof of a release」
 // 「[Fable 5.2] (release/proven) and the tests name one.」
@@ -68,12 +107,12 @@ string buildOf(const(char)[] origin, const(char)[] commit) {
     return (nameOf(origin) ~ "-" ~ ARCH ~ "-" ~ OS ~ "-" ~ commit).idup;
 }
 
-string headUrl(const Where where, const(char)[] origin) {
-    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ BUILT ~ "/" ~ HEAD).idup;
+string headUrl(const Where where, const(char)[] origin, long pull = 0) {
+    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ HEAD).idup;
 }
 
-string buildUrl(const Where where, const(char)[] origin, const(char)[] commit) {
-    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ BUILT ~ "/" ~ buildOf(origin, commit)).idup;
+string buildUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0) {
+    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ buildOf(origin, commit)).idup;
 }
 
 // 「[Fable 5.2] The commit the file `head` says: the commit, and nothing but space around it.」
@@ -115,13 +154,15 @@ struct Outcome {
     string head;
     // 「[Fable 5.2] The far end's or the system's own words, where there are any.」
     string why;
+    // 「[Fable 5.2] GitHub answered that the release holds no head: there is no such release.」
+    bool gone;
 }
 
 // 「[Fable 5.2] One asking for `origin`, of which `runs` is the commit that runs now (empty or」
 // 「[Fable 5.2] anything else where none is known), at the file `place`. The build is written」
 // 「[Fable 5.2] beside `place` and renamed onto it, never written over it: what runs from it」
 // 「[Fable 5.2] keeps running until it is started again.」
-Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, string place) {
+Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, string place, long pull = 0) {
     import http : httpGetToFile;
     import std.file : exists, remove, rename, setAttributes;
     import std.conv : octal, to;
@@ -130,7 +171,7 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
     Outcome o;
     char[256] answer = 0;
     auto headFile = place ~ ".head";
-    auto asked = httpGetToFile(headUrl(where, origin), null, headFile.toStringz, 20, where.protocols, true);
+    auto asked = httpGetToFile(headUrl(where, origin, pull), null, headFile.toStringz, 20, where.protocols, true);
     if (asked.code == -1) {
         o.came = Came.unwritten;
         o.why = asked.why().idup;
@@ -146,6 +187,8 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
     } catch (Exception) {
     }
     if (asked.code != 0 || (asked.status != 200 && asked.status != 0)) {
+        // 「[Fable 5.2] A folder says a file is not there as libcurl's 37; GitHub says 404.」
+        o.gone = asked.status == 404 || (where.protocols == "file" && asked.code == 37);
         o.came = Came.unasked;
         o.why = asked.code != 0 ? asked.why().idup : "status " ~ asked.status.to!string;
         return o;
@@ -168,7 +211,7 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
         } catch (Exception) {
         }
     }
-    auto got = httpGetToFile(buildUrl(where, origin, o.head), null, next.toStringz, 120, where.protocols, true);
+    auto got = httpGetToFile(buildUrl(where, origin, o.head, pull), null, next.toStringz, 120, where.protocols, true);
     if (got.code == -1) {
         o.came = Came.unwritten;
         o.why = got.why().idup;
@@ -227,15 +270,15 @@ private string versionOf(string build) {
 }
 
 // 「[Fable 5.2] The line mycelia's log gets for what one asking came to.」
-string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o) {
+string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o, long pull = 0) {
     auto was = runs.length ? runs : "what no commit is known of";
     final switch (o.came) {
         case Came.unasked:
-            return (origin ~ ": GitHub did not say the newest commit of main it built (" ~ o.why ~ "); what runs stays").idup;
+            return (origin ~ ": GitHub did not say " ~ headOf(pull, "it") ~ " (" ~ o.why ~ "); what runs stays").idup;
         case Came.same:
-            return (origin ~ ": what runs is the newest commit of main GitHub built, " ~ o.head).idup;
+            return (origin ~ ": what runs is " ~ headOf(pull) ~ ", " ~ o.head).idup;
         case Came.unbuilt:
-            return (origin ~ ": GitHub holds no " ~ buildOf(origin, o.head) ~ " on " ~ BUILT ~ " (" ~ o.why
+            return (origin ~ ": GitHub holds no " ~ buildOf(origin, o.head) ~ " on " ~ releaseOf(pull) ~ " (" ~ o.why
                 ~ "); what runs stays").idup;
         case Came.unwritten:
             return (origin ~ ": " ~ (o.head.length ? "the build of " ~ o.head : "what GitHub says") ~
@@ -244,7 +287,7 @@ string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o) {
             return (origin ~ ": what was fetched for " ~ o.head ~ " says it is: " ~ (o.why.length ? o.why : "nothing")
                 ~ "; it is not put, and what runs stays").idup;
         case Came.put:
-            return (origin ~ ": " ~ o.head ~ " put in place of " ~ was ~ ", from " ~ BUILT ~ ": " ~ o.why).idup;
+            return (origin ~ ": " ~ o.head ~ " put in place of " ~ was ~ ", from " ~ releaseOf(pull) ~ ": " ~ o.why).idup;
     }
 }
 
@@ -278,10 +321,11 @@ enum EVERY = 10 * 60;
 // 「[Fable 5.2] from which file; then what the last asking came to and when; then every other」
 // 「[Fable 5.2] project the machine serves, which mycelia does not put.」
 string runsOf(const(char)[] origin, const(char)[] commit, long since, long pid, const(char)[] place,
-              long askedAt, const(char)[] line, const(string)[] others) {
+              long askedAt, const(char)[] line, const(string)[] others, long pull = 0) {
     import std.conv : to;
     auto s = "200\nruns " ~ origin ~ " " ~ commit ~ " since " ~ since.to!string ~ " pid " ~ pid.to!string
         ~ " from " ~ place ~ "\n";
+    s ~= pull > 0 ? "follows pull request " ~ pull.to!string ~ "\n" : "follows main\n";
     s ~= askedAt == 0 ? "asked 0 nothing was asked yet\n" : "asked " ~ askedAt.to!string ~ " " ~ line ~ "\n";
     foreach (other; others) s ~= "serves " ~ other ~ " and mycelia does not put it\n";
     return s.idup;
@@ -294,9 +338,27 @@ private __gshared {
     string line_;
     long askedAt_;
     string[] others_;
+    long pull_;
     Object held_;
 }
 private shared bool again_;
+private shared bool now_;
+
+// 「[Fable 5.2] The pull request this machine's mycelia was asked to run is kept beside what」
+// 「[Fable 5.2] runs, as its number: the mycelia that starts again as a pull request's build」
+// 「[Fable 5.2] is still asked for that pull request.」
+private string pullFile() {
+    return place_ ~ ".pull";
+}
+
+private long pullKept() {
+    import std.file : exists, readText;
+    try {
+        return exists(pullFile()) ? pullSaid(readText(pullFile())) : 0;
+    } catch (Exception) {
+        return 0;
+    }
+}
 
 // 「[Fable 5.2] What this process was started with, for the one it starts again as.」
 void startedWith(char** argv) {
@@ -333,7 +395,13 @@ private void asking() {
             import said : said;
             said("mycelia: asking what to put failed: %.*s\n", cast(int) e.msg.length, e.msg.ptr);
         }
-        Thread.sleep(EVERY.seconds);
+        // 「[Fable 5.2] Until the next asking is due, or mycelia is asked for a pull request.」
+        import core.atomic : atomicLoad, atomicStore;
+        foreach (second; 0 .. EVERY) {
+            if (atomicLoad(now_)) break;
+            Thread.sleep(1.seconds);
+        }
+        atomicStore(now_, false);
     }
 }
 
@@ -348,6 +416,7 @@ private void round() {
 
     string line;
     string[] others;
+    long pull;
     auto dir = pbtFolder();
     Followed f;
     Served all;
@@ -365,8 +434,23 @@ private void round() {
                 ~ ") does not say this machine serves it; mycelia asks GitHub nothing and stays as it was started").idup;
         } else {
             import std.process : environment;
-            auto o = putHead(whereNamed(environment.get("MYCELIA_BUILDS", "")), ORIGIN, RELEASED, place_);
-            line = lineOf(ORIGIN, RELEASED, o);
+            auto where = whereNamed(environment.get("MYCELIA_BUILDS", ""));
+            pull = pullKept();
+            auto o = putHead(where, ORIGIN, RELEASED, place_, pull);
+            if (pull > 0 && o.came == Came.unasked && o.gone) {
+                // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
+                import std.conv : to;
+                import std.file : remove;
+                try {
+                    remove(pullFile());
+                } catch (Exception) {
+                }
+                said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; main is followed again\n",
+                    cast(int) ORIGIN.length, ORIGIN.ptr, pull);
+                pull = 0;
+                o = putHead(where, ORIGIN, RELEASED, place_, 0);
+            }
+            line = lineOf(ORIGIN, RELEASED, o, pull);
             if (o.came == Came.put) {
                 line ~= "; mycelia starts again as it";
                 atomicStore(again_, true);
@@ -379,6 +463,7 @@ private void round() {
         line_ = line;
         askedAt_ = cast(long) time(null);
         others_ = others;
+        pull_ = pull;
     }
     if (changed) said("mycelia: %.*s\n", cast(int) line.length, line.ptr);
 }
@@ -411,6 +496,35 @@ string runsNow() {
     import serves : ORIGIN;
     if (held_ is null) return "0\nthis mycelia holds nothing of what runs";
     synchronized (held_) {
-        return runsOf(ORIGIN, RELEASED, startedAt_, getpid(), place_, askedAt_, line_, others_);
+        return runsOf(ORIGIN, RELEASED, startedAt_, getpid(), place_, askedAt_, line_, others_, pull_);
     }
+}
+
+// "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+// 「[Fable 5.2] What the socket answers for `pull`: a number, and mycelia runs that pull」
+// 「[Fable 5.2] request's head from now on; `main`, and it follows main again. It is asked for」
+// 「[Fable 5.2] at once. What was asked is said in the log, with what it came to after it.」
+string pullNow(const(char)[] asked) {
+    import core.atomic : atomicStore;
+    import serves : ORIGIN;
+    import std.conv : to;
+    import std.file : exists, remove, write;
+    import std.string : strip;
+    import said : said;
+    if (held_ is null || place_.length == 0) return "0\nthis mycelia puts nothing, so it runs no pull request";
+    auto pull = pullSaid(asked);
+    auto main = asked.strip == "main";
+    if (pull == 0 && !main)
+        return "0\na pull request is asked by its number, and main by its name";
+    try {
+        if (main) {
+            if (exists(pullFile())) remove(pullFile());
+        } else write(pullFile(), pull.to!string ~ "\n");
+    } catch (Exception e) {
+        return ("0\nwhat was asked could not be kept beside what runs: " ~ e.msg).idup;
+    }
+    auto follows = main ? "main" : "pull request " ~ pull.to!string;
+    said("mycelia: asked to run %.*s of %.*s\n", cast(int) follows.length, follows.ptr, cast(int) ORIGIN.length, ORIGIN.ptr);
+    atomicStore(now_, true);
+    return ("200\n" ~ ORIGIN ~ " follows " ~ follows ~ " on this machine; mycelia runs says what that came to\n").idup;
 }

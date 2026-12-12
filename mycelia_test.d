@@ -96,6 +96,7 @@ static assert(verbOf(null) == Verb.ask);
 static assert(verbOf("connect") == Verb.connect);
 static assert(verbOf("serves") == Verb.serves);
 static assert(verbOf("runs") == Verb.runs);
+static assert(verbOf("pull") == Verb.pull);
 static assert(verbOf("conect") == Verb.unknown, "a verb mycelia does not know is said, not run as the loop");
 
 // "kept. kept bro, i want to put my finger on, and then not have to thing about it anymore"

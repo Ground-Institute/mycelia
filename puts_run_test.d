@@ -81,6 +81,27 @@ int main() {
     o = putHead(where, ORIGIN, HEAD, place);
     check(o.came == Came.same, "asked again, it is that commit and is left");
 
+    // "and then, when Mycelia truly owns it, the stacks can die"
+    // 「[Fable 5.2] A pull request: its head's build is put from the release of its own, and」
+    // 「[Fable 5.2] once that release is gone the asking says so, which is how it is known to be over.」
+    {
+        enum PULLED = "3333333333333333333333333333333333333333";
+        auto pulls = root ~ "/web/" ~ ORIGIN ~ "/releases/download/built-pull-7";
+        mkdirRecurse(pulls);
+        write(pulls ~ "/head", PULLED ~ "\n");
+        write(pulls ~ "/" ~ buildOf(ORIGIN, PULLED), buildSaying("thing " ~ PULLED ~ " (test)"));
+        o = putHead(where, ORIGIN, HEAD, place, 7);
+        check(o.came == Came.put && o.head == PULLED, "a pull request's head is put from its own release: " ~ lineOf(ORIGIN, HEAD, o, 7));
+        check(runs() == "thing " ~ PULLED ~ " (test)\n", "and runs where main's ran");
+        o = putHead(where, ORIGIN, PULLED, place, 8);
+        check(o.came == Came.unasked && o.gone, "a pull request with no release is said to hold none: " ~ lineOf(ORIGIN, PULLED, o, 8));
+        rmdirRecurse(pulls);
+        o = putHead(where, ORIGIN, PULLED, place, 7);
+        check(o.came == Came.unasked && o.gone && runs() == "thing " ~ PULLED ~ " (test)\n", "closed, its release is gone, and that is said; what runs stays until main is asked");
+        o = putHead(where, ORIGIN, PULLED, place);
+        check(o.came == Came.put && runs() == "thing " ~ HEAD ~ " (test)\n", "and main, asked again, is put back: " ~ lineOf(ORIGIN, PULLED, o));
+    }
+
     // 「[Fable 5.2] A place that cannot be written beside.」
     import core.sys.posix.unistd : getuid;
     if (getuid() != 0) {

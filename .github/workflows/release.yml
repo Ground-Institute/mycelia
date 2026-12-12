@@ -11,12 +11,13 @@ on:
     tags: ['v*']
     branches: ['*-stack', 'main']
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ['.github/workflows/release.yml', 'release/**', 'released.d', 'Makefile', '**.d', '**.c']
   workflow_dispatch:
 
 jobs:
   build:
-    if: github.ref_type == 'tag' || github.event_name != 'push'
+    if: (github.ref_type == 'tag' || github.event_name != 'push') && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       # "and Mycelia simply wont run unobservable things"
@@ -75,6 +76,57 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" mycelia-x86_64-linux --title "mycelia ${{ github.ref_name }}" \
             --notes "mycelia for x86_64 Linux as one static binary, with nothing to install beside it. How to get it is in the README."
+
+  # "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+  # "and then, when Mycelia truly owns it, the stacks can die"
+  # 「[Fable 5.2] A pull request of this repository has a release of its own while it is open,」
+  # 「[Fable 5.2] built-pull-<number>, laid out as built-main is: the build of its head, proven」
+  # 「[Fable 5.2] to start, under that commit's name, and `head` naming it. A mycelia asked to」
+  # 「[Fable 5.2] run the pull request fetches from there (puts.d), so nothing is merged into a」
+  # 「[Fable 5.2] machine's branch to run what is not on main. Closed, merged or not, the」
+  # 「[Fable 5.2] release goes, and that is how a mycelia running it knows it is over.」
+  pull:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: starts
+    runs-on: ubuntu-latest
+    concurrency: built-pull-${{ github.event.pull_request.number }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-x86_64-linux
+      - name: on built-pull-${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: built-pull-${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --target "$COMMIT" \
+            --title "mycelia as pull request ${{ github.event.pull_request.number }} has it" \
+            --notes "mycelia for x86_64 Linux at the head of pull request #${{ github.event.pull_request.number }}, as one static binary named by its commit. It is here while the pull request is open."
+          mv mycelia-x86_64-linux "mycelia-x86_64-linux-$COMMIT"
+          gh release upload "$RELEASE" "mycelia-x86_64-linux-$COMMIT" --clobber
+          printf '%s\n' "$COMMIT" > head
+          gh release upload "$RELEASE" head --clobber
+          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[2:] | .[].name' |
+            while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done
+
+  over:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    concurrency: built-pull-${{ github.event.pull_request.number }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: built-pull-${{ github.event.pull_request.number }} goes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: built-pull-${{ github.event.pull_request.number }}
+        run: |
+          if gh release view "$RELEASE" >/dev/null 2>&1; then gh release delete "$RELEASE" --cleanup-tag --yes; fi
 
   # "the release job itself proves it: it downloads its own asset into a clean container with no Nix"
   proven:

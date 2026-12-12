@@ -95,9 +95,7 @@ for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26
     *"runs Ground-Institute/mycelia $next since "*"what runs is the newest commit of main GitHub built, $next"*) break ;;
   esac
 done
-cat /tmp/served.log
 echo "$runs"
-kill "$pid" 2>/dev/null || true
 case "$runs" in
   *"runs Ground-Institute/mycelia $next since "*" pid $pid from /tmp/served/kept/mycelia"*) ;;
   *) echo "served, the mycelia started as $commit (pid $pid) does not run as $next from where it was started" >&2; exit 1 ;;
@@ -111,3 +109,56 @@ if ! grep -q -F "$next put in place of $commit" /tmp/served.log; then
   exit 1
 fi
 echo "served: mycelia $commit put $next where it was started from, and runs as it in the same process ($pid)"
+
+# "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+# "and then, when Mycelia truly owns it, the stacks can die"
+# 「[Fable 5.2] Asked to run pull request 7, whose release names a third commit as its head, the」
+# 「[Fable 5.2] mycelia running puts that and runs as it; the release gone, as a closed pull」
+# 「[Fable 5.2] request's is, it says the pull request is over and runs main's again.」
+ask() {
+  env -i HOME=/tmp/served PATH=/usr/bin:/bin /tmp/served/kept/mycelia "$@" 2>&1 || true
+}
+until_runs() {
+  runs=""
+  for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+    sleep 2
+    runs=$(ask runs)
+    case "$runs" in
+      *"runs Ground-Institute/mycelia $1 since "*"$2"*"what runs is "*"$1"*) return 0 ;;
+    esac
+  done
+  return 1
+}
+pulled=$(printf '%s' "$next" | tr '0-9a-f' '1-9a-f0')
+pull=/tmp/github/Ground-Institute/mycelia/releases/download/built-pull-7
+mkdir -p "$pull"
+LC_ALL=C sed "s/$commit/$pulled/g" "$asset" > "$pull/mycelia-x86_64-linux-$pulled"
+printf '%s\n' "$pulled" > "$pull/head"
+ask pull 7
+if ! until_runs "$pulled" "follows pull request 7"; then
+  cat /tmp/served.log
+  echo "$runs"
+  echo "asked for pull request 7, mycelia does not run its head $pulled" >&2
+  exit 1
+fi
+echo "$runs"
+rm -rf "$pull"
+ask pull 7
+if ! until_runs "$next" "follows main"; then
+  cat /tmp/served.log
+  echo "$runs"
+  echo "pull request 7 closed, mycelia does not run main's $next again" >&2
+  exit 1
+fi
+echo "$runs"
+cat /tmp/served.log
+kill "$pid" 2>/dev/null || true
+case "$runs" in
+  *" pid $pid from /tmp/served/kept/mycelia"*) ;;
+  *) echo "through a pull request and back, mycelia is not the process it was started as ($pid)" >&2; exit 1 ;;
+esac
+if ! grep -q -F "pull request 7 holds no builds any more, so it is over; main is followed again" /tmp/served.log; then
+  echo "mycelia did not say the pull request is over" >&2
+  exit 1
+fi
+echo "asked for pull request 7: mycelia ran its head $pulled, and main's $next again once it closed, in the same process ($pid)"

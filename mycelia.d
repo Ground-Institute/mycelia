@@ -571,7 +571,7 @@ Kept readKept(const(char)[] home) {
 // "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
 // 「[Opus 5.5] version says which release this binary is, so a standard user, and the release」
 // 「[Opus 5.5] job proving its own asset, see it start.」
-enum Verb { ask, connect, serves, released, runs, unknown }
+enum Verb { ask, connect, serves, released, runs, pull, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
@@ -579,6 +579,7 @@ Verb verbOf(const(char)[] verb) {
     if (verb == "serves") return Verb.serves;
     if (verb == "version") return Verb.released;
     if (verb == "runs") return Verb.runs;
+    if (verb == "pull") return Verb.pull;
     return Verb.unknown;
 }
 
@@ -674,6 +675,10 @@ enum PROCESSES_PATH = "processes";
 // "while i say Mycelia owns it"
 // 「[Fable 5.2] What runs on this machine as mycelia put it, as the socket answers `runs` (puts.d runsOf).」
 enum RUNS_PATH = "runs";
+
+// "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+// 「[Fable 5.2] A pull request asked of mycelia to run, by its number on the line after; or main (puts.d pullNow).」
+enum PULL_PATH = "pull";
 
 struct Press {
     const(char)[] path;
@@ -1167,6 +1172,9 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         } else if (press.path == RUNS_PATH) {
             import puts : runsNow;
             reply.put(runsNow());
+        } else if (press.path == PULL_PATH) {
+            import puts : pullNow;
+            reply.put(pullNow(press.body_));
         } else {
             // "BUT AG WOULD KNOW, RIGHT ?"
             reply.put("0\na press is a click in ag, and this was asked of mycelia's socket by something else");
