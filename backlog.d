@@ -9,10 +9,22 @@ module backlog;
 // 「[Fable 5.2] one line, in the etcd QNTX_ETCD_ENDPOINT names. While this machine carries work」
 // 「[Fable 5.2] (carries, below), mycelia takes each out of etcd and places it in the backlog」
 // 「[Fable 5.2] RAMEN_BACKLOG names, a folder of ramen's, as <kind>/<name> (ramen's backlog.d).」
-// 「[Fable 5.2] Taken is deleted: only the mycelia etcd says deleted it to places it, so of」
-// 「[Fable 5.2] several machines one does. One that could not be placed is put back. With」
-// 「[Fable 5.2] either of the two not named, nothing is picked up. It is asked in mycelia's own」
-// 「[Fable 5.2] loop (asks.d), which waits for none of it.」
+// 「[Fable 5.2] With either of the two not named, nothing is picked up. It is asked in mycelia's」
+// 「[Fable 5.2] own loop (asks.d), which waits for none of it.」
+//
+// "but does Mycelia also say like, hey, I'm trying this, and i will update the key once the outcome is known ?"
+// 「[Fable 5.2] Taken is said on the key, and the key stays: under the item's line mycelia puts」
+// 「[Fable 5.2] one of its own, "trying <this machine> <when>". It is put only while the key is」
+// 「[Fable 5.2] as mycelia read it, so of several machines one's line gets there, and that one」
+// 「[Fable 5.2] places the item. A key with more than its item's line is another's, or is done,」
+// 「[Fable 5.2] and is left. One that could not be placed is put back as it waited.」
+//
+// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+// 「[Fable 5.2] mycelia takes no key out. What it puts is under a lease of three hours, so」
+// 「[Fable 5.2] etcd deletes the key itself three hours after it last changed. The outcome is」
+// 「[Fable 5.2] whoever knows it's to put (for a job of GitHub's, the node: QNTX」
+// 「[Fable 5.2] server/github_backlog.go), with its own time.」
 //
 // "names and collections and just smaller things, messages say's status"
 // 「[Fable 5.2] Where etcd authenticates, mycelia asks as the etcd user QNTX_ETCD_USER names,」
@@ -78,6 +90,49 @@ bool placeOf(const(char)[] key, out const(char)[] kind, out const(char)[] name) 
     return kindNamed(kind) && itemNamed(name);
 }
 
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+enum UNCHANGED_SECONDS = 3 * 60 * 60;
+// 「[Fable 5.2] What starts the line a machine puts under an item it places.」
+enum TRYING = "trying ";
+
+// 「[Fable 5.2] What a key's value says: nothing mycelia reads as an item; an item that waits,」
+// 「[Fable 5.2] its one line; or an item with more under it, which a machine tries or is done.」
+enum Says { nothing, waits, more }
+
+Says saysOf(const(char)[] value, out const(char)[] item) {
+    while (value.length > 0 && (value[$ - 1] == '\n' || value[$ - 1] == '\r' || value[$ - 1] == ' ')) value = value[0 .. $ - 1];
+    size_t eol = value.length;
+    foreach (i, c; value) if (c == '\n') { eol = i; break; }
+    if (!itemOf(value[0 .. eol], item)) return Says.nothing;
+    return eol == value.length ? Says.waits : Says.more;
+}
+
+// 「[Fable 5.2] The value a key holds once this machine tries its item: the item's line, and」
+// 「[Fable 5.2] under it who tries it and since when. 0 when it does not fit.」
+size_t tryingInto(const(char)[] item, const(char)[] machine, long since, char[] dest) {
+    auto w = Out(dest);
+    w.put(item);
+    w.put("\n");
+    w.put(TRYING);
+    w.put(machine);
+    w.put(" ");
+    w.putNumber(since);
+    return w.full ? 0 : w.o;
+}
+
+// 「[Fable 5.2] A machine's name as it goes on a key: its host name up to the first dot, in」
+// 「[Fable 5.2] a-z, 0-9 and '-'. Its length, 0 for a host with no name.」
+size_t machineNameInto(const(char)[] host, char[] dest) {
+    size_t n = 0;
+    foreach (said; host) {
+        char c = said;
+        if (c == '.' || n >= dest.length) break;
+        if (c >= 'A' && c <= 'Z') c = cast(char)(c - 'A' + 'a');
+        dest[n++] = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? c : '-';
+    }
+    return n;
+}
+
 // 「[Fable 5.2] The item a value is: its one line, without the newline it may end with. False」
 // 「[Fable 5.2] for none, for more than a line, and for more than ramen is handed.」
 enum ITEM_BYTES = 1024;
@@ -102,21 +157,31 @@ private struct Out {
         if (n == 0 && t.length > 0) full = true;
         o += n;
     }
+    void putNumber(long v) {
+        char[24] d = 0;
+        size_t dl = 0;
+        if (v <= 0) d[dl++] = '0';
+        else while (v > 0 && dl < d.length) { d[dl++] = cast(char)('0' + v % 10); v /= 10; }
+        foreach_reverse (i; 0 .. dl) put(d[i .. i + 1]);
+    }
 }
 
-// 「[Fable 5.2] What /v3/kv/range is asked first: every key under the prefix, alone.」
-size_t keysBodyInto(char[] dest) {
+// 「[Fable 5.2] What /v3/kv/range is asked first: every key under the prefix, alone, that」
+// 「[Fable 5.2] changed at revision from or after it. A key stays in etcd after it was tried,」
+// 「[Fable 5.2] so what a pickup went through is not asked for again until it changes.」
+size_t keysBodyInto(long from, char[] dest) {
     auto w = Out(dest);
     w.put(`{"key":"`);
     w.putB64(PREFIX);
     w.put(`","range_end":"`);
     w.putB64(PREFIX_END);
-    w.put(`","keys_only":true}`);
+    w.put(`","keys_only":true,"min_mod_revision":"`);
+    w.putNumber(from);
+    w.put(`"}`);
     return w.full ? 0 : w.o;
 }
 
-// 「[Fable 5.2] What /v3/kv/range is asked for one key's value, and /v3/kv/deleterange to take」
-// 「[Fable 5.2] the key out: the key, base64 as etcd gave it.」
+// 「[Fable 5.2] What /v3/kv/range is asked for one key's value: the key, base64 as etcd gave it.」
 size_t keyBodyInto(const(char)[] keyB64, char[] dest) {
     auto w = Out(dest);
     w.put(`{"key":"`);
@@ -125,14 +190,40 @@ size_t keyBodyInto(const(char)[] keyB64, char[] dest) {
     return w.full ? 0 : w.o;
 }
 
-// 「[Fable 5.2] What /v3/kv/put is asked, to put an item back that could not be placed.」
-size_t putBodyInto(const(char)[] keyB64, const(char)[] value, char[] dest) {
+// 「[Fable 5.2] What /v3/lease/grant is asked: a lease of this many seconds, for one put.」
+size_t leaseBodyInto(long seconds, char[] dest) {
     auto w = Out(dest);
-    w.put(`{"key":"`);
+    w.put(`{"TTL":"`);
+    w.putNumber(seconds);
+    w.put(`"}`);
+    return w.full ? 0 : w.o;
+}
+
+// 「[Fable 5.2] What /v3/lease/revoke is asked, to end a lease nothing was put under.」
+size_t leaseEndBodyInto(const(char)[] lease, char[] dest) {
+    auto w = Out(dest);
+    w.put(`{"ID":"`);
+    w.put(lease);
+    w.put(`"}`);
+    return w.full ? 0 : w.o;
+}
+
+// 「[Fable 5.2] What /v3/kv/txn is asked: the key is put as value under the lease, only while」
+// 「[Fable 5.2] it is at the revision it was read at. Another that put it since moved it, and」
+// 「[Fable 5.2] then nothing is put.」
+size_t swapBodyInto(const(char)[] keyB64, long at, const(char)[] value, const(char)[] lease, char[] dest) {
+    auto w = Out(dest);
+    w.put(`{"compare":[{"key":"`);
+    w.put(keyB64);
+    w.put(`","target":"MOD","result":"EQUAL","mod_revision":"`);
+    w.putNumber(at);
+    w.put(`"}],"success":[{"request_put":{"key":"`);
     w.put(keyB64);
     w.put(`","value":"`);
     w.putB64(value);
-    w.put(`"}`);
+    w.put(`","lease":"`);
+    w.put(lease);
+    w.put(`"}}]}`);
     return w.full ? 0 : w.o;
 }
 
@@ -160,11 +251,34 @@ size_t signInBodyInto(const(char)[] user, const(char)[] password, char[] dest) {
     return w.full ? 0 : w.o;
 }
 
-// 「[Fable 5.2] Whether etcd says this deleterange deleted the key: one key, "deleted":"1".」
-// 「[Fable 5.2] It says no number when it deleted none: another mycelia took it first.」
-bool deletedOne(const(char)[] answer) {
+// 「[Fable 5.2] Whether etcd says the txn put it: "succeeded":true. It says nothing of it」
+// 「[Fable 5.2] when the key had moved: another's line got there first.」
+bool swapped(const(char)[] answer) {
+    enum KEY = `"succeeded"`;
+    for (size_t i = 0; i + KEY.length < answer.length; i++) {
+        if (answer[i .. i + KEY.length] != KEY) continue;
+        size_t j = i + KEY.length;
+        while (j < answer.length && answer[j] == ' ') j++;
+        if (j >= answer.length || answer[j] != ':') continue;
+        j++;
+        while (j < answer.length && answer[j] == ' ') j++;
+        return j + 4 <= answer.length && answer[j .. j + 4] == "true";
+    }
+    return false;
+}
+
+// 「[Fable 5.2] A number etcd says as a string, as it says each of its 64 bit ones: the」
+// 「[Fable 5.2] revision a key was last put at, a lease's id. -1 when it says none.」
+long numberSaid(const(char)[] answer, const(char)[] key) {
     import json : jsonString;
-    return jsonString(answer, "deleted") == "1";
+    auto r = jsonString(answer, key);
+    if (r is null || r.length == 0 || r.length > 19) return -1;
+    long v = 0;
+    foreach (c; r) {
+        if (c < '0' || c > '9') return -1;
+        v = v * 10 + (c - '0');
+    }
+    return v;
 }
 
 // 「[Fable 5.2] --- The pickup, in mycelia's loop ---」
@@ -194,8 +308,20 @@ private __gshared {
     size_t key64Len;
     char[400] keyText = void;
     const(char)[] kind, name;
-    char[ITEM_BYTES + 64] itemBuf = void;
+    // 「[Fable 5.2] What the key holds, the item its first line, and the revision it was read at.」
+    char[ITEM_BYTES + 512] valueBuf = void;
     const(char)[] item;
+    long valueAt;
+    // 「[Fable 5.2] The lease this key is put under, as etcd gave its id.」
+    char[24] lease_ = 0;
+    size_t leaseLen;
+    // 「[Fable 5.2] The revision the keys of this pickup were read at, and the one every key was」
+    // 「[Fable 5.2] gone through at: keys that changed after it are the next pickup's.」
+    long readAt, through;
+    // 「[Fable 5.2] This machine's name, and when it was last read to carry work.」
+    char[64] machine_ = 0;
+    size_t machineLen;
+    long carriedAt;
     // 「[Fable 5.2] What was last said of etcd not answering, and of a key left there.」
     Once refusal, left;
 }
@@ -292,21 +418,38 @@ void placesFrom() {
         hostLen = 0;
         return;
     }
+    {
+        import core.sys.posix.unistd : gethostname;
+        char[256] hostName = 0;
+        size_t hn = 0;
+        if (gethostname(hostName.ptr, hostName.length - 1) == 0) while (hostName[hn] != 0) hn++;
+        machineLen = machineNameInto(hostName[0 .. hn], machine_[]);
+        if (machineLen == 0) {
+            said("mycelia: no backlog is picked up: this machine has no host name to say who tries an item\n");
+            hostLen = 0;
+            return;
+        }
+    }
     user_[0 .. an] = as[0 .. an];
     userLen = an;
     passwordFile[0 .. fn] = file[0 .. fn];
     passwordFile[fn] = 0;
     passwordFileLen = fn;
-    said("mycelia: while this machine carries work, %.*s is picked up from etcd at %.*s as %.*s into %.*s\n",
+    said("mycelia: while this machine carries work, %.*s is picked up from etcd at %.*s as %.*s into %.*s, tried as %.*s\n",
         cast(int) PREFIX.length, PREFIX.ptr, cast(int) hostLen, host_.ptr,
-        cast(int)(userLen > 0 ? userLen : 6), userLen > 0 ? user_.ptr : "nobody".ptr, cast(int) dirLen, dir_.ptr);
+        cast(int)(userLen > 0 ? userLen : 6), userLen > 0 ? user_.ptr : "nobody".ptr, cast(int) dirLen, dir_.ptr,
+        cast(int) machineLen, machine_.ptr);
 }
+
+// 「[Fable 5.2] This machine's name as it goes on a key it tries.」
+const(char)[] machineNamed() { return machine_[0 .. machineLen]; }
 
 // 「[Fable 5.2] Once a pass, with what the machine was just read to have: a pickup is started」
 // 「[Fable 5.2] when this machine carries work and none is out.」
 void pass(ref const Machine m) {
     carrying = carries(m);
     if (hostLen == 0 || dirLen == 0 || going || !carrying) return;
+    carriedAt = m.at;
     if (userLen > 0 && passLen == 0) {
         going = signIn();
         return;
@@ -316,7 +459,7 @@ void pass(ref const Machine m) {
 
 private void readKeys() {
     char[256] request = 0;
-    auto n = keysBodyInto(request[]);
+    auto n = keysBodyInto(through + 1, request[]);
     going = ask("/v3/kv/range", request[0 .. n], &gotKeys);
 }
 
@@ -365,6 +508,12 @@ private void gotKeys(ref const Http r, void*) {
         going = false;
         return;
     }
+    readAt = numberSaid(answer[0 .. r.len], "revision");
+    if (readAt < 0) {
+        sayOnce(refusal, "its keys were not read", "etcd said no revision with them");
+        going = false;
+        return;
+    }
     // 「[Fable 5.2] etcd answers again: what it refused before is said anew if it comes back.」
     refusal.len = 0;
     keysLen = n;
@@ -373,11 +522,13 @@ private void gotKeys(ref const Http r, void*) {
 }
 
 // 「[Fable 5.2] The next key of the read is asked for its value; with none left, or a machine」
-// 「[Fable 5.2] that carries work no more, the pickup is over.」
+// 「[Fable 5.2] that carries work no more, the pickup is over. With none left every key was」
+// 「[Fable 5.2] gone through, and the next pickup asks for what changed since.」
 private void next() {
     import etcd : unbase64Into;
     while (true) {
-        if (keysAt >= keysLen || !carrying) { going = false; return; }
+        if (!carrying) { going = false; return; }
+        if (keysAt >= keysLen) { through = readAt; going = false; return; }
         size_t eol = keysAt;
         while (eol < keysLen && keys[eol] != '\n') eol++;
         auto one = keys[keysAt .. eol];
@@ -400,24 +551,59 @@ private void next() {
 private void gotValue(ref const Http r, void*) {
     import etcd : valueInto;
     if (!answered(r, "an item was not given")) return;
-    auto n = valueInto(answer[0 .. r.len], itemBuf[]);
-    // 「[Fable 5.2] No value: the key went between the two asks, taken by another.」
+    auto n = valueInto(answer[0 .. r.len], valueBuf[]);
+    // 「[Fable 5.2] No value: the key went between the two asks.」
     if (n == size_t.max) { next(); return; }
-    if (!itemOf(itemBuf[0 .. n], item)) {
-        sayOnce(left, "an item is not one line, and is left there", keyText[0 .. PREFIX.length + kind.length + 1 + name.length]);
-        next();
-        return;
+    final switch (saysOf(valueBuf[0 .. n], item)) {
+        case Says.nothing:
+            sayOnce(left, "a key's first line is no item, and it is left there", keyText[0 .. PREFIX.length + kind.length + 1 + name.length]);
+            next();
+            return;
+        // 「[Fable 5.2] A machine tries it, or it is done.」
+        case Says.more:
+            next();
+            return;
+        case Says.waits:
+            break;
     }
-    char[600] request = 0;
-    auto b = keyBodyInto(key64[0 .. key64Len], request[]);
-    if (!ask("/v3/kv/deleterange", request[0 .. b], &gotTaken)) going = false;
+    valueAt = numberSaid(answer[0 .. r.len], "mod_revision");
+    if (valueAt <= 0) { next(); return; }
+    char[64] request = 0;
+    auto b = leaseBodyInto(UNCHANGED_SECONDS, request[]);
+    if (!ask("/v3/lease/grant", request[0 .. b], &gotLease)) going = false;
 }
 
-private void gotTaken(ref const Http r, void*) {
+// 「[Fable 5.2] With the lease, the key is put as the item and this machine's line under it.」
+private void gotLease(ref const Http r, void*) {
+    import json : jsonString;
+    if (!answered(r, "a lease was not given")) return;
+    auto id = jsonString(answer[0 .. r.len], "ID");
+    if (numberSaid(answer[0 .. r.len], "ID") <= 0 || id.length > lease_.length) {
+        sayOnce(refusal, "a lease was not given", "etcd said no id for it");
+        going = false;
+        return;
+    }
+    lease_[0 .. id.length] = id[];
+    leaseLen = id.length;
+    char[ITEM_BYTES + 128] trying = 0;
+    auto t = tryingInto(item, machine_[0 .. machineLen], carriedAt, trying[]);
+    char[ITEM_BYTES * 2 + 1600] request = 0;
+    auto b = swapBodyInto(key64[0 .. key64Len], valueAt, trying[0 .. t], lease_[0 .. leaseLen], request[]);
+    if (t == 0 || !ask("/v3/kv/txn", request[0 .. b], &gotTried)) going = false;
+}
+
+private void gotTried(ref const Http r, void*) {
     import said : said;
-    if (!answered(r, "an item was not taken")) return;
-    // 「[Fable 5.2] Another mycelia took it first: it is that one's to place.」
-    if (!deletedOne(answer[0 .. r.len])) { next(); return; }
+    if (!answered(r, "an item was not said to be tried")) return;
+    // 「[Fable 5.2] Another's line got there first: it is that one's to place. The lease this」
+    // 「[Fable 5.2] machine's line would have been under holds nothing, and is ended.」
+    if (!swapped(answer[0 .. r.len])) {
+        char[64] request = 0;
+        auto b = leaseEndBodyInto(lease_[0 .. leaseLen], request[]);
+        if (!ask("/v3/lease/revoke", request[0 .. b], &gotEnded)) going = false;
+        return;
+    }
+    auto triedAt = numberSaid(answer[0 .. r.len], "revision");
     const(char)[] why;
     final switch (place(why)) {
         case Placed.placed:
@@ -431,14 +617,20 @@ private void gotTaken(ref const Http r, void*) {
         case Placed.failed:
             said("mycelia: %.*s/%.*s could not be placed in ramen's backlog, and is put back: %.*s\n",
                 cast(int) kind.length, kind.ptr, cast(int) name.length, name.ptr, cast(int) why.length, why.ptr);
-            char[ITEM_BYTES * 2 + 700] request = 0;
-            auto b = putBodyInto(key64[0 .. key64Len], item, request[]);
-            if (!ask("/v3/kv/put", request[0 .. b], &gotBack)) {
+            // 「[Fable 5.2] Back to its item's line alone, while the key is still as this machine put it.」
+            char[ITEM_BYTES * 2 + 1600] request = 0;
+            auto b = swapBodyInto(key64[0 .. key64Len], triedAt, item, lease_[0 .. leaseLen], request[]);
+            if (!ask("/v3/kv/txn", request[0 .. b], &gotBack)) {
                 lost("etcd was not asked");
                 going = false;
             }
             return;
     }
+    next();
+}
+
+private void gotEnded(ref const Http r, void*) {
+    if (!answered(r, "a lease nothing is under was not ended")) return;
     next();
 }
 
@@ -452,10 +644,11 @@ private void gotBack(ref const Http r, void*) {
     going = false;
 }
 
-// 「[Fable 5.2] Taken out of etcd, not placed, and not put back: said whole, so it is not gone unseen.」
+// 「[Fable 5.2] Said to be tried by this machine, not placed, and not put back: said whole, so」
+// 「[Fable 5.2] it is not left unseen. Its key goes when its three hours are over.」
 private void lost(const(char)[] why) {
     import said : said;
-    said("mycelia: %.*s/%.*s was taken out of etcd and is in neither now (%.*s): %.*s\n", cast(int) kind.length, kind.ptr,
+    said("mycelia: %.*s/%.*s says this machine tries it and was not placed (%.*s): %.*s\n", cast(int) kind.length, kind.ptr,
         cast(int) name.length, name.ptr, cast(int) why.length, why.ptr, cast(int) item.length, item.ptr);
 }
 

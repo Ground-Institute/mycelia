@@ -34,9 +34,9 @@ five minutes, is read again whole. What etcd did not answer is kept in
 "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog, and it cares about resource utilisation and can deprioritise or prioritise processes running on the machine it runs on."
 
 「[Fable 5.2] Where `RAMEN_BACKLOG` names ramen's backlog and `QNTX_ETCD_ENDPOINT` the etcd, mycelia」
-「[Fable 5.2] takes each key under `/backlog/` out of etcd and places it there, while the machine」
-「[Fable 5.2] it runs on carries work: `backlog.d` says when that is, and how an item is taken」
-「[Fable 5.2] and placed. Where etcd authenticates it asks as `QNTX_ETCD_USER`, with the password」
+「[Fable 5.2] places each item that waits under `/backlog/` there, while the machine it runs on」
+「[Fable 5.2] carries work: `backlog.d` says when that is, and how an item's key says who tries」
+「[Fable 5.2] it. Where etcd authenticates it asks as `QNTX_ETCD_USER`, with the password」
 「[Fable 5.2] in `QNTX_ETCD_PASSWORD_FILE`.」
 
 "i see, so the tmux row, would just be named like, ground_tmux"
