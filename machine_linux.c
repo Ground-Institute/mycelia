@@ -397,3 +397,16 @@ int machine_processes(struct machine_process *into, int room, int *count) {
     closedir(proc);
     return 0;
 }
+
+// "a simple signal could be that the screen is unlocked"
+// 「[Opus 5.5] Whether this user's session is the one seat0 shows: logind keeps the seat's」
+// 「[Opus 5.5] active user in /run/systemd/seats/seat0 as ACTIVE_UID, the file libsystemd's」
+// 「[Opus 5.5] sd_seat_get_active reads. logind's lock hint is said only over D-Bus, and is」
+// 「[Opus 5.5] not read here. 1 shown, 0 not, -1 when logind did not say.」
+int machine_unlocked(void) {
+    char text[4096];
+    if (whole("/run/systemd/seats/seat0", text, sizeof text) < 0) return -1;
+    unsigned long long uid;
+    if (named(text, "ACTIVE_UID=", &uid) != 0) return 0;
+    return uid == (unsigned long long) getuid() ? 1 : 0;
+}
