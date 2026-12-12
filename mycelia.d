@@ -665,6 +665,10 @@ enum DOOR_PATH = "door";
 // 「[Opus 5.5] mycelia holds from its last reading (machine.d saidInto). ramen asks it.」
 enum MACHINE_PATH = "machine";
 
+// "make per-process memory observable on q"
+// 「[Opus 5.5] The largest processes, as the socket answers `processes` (machine.d processesSaidInto).」
+enum PROCESSES_PATH = "processes";
+
 struct Press {
     const(char)[] path;
     const(char)[] body_;
@@ -1137,6 +1141,10 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             __gshared char[1024] machineSaid = void;
             auto now = machineNow();
             reply.put(machineSaid[0 .. saidInto(now, machineSaid[])]);
+        } else if (press.path == PROCESSES_PATH) {
+            import machine : processesNowInto;
+            __gshared char[4096] processesSaid = void;
+            reply.put(processesSaid[0 .. processesNowInto(processesSaid[])]);
         } else {
             // "BUT AG WOULD KNOW, RIGHT ?"
             reply.put("0\na press is a click in ag, and this was asked of mycelia's socket by something else");
@@ -1203,6 +1211,12 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import machine : machineNow;
             auto has = machineNow();
             pass(has);
+        }
+        // "but only one user is allowed to be truly active at a time"
+        // 「[Opus 5.5] Who holds the machine, read once a pass (inuse.d).」
+        {
+            import inuse : inUsePass = pass;
+            inUsePass();
         }
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」

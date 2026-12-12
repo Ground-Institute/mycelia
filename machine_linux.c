@@ -31,10 +31,15 @@ struct machine_read {
     unsigned long long net_out;
     unsigned long long cpu_busy;
     unsigned long long cpu_idle;
+    unsigned long long waited_cpu;
+    unsigned long long waited_memory;
+    unsigned long long waited_memory_all;
+    unsigned long long waited_disk;
+    unsigned long long waited_disk_all;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
 
 // 「[Fable 5.2] A file of the kernel's, whole, zero-terminated. Its length; -1 when it did not」
 // 「[Fable 5.2] open, did not read, or is longer than `into`: a part of it is no reading.」
@@ -197,6 +202,34 @@ static int cpu(unsigned long long *busy, unsigned long long *idle) {
     return 0;
 }
 
+// "something where the systems knows about itself and adaps and distributes load correctly"
+// 「[Fable 5.2] The microseconds since boot in which work waited: /proc/pressure/<what>, whose」
+// 「[Fable 5.2] line `some` counts the time some task that had work stood still for <what>, and」
+// 「[Fable 5.2] whose line `full` the time every such task did at once, each as `total=`. The」
+// 「[Fable 5.2] kernel counts a task waiting for a core, one waiting on memory to be freed or」
+// 「[Fable 5.2] brought back, and one waiting on a disk. 0, or -1 for a kernel that keeps none.」
+static int waited(const char *path, unsigned long long *some, unsigned long long *all) {
+    char text[512];
+    if (whole(path, text, sizeof text) < 0) return -1;
+    int found = 0;
+    for (char *line = text; line != NULL && *line != 0;) {
+        char *next = strchr(line, '\n');
+        if (next != NULL) *next = 0;
+        unsigned long long *into = strncmp(line, "some ", 5) == 0 ? some : strncmp(line, "full ", 5) == 0 ? all : NULL;
+        char *total = strstr(line, " total=");
+        if (into != NULL && total != NULL) {
+            char *end;
+            unsigned long long n = strtoull(total + 7, &end, 10);
+            if (end != total + 7) {
+                *into = n;
+                if (into == some) found = 1;
+            }
+        }
+        line = next ? next + 1 : NULL;
+    }
+    return found ? 0 : -1;
+}
+
 // 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」
 // 「[Fable 5.2] of `into` is then 0 and is not a reading.」
 int machine_read(struct machine_read *into) {
@@ -228,6 +261,16 @@ int machine_read(struct machine_read *into) {
     if (disks(&into->disk_read, &into->disk_written) != 0) unread |= NO_DISK_RATE;
     if (interfaces(&into->net_in, &into->net_out) != 0) unread |= NO_NET;
     if (cpu(&into->cpu_busy, &into->cpu_idle) != 0) unread |= NO_CPU;
+
+    // 「[Fable 5.2] Every task waiting for a core at once is no task running, which the kernel」
+    // 「[Fable 5.2] counts for a group of tasks and not for the machine: that line is not kept.」
+    unsigned long long none = 0;
+    if (waited("/proc/pressure/cpu", &into->waited_cpu, &none) != 0
+        || waited("/proc/pressure/memory", &into->waited_memory, &into->waited_memory_all) != 0
+        || waited("/proc/pressure/io", &into->waited_disk, &into->waited_disk_all) != 0) {
+        into->waited_cpu = into->waited_memory = into->waited_memory_all = into->waited_disk = into->waited_disk_all = 0;
+        unread |= NO_WAITED;
+    }
     return unread;
 }
 
@@ -333,4 +376,80 @@ int machine_power(int *charger, int *battery) {
     if (supplies == 0) return -1;
     *charger = mains > 0 ? online : !discharging;
     return 0;
+}
+
+// "make per-process memory observable on q"
+// 「[Opus 5.5] Every process in /proc: VmRSS and VmSwap of its status, the unit of its cgroup」
+// 「[Opus 5.5] (the line `0::`, cgroup v2), and its command line, NULs as spaces. A process with」
+// 「[Opus 5.5] no VmRSS holds no memory of its own (a kernel thread) and is not said; one that」
+// 「[Opus 5.5] went between the listing and its reading is not said. The same struct as」
+// 「[Opus 5.5] machine.d's Process.」
+struct machine_process {
+    long long pid;
+    unsigned long long resident;
+    unsigned long long swapped;
+    char unit[96];
+    char name[128];
+};
+
+int machine_processes(struct machine_process *into, int room, int *count) {
+    *count = 0;
+    DIR *proc = opendir("/proc");
+    if (proc == NULL) return NO_MEMORY | NO_SWAP;
+    static char text[8192];
+    char path[64];
+    struct dirent *e;
+    while ((e = readdir(proc)) != NULL && *count < room) {
+        char *end;
+        long long pid = strtoll(e->d_name, &end, 10);
+        if (*end != 0 || pid <= 0) continue;
+        snprintf(path, sizeof path, "/proc/%lld/status", pid);
+        if (whole(path, text, sizeof text) < 0) continue;
+        unsigned long long rss_kib, swap_kib = 0;
+        if (named(text, "VmRSS:", &rss_kib) != 0) continue;
+        named(text, "VmSwap:", &swap_kib);
+        struct machine_process *p = &into[*count];
+        memset(p, 0, sizeof *p);
+        p->pid = pid;
+        p->resident = rss_kib * 1024;
+        p->swapped = swap_kib * 1024;
+        snprintf(path, sizeof path, "/proc/%lld/cgroup", pid);
+        if (whole(path, text, sizeof text) >= 0) {
+            char *v2 = strstr(text, "0::/");
+            if (v2 != NULL) {
+                v2 += 4;
+                size_t n = strcspn(v2, "\n");
+                if (n >= sizeof p->unit) n = sizeof p->unit - 1;
+                memcpy(p->unit, v2, n);
+            }
+        }
+        snprintf(path, sizeof path, "/proc/%lld/cmdline", pid);
+        long n = -1;
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            n = read(fd, text, sizeof p->name);
+            close(fd);
+        }
+        if (n > 0) {
+            if ((size_t) n >= sizeof p->name) n = sizeof p->name - 1;
+            for (long i = 0; i < n; i++) p->name[i] = text[i] == 0 ? ' ' : text[i];
+            while (n > 0 && p->name[n - 1] == ' ') p->name[--n] = 0;
+        }
+        (*count)++;
+    }
+    closedir(proc);
+    return 0;
+}
+
+// "a simple signal could be that the screen is unlocked"
+// 「[Opus 5.5] Whether this user's session is the one seat0 shows: logind keeps the seat's」
+// 「[Opus 5.5] active user in /run/systemd/seats/seat0 as ACTIVE_UID, the file libsystemd's」
+// 「[Opus 5.5] sd_seat_get_active reads. logind's lock hint is said only over D-Bus, and is」
+// 「[Opus 5.5] not read here. 1 shown, 0 not, -1 when logind did not say.」
+int machine_unlocked(void) {
+    char text[4096];
+    if (whole("/run/systemd/seats/seat0", text, sizeof text) < 0) return -1;
+    unsigned long long uid;
+    if (named(text, "ACTIVE_UID=", &uid) != 0) return 0;
+    return uid == (unsigned long long) getuid() ? 1 : 0;
 }

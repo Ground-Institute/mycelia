@@ -34,9 +34,9 @@ five minutes, is read again whole. What etcd did not answer is kept in
 "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog, and it cares about resource utilisation and can deprioritise or prioritise processes running on the machine it runs on."
 
 「[Fable 5.2] Where `RAMEN_BACKLOG` names ramen's backlog and `QNTX_ETCD_ENDPOINT` the etcd, mycelia」
-「[Fable 5.2] takes each key under `/backlog/` out of etcd and places it there, while the machine」
-「[Fable 5.2] it runs on carries work: `backlog.d` says when that is, and how an item is taken」
-「[Fable 5.2] and placed. Where etcd authenticates it asks as `QNTX_ETCD_USER`, with the password」
+「[Fable 5.2] places each item that waits under `/backlog/` there, while the machine it runs on」
+「[Fable 5.2] carries work: `backlog.d` says when that is, and how an item's key says who tries」
+「[Fable 5.2] it. Where etcd authenticates it asks as `QNTX_ETCD_USER`, with the password」
 「[Fable 5.2] in `QNTX_ETCD_PASSWORD_FILE`.」
 
 "i see, so the tmux row, would just be named like, ground_tmux"
@@ -101,6 +101,30 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 「[Opus 5.5] its environment: `QNTX_HOST` your node, `LAYE_HOST` your laye where one」
 「[Opus 5.5] collects for it, and `PROVENANCE_HOST` your Provenance, with」
 「[Opus 5.5] `PROVENANCE_AUDIENCE` the origin it signs for where that is another.」
+
+"but only one user is allowed to be truly active at a time"
+
+「[Opus 5.5] when [one user] logs in while [another user]'s session is running, what should happen?」
+
+"mycelia should know about this, if a user is actually active, it should not let another user start services. so mycelia get's a marker meaning, 'in use' and another marker 'use requested'"
+
+"the compter is in use because i am using it now."
+
+"a simple signal could be that the screen is unlocked"
+
+「[Opus 5.5] Each pass mycelia reads whether the screen of the user it runs as is unlocked,」
+「[Opus 5.5] as it reads the rest of the machine (machine.d). Where it is, the machine is in」
+「[Opus 5.5] use by that user, and mycelia marks it so in `/tmp/mycelia/in-use`. A mycelia」
+「[Opus 5.5] that finds the machine in use by another user starts no services of its user's,」
+「[Opus 5.5] and marks `/tmp/mycelia/use-requested` with its user instead.」
+
+「[Opus 5.5] laye and ground keep running under your account while [another user] uses l.」
+
+"no but, this is what i wanted to prevent"
+
+「[Opus 5.5] So its user's services that run are stopped while another user holds the」
+「[Opus 5.5] machine, and started again once it is free. `MYCELIA_SERVICES` names them;」
+「[Opus 5.5] mycelia itself runs on, to see the machine come free.」
 
 `make test` runs the tests. mycelia was `ug/mycelia.d` in
 [Ground-Code](https://github.com/Ground-Institute/Ground-Code), and this

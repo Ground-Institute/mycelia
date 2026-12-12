@@ -33,10 +33,15 @@ struct machine_read {
     unsigned long long net_out;
     unsigned long long cpu_busy;
     unsigned long long cpu_idle;
+    unsigned long long waited_cpu;
+    unsigned long long waited_memory;
+    unsigned long long waited_memory_all;
+    unsigned long long waited_disk;
+    unsigned long long waited_disk_all;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
 
 // 「[Fable 5.2] The bytes every disk read and wrote since boot (IOBlockStorageDriver's Statistics).」
 static int disks(unsigned long long *read, unsigned long long *written) {
@@ -120,7 +125,12 @@ static int interfaces(unsigned long long *in, unsigned long long *out) {
 // 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」
 // 「[Fable 5.2] of `into` is then 0 and is not a reading.」
 int machine_read(struct machine_read *into) {
-    int unread = 0;
+    // 「[Fable 5.2] How long work waited is Linux's to say here (machine_linux.c). The Mac's」
+    // 「[Fable 5.2] kernel keeps the time a process waited for a core (proc_pid_rusage,」
+    // 「[Fable 5.2] ri_runnable_time) for the processes this user may read, 390 of the 600 on l」
+    // 「[Fable 5.2] on 2026-12-12, and loses it with each process that ends; for the machine it」
+    // 「[Fable 5.2] gives none, so that part is said unread, not made up.」
+    int unread = NO_WAITED;
     *into = (struct machine_read) { 0 };
 
     double loads[3];
@@ -276,4 +286,56 @@ int machine_power(int *charger, int *battery) {
     }
     CFRelease(info);
     return 0;
+}
+
+// "make per-process memory observable on q"
+// 「[Opus 5.5] Every process this user may read (libproc): its resident size, and its path. The」
+// 「[Opus 5.5] Mac's kernel gives no swap a process holds and no systemd unit, so swapped is said」
+// 「[Opus 5.5] unread and the unit left empty. The same struct as machine.d's Process.」
+#include <libproc.h>
+#include <string.h>
+#include <sys/resource.h>
+
+struct machine_process {
+    long long pid;
+    unsigned long long resident;
+    unsigned long long swapped;
+    char unit[96];
+    char name[128];
+};
+
+int machine_processes(struct machine_process *into, int room, int *count) {
+    *count = 0;
+    static pid_t pids[8192];
+    int listed = proc_listallpids(pids, sizeof pids);
+    if (listed <= 0) return 2 | 8;
+    for (int i = 0; i < listed && *count < room; i++) {
+        if (pids[i] <= 0) continue;
+        struct rusage_info_v0 ri;
+        if (proc_pid_rusage(pids[i], RUSAGE_INFO_V0, (rusage_info_t *) &ri) != 0) continue;
+        struct machine_process *p = &into[*count];
+        memset(p, 0, sizeof *p);
+        p->pid = pids[i];
+        p->resident = ri.ri_resident_size;
+        char path[PROC_PIDPATHINFO_MAXSIZE];
+        if (proc_pidpath(pids[i], path, sizeof path) > 0) strncpy(p->name, path, sizeof p->name - 1);
+        (*count)++;
+    }
+    return 8;
+}
+
+// "a simple signal could be that the screen is unlocked"
+// 「[Opus 5.5] Whether this user's session is on the console with its screen unlocked, as the」
+// 「[Opus 5.5] window server says it. On l on 2026-12-07 the key CGSSessionScreenIsLocked was」
+// 「[Opus 5.5] there and true while the screen was locked (21:02:39), and absent once it was」
+// 「[Opus 5.5] unlocked (21:05:04). 1 unlocked, 0 not, -1 when no session was said.」
+#include <CoreGraphics/CoreGraphics.h>
+int machine_unlocked(void) {
+    CFDictionaryRef session = CGSessionCopyCurrentDictionary();
+    if (session == NULL) return -1;
+    CFBooleanRef console = CFDictionaryGetValue(session, kCGSessionOnConsoleKey);
+    CFBooleanRef locked = CFDictionaryGetValue(session, CFSTR("CGSSessionScreenIsLocked"));
+    int unlocked = console != NULL && CFBooleanGetValue(console) && !(locked != NULL && CFBooleanGetValue(locked));
+    CFRelease(session);
+    return unlocked;
 }

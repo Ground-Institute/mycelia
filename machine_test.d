@@ -113,3 +113,107 @@ enum busyUnread = () {
     return readingOf(was, true, before, Unread.cpu, got, 0, 5, 1_800_000_005);
 }();
 static assert(busyUnread.busy == NO_RATE, "busy is not counted from a reading that gave no ticks");
+
+// "make per-process memory observable on q"
+// "this should be Mycelia owned"
+// "i thought Mycelia keeps some information in mem"
+import machine : Process, largestInto, processesSaidInto, PROCESSES_HELD, PROCESSES_EVERY, processesDue;
+
+static assert(PROCESSES_EVERY == 15);
+static assert(processesDue(0, 1000), "never read is due");
+static assert(!processesDue(1000, 1000 + PROCESSES_EVERY - 1));
+static assert(processesDue(1000, 1000 + PROCESSES_EVERY));
+
+private Process process(long pid, ulong resident, ulong swapped, string unit, string name) {
+    Process p;
+    p.pid = pid;
+    p.resident = resident;
+    p.swapped = swapped;
+    foreach (i, c; unit) p.unit[i] = c;
+    foreach (i, c; name) p.name[i] = c;
+    return p;
+}
+
+// 「[Opus 5.5] The largest are what a process holds, resident and swapped together: one swapped」
+// 「[Opus 5.5] out whole is as large as one that is not.」
+enum chosen = () {
+    Process[4] all = [
+        process(1, 100, 0, "system.slice/etcd.service", "etcd"),
+        process(2, 300, 900, "system.slice/qntx.service", "qntx serve"),
+        process(3, 1000, 0, "system.slice/ground-pull.service", "ldc2"),
+        process(4, 50, 50, "user.slice", "bash"),
+    ];
+    Process[2] into;
+    auto n = largestInto(all[], into[]);
+    return [cast(long) n, into[0].pid, into[1].pid];
+}();
+static assert(chosen == [2, 2, 3], "qntx with 1200 before ldc2 with 1000; no room for a third");
+
+enum fewer = () {
+    Process[1] all = [process(7, 10, 0, "", "init")];
+    Process[3] into;
+    return largestInto(all[], into[]);
+}();
+static assert(fewer == 1, "no more are held than there are");
+
+// 「[Opus 5.5] As the socket answers `processes`: "200", when, then a line a process.」
+enum said = () {
+    Process[1] held = [process(965, 344_012_800, 1_048_576, "system.slice/qntx.service", "/usr/local/bin/qntx serve")];
+    char[512] dest = 0;
+    auto n = processesSaidInto(1_800_000_000, held[], 0, dest[]);
+    return dest[0 .. n].idup;
+}();
+static assert(said == "200\nat 1800000000\nprocess 965 resident 344012800 swapped 1048576 unit system.slice/qntx.service /usr/local/bin/qntx serve\n", said);
+
+enum notYet = () {
+    char[128] dest = 0;
+    auto n = processesSaidInto(0, null, 0, dest[]);
+    return dest[0 .. n].idup;
+}();
+static assert(notYet == "0\nmycelia has not read the processes yet");
+
+// 「[Opus 5.5] Where the kernel gives no swap a process holds, as the Mac's, swapped is not said.」
+enum noSwap = () {
+    Process[1] held = [process(42, 1000, 0, "", "claude")];
+    char[256] dest = 0;
+    auto n = processesSaidInto(1_800_000_000, held[], Unread.swap, dest[]);
+    return dest[0 .. n].idup;
+}();
+static assert(noSwap == "200\nat 1800000000\nprocess 42 resident 1000 unit - claude\n", noSwap);
+
+// "something where i dont need to be perfectly right each time guessing parameters."
+// "something where the systems knows about itself and adaps and distributes load correctly"
+import machine : waitingOf;
+
+// 「[Fable 5.2] Waiting is the part of the time a counter of microseconds moved over.」
+static assert(waitingOf(1_000_000, 4_750_000, 5) == 0.75);
+static assert(waitingOf(1_000_000, 1_000_000, 5) == 0, "no work waited is waiting none, and is said");
+static assert(waitingOf(1_000_000, 4_750_000, 0) == NO_RATE, "no time passed is no part");
+static assert(waitingOf(4_750_000, 1_000_000, 5) == NO_RATE, "a counter that started over says nothing of what it counted");
+
+// 「[Fable 5.2] A reading says how long work waited only from two that both gave it.」
+private MachineRead waitedRead(ulong cpu, ulong memory, ulong memoryAll, ulong disk, ulong diskAll) {
+    MachineRead r;
+    r.waitedCpu = cpu;
+    r.waitedMemory = memory;
+    r.waitedMemoryAll = memoryAll;
+    r.waitedDisk = disk;
+    r.waitedDiskAll = diskAll;
+    return r;
+}
+enum waitedBoth = () {
+    auto before = waitedRead(0, 0, 0, 0, 0);
+    auto got = waitedRead(312_500, 2_500_000, 1_250_000, 3_750_000, 625_000);
+    Machine was = first;
+    return readingOf(was, true, before, 0, got, 0, 5, 1_800_000_005);
+}();
+static assert(waitedBoth.waitingCpu == 0.0625 && waitedBoth.waitingMemory == 0.5 && waitedBoth.waitingMemoryAll == 0.25);
+static assert(waitedBoth.waitingDisk == 0.75 && waitedBoth.waitingDiskAll == 0.125);
+static assert(first.waitingCpu == NO_RATE && first.waitingDisk == NO_RATE, "the first reading has none before it");
+enum waitedUnread = () {
+    auto before = waitedRead(0, 0, 0, 0, 0);
+    auto got = waitedRead(0, 0, 0, 0, 0);
+    Machine was = first;
+    return readingOf(was, true, before, 0, got, Unread.waited, 5, 1_800_000_005);
+}();
+static assert(waitedUnread.waitingMemory == NO_RATE, "a kernel that keeps none is not said to have waited none");
