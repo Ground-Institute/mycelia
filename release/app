@@ -5,11 +5,11 @@
 # 「[Opus 5.5] folder laid out as GitHub's release. It must fetch the asset, sign it as its own app」
 # 「[Opus 5.5] is signed, put the app, start again as it in the same process, and say so when asked」
 # 「[Opus 5.5] what runs; the app it stood in place of is kept in .was, and the app holds.」
-# 「[Opus 5.5] $2 names who signs (default "-", ad hoc, as on a Mac of GitHub's). KEEP=1 leaves」
-# 「[Opus 5.5] the folder and the process, to be looked at.」
+# 「[Opus 5.5] Signed ad hoc, as a Mac of GitHub's can: codesign finds an identity in the keychains」
+# 「[Opus 5.5] under HOME, and this mycelia's HOME is a folder of its own. KEEP=1 leaves the folder」
+# 「[Opus 5.5] and the process, to be looked at.」
 set -eu
-asset=${1:?release/app <asset> [identity]}
-identity=${2:--}
+asset=${1:?release/app <asset>}
 said=$("$asset" version)
 commit=${said#mycelia }
 commit=${commit%% *}
@@ -18,7 +18,8 @@ if [ "${#commit}" != 40 ]; then
   exit 1
 fi
 before=$(printf '%s' "$commit" | tr '0-9a-f' '1-9a-f0')
-home=$(mktemp -d /tmp/mycelia-app.XXXXXX)
+# 「[Opus 5.5] As the system says the path: /tmp is /private/tmp on a Mac, and mycelia says where it runs from so.」
+home=$(cd "$(mktemp -d /tmp/mycelia-app.XXXXXX)" && pwd -P)
 app="$home/lib/Mycelia.app"
 builds="$home/builds/Ground-Institute/mycelia/releases/download/built-main"
 mkdir -p "$app/Contents/MacOS" "$builds" "$home/pbt"
@@ -31,7 +32,7 @@ printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><di
   '<key>CFBundleExecutable</key><string>mycelia</string>' \
   '<key>CFBundlePackageType</key><string>APPL</string>' \
   '<key>LSUIElement</key><true/>' '</dict></plist>' > "$app/Contents/Info.plist"
-codesign -f -s "$identity" "$app"
+codesign -f -s - "$app"
 codesign --verify --strict "$app"
 "$app/Contents/MacOS/mycelia" version
 printf 'project {\n  origin: "Ground-Institute/mycelia"\n  serve {\n  }\n}\n' > "$home/pbt/mycelia.pbt"
@@ -66,5 +67,5 @@ if [ -e "$home/lib/.next" ]; then
   echo "what was staged is left at $home/lib/.next" >&2
   exit 1
 fi
-echo "on a Mac: Mycelia.app at $before put $commit as an app signed as it was ($identity), and runs as it in the same process ($pid); the app before is in .was"
+echo "on a Mac: Mycelia.app at $before put $commit as an app signed as it was (ad hoc), and runs as it in the same process ($pid); the app before is in .was"
 [ -n "${KEEP:-}" ] || rm -rf "$home"
