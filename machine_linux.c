@@ -31,10 +31,15 @@ struct machine_read {
     unsigned long long net_out;
     unsigned long long cpu_busy;
     unsigned long long cpu_idle;
+    unsigned long long waited_cpu;
+    unsigned long long waited_memory;
+    unsigned long long waited_memory_all;
+    unsigned long long waited_disk;
+    unsigned long long waited_disk_all;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
 
 // 「[Fable 5.2] A file of the kernel's, whole, zero-terminated. Its length; -1 when it did not」
 // 「[Fable 5.2] open, did not read, or is longer than `into`: a part of it is no reading.」
@@ -197,6 +202,34 @@ static int cpu(unsigned long long *busy, unsigned long long *idle) {
     return 0;
 }
 
+// "something where the systems knows about itself and adaps and distributes load correctly"
+// 「[Fable 5.2] The microseconds since boot in which work waited: /proc/pressure/<what>, whose」
+// 「[Fable 5.2] line `some` counts the time some task that had work stood still for <what>, and」
+// 「[Fable 5.2] whose line `full` the time every such task did at once, each as `total=`. The」
+// 「[Fable 5.2] kernel counts a task waiting for a core, one waiting on memory to be freed or」
+// 「[Fable 5.2] brought back, and one waiting on a disk. 0, or -1 for a kernel that keeps none.」
+static int waited(const char *path, unsigned long long *some, unsigned long long *all) {
+    char text[512];
+    if (whole(path, text, sizeof text) < 0) return -1;
+    int found = 0;
+    for (char *line = text; line != NULL && *line != 0;) {
+        char *next = strchr(line, '\n');
+        if (next != NULL) *next = 0;
+        unsigned long long *into = strncmp(line, "some ", 5) == 0 ? some : strncmp(line, "full ", 5) == 0 ? all : NULL;
+        char *total = strstr(line, " total=");
+        if (into != NULL && total != NULL) {
+            char *end;
+            unsigned long long n = strtoull(total + 7, &end, 10);
+            if (end != total + 7) {
+                *into = n;
+                if (into == some) found = 1;
+            }
+        }
+        line = next ? next + 1 : NULL;
+    }
+    return found ? 0 : -1;
+}
+
 // 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」
 // 「[Fable 5.2] of `into` is then 0 and is not a reading.」
 int machine_read(struct machine_read *into) {
@@ -228,6 +261,16 @@ int machine_read(struct machine_read *into) {
     if (disks(&into->disk_read, &into->disk_written) != 0) unread |= NO_DISK_RATE;
     if (interfaces(&into->net_in, &into->net_out) != 0) unread |= NO_NET;
     if (cpu(&into->cpu_busy, &into->cpu_idle) != 0) unread |= NO_CPU;
+
+    // 「[Fable 5.2] Every task waiting for a core at once is no task running, which the kernel」
+    // 「[Fable 5.2] counts for a group of tasks and not for the machine: that line is not kept.」
+    unsigned long long none = 0;
+    if (waited("/proc/pressure/cpu", &into->waited_cpu, &none) != 0
+        || waited("/proc/pressure/memory", &into->waited_memory, &into->waited_memory_all) != 0
+        || waited("/proc/pressure/io", &into->waited_disk, &into->waited_disk_all) != 0) {
+        into->waited_cpu = into->waited_memory = into->waited_memory_all = into->waited_disk = into->waited_disk_all = 0;
+        unread |= NO_WAITED;
+    }
     return unread;
 }
 

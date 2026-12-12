@@ -180,3 +180,40 @@ enum noSwap = () {
     return dest[0 .. n].idup;
 }();
 static assert(noSwap == "200\nat 1800000000\nprocess 42 resident 1000 unit - claude\n", noSwap);
+
+// "something where i dont need to be perfectly right each time guessing parameters."
+// "something where the systems knows about itself and adaps and distributes load correctly"
+import machine : waitingOf;
+
+// 「[Fable 5.2] Waiting is the part of the time a counter of microseconds moved over.」
+static assert(waitingOf(1_000_000, 4_750_000, 5) == 0.75);
+static assert(waitingOf(1_000_000, 1_000_000, 5) == 0, "no work waited is waiting none, and is said");
+static assert(waitingOf(1_000_000, 4_750_000, 0) == NO_RATE, "no time passed is no part");
+static assert(waitingOf(4_750_000, 1_000_000, 5) == NO_RATE, "a counter that started over says nothing of what it counted");
+
+// 「[Fable 5.2] A reading says how long work waited only from two that both gave it.」
+private MachineRead waitedRead(ulong cpu, ulong memory, ulong memoryAll, ulong disk, ulong diskAll) {
+    MachineRead r;
+    r.waitedCpu = cpu;
+    r.waitedMemory = memory;
+    r.waitedMemoryAll = memoryAll;
+    r.waitedDisk = disk;
+    r.waitedDiskAll = diskAll;
+    return r;
+}
+enum waitedBoth = () {
+    auto before = waitedRead(0, 0, 0, 0, 0);
+    auto got = waitedRead(312_500, 2_500_000, 1_250_000, 3_750_000, 625_000);
+    Machine was = first;
+    return readingOf(was, true, before, 0, got, 0, 5, 1_800_000_005);
+}();
+static assert(waitedBoth.waitingCpu == 0.0625 && waitedBoth.waitingMemory == 0.5 && waitedBoth.waitingMemoryAll == 0.25);
+static assert(waitedBoth.waitingDisk == 0.75 && waitedBoth.waitingDiskAll == 0.125);
+static assert(first.waitingCpu == NO_RATE && first.waitingDisk == NO_RATE, "the first reading has none before it");
+enum waitedUnread = () {
+    auto before = waitedRead(0, 0, 0, 0, 0);
+    auto got = waitedRead(0, 0, 0, 0, 0);
+    Machine was = first;
+    return readingOf(was, true, before, 0, got, Unread.waited, 5, 1_800_000_005);
+}();
+static assert(waitedUnread.waitingMemory == NO_RATE, "a kernel that keeps none is not said to have waited none");

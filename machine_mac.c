@@ -33,10 +33,15 @@ struct machine_read {
     unsigned long long net_out;
     unsigned long long cpu_busy;
     unsigned long long cpu_idle;
+    unsigned long long waited_cpu;
+    unsigned long long waited_memory;
+    unsigned long long waited_memory_all;
+    unsigned long long waited_disk;
+    unsigned long long waited_disk_all;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
 
 // 「[Fable 5.2] The bytes every disk read and wrote since boot (IOBlockStorageDriver's Statistics).」
 static int disks(unsigned long long *read, unsigned long long *written) {
@@ -120,7 +125,12 @@ static int interfaces(unsigned long long *in, unsigned long long *out) {
 // 「[Fable 5.2] One reading. What comes back names each part the kernel did not give; that part」
 // 「[Fable 5.2] of `into` is then 0 and is not a reading.」
 int machine_read(struct machine_read *into) {
-    int unread = 0;
+    // 「[Fable 5.2] How long work waited is Linux's to say here (machine_linux.c). The Mac's」
+    // 「[Fable 5.2] kernel keeps the time a process waited for a core (proc_pid_rusage,」
+    // 「[Fable 5.2] ri_runnable_time) for the processes this user may read, 390 of the 600 on l」
+    // 「[Fable 5.2] on 2026-12-12, and loses it with each process that ends; for the machine it」
+    // 「[Fable 5.2] gives none, so that part is said unread, not made up.」
+    int unread = NO_WAITED;
     *into = (struct machine_read) { 0 };
 
     double loads[3];

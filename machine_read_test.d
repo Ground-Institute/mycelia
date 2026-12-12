@@ -99,7 +99,8 @@ version (OSX) {
         __gshared char[65536] out_ = void;
         MachineRead before, after;
 
-        check(machine_read(&before) == 0, "every part was read", 0, 0, 0);
+        // 「[Fable 5.2] How long work waited is Linux's kernel's to say; the Mac's gives none for the machine.」
+        check(machine_read(&before) == Unread.waited, "every part but how long work waited was read", 0, 0, 0);
 
         printed("/usr/sbin/sysctl -n vm.loadavg", out_[]);
         machine_read(&after);
@@ -148,7 +149,7 @@ version (OSX) {
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[1], sawOut[1]);
             usleep(1_000_000);
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[2], sawOut[2]);
-            check(machine_read(&after) == 0, "the net was read", 0, 0, 0);
+            check(machine_read(&after) == Unread.waited, "the net was read", 0, 0, 0);
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[3], sawOut[3]);
             enum rounding = 64 * 1024.0;
             check(sawIn[2] - sawIn[1] - rounding <= after.netIn - before.netIn && after.netIn - before.netIn <= sawIn[3] - sawIn[0] + rounding,
@@ -264,7 +265,26 @@ version (OSX) {
 
         // 「[Fable 5.2] Linux's kernel gives no level of memory pressure as the Mac's does.」
         auto first = cast(uint) machine_read(&before);
-        check(first == Unread.pressure, "every part but the pressure was read", Unread.pressure, Unread.pressure, first);
+        // 「[Fable 5.2] How long work waited is read where the kernel keeps it (/proc/pressure), as k's does.」
+        auto unkept = waitedKept() ? 0 : cast(uint) Unread.waited;
+        check(first == (Unread.pressure | unkept), "every part but the pressure was read", Unread.pressure | unkept, Unread.pressure | unkept, first);
+        if (!unkept) {
+            // 「[Fable 5.2] A counter since boot: what the kernel's file says must stand between two readings.」
+            enum SOME = "sed -n 's/^some .* total=//p' /proc/pressure/";
+            enum FULL = "sed -n 's/^full .* total=//p' /proc/pressure/";
+            machine_read(&before);
+            auto cpu = strtod(printed(SOME ~ "cpu", out_[]).ptr, null);
+            auto memory = strtod(printed(SOME ~ "memory", out_[]).ptr, null);
+            auto memoryAll = strtod(printed(FULL ~ "memory", out_[]).ptr, null);
+            auto disk = strtod(printed(SOME ~ "io", out_[]).ptr, null);
+            auto diskAll = strtod(printed(FULL ~ "io", out_[]).ptr, null);
+            machine_read(&after);
+            between("waited for a core, us", before.waitedCpu, after.waitedCpu, cpu);
+            between("waited on memory, us", before.waitedMemory, after.waitedMemory, memory);
+            between("all waited on memory, us", before.waitedMemoryAll, after.waitedMemoryAll, memoryAll);
+            between("waited on a disk, us", before.waitedDisk, after.waitedDisk, disk);
+            between("all waited on a disk, us", before.waitedDiskAll, after.waitedDiskAll, diskAll);
+        }
 
         printed("LC_ALL=C uptime", out_[]);
         machine_read(&after);
@@ -307,7 +327,7 @@ version (OSX) {
             pairs(printed(NET, out_[]).ptr, sawIn[1], sawOut[1]);
             usleep(1_000_000);
             pairs(printed(NET, out_[]).ptr, sawIn[2], sawOut[2]);
-            check(machine_read(&after) == Unread.pressure, "the net was read", 0, 0, 0);
+            check(machine_read(&after) == (Unread.pressure | unkept), "the net was read", 0, 0, 0);
             pairs(printed(NET, out_[]).ptr, sawIn[3], sawOut[3]);
             check(sawIn[2] - sawIn[1] <= after.netIn - before.netIn && after.netIn - before.netIn <= sawIn[3] - sawIn[0],
                 "net bytes in, moved", sawIn[2] - sawIn[1], sawIn[3] - sawIn[0], cast(double)(after.netIn - before.netIn));
@@ -413,10 +433,36 @@ void weighed(const(char)[] home) {
 enum MICROSECONDS_A_READING = 1000.0;
 enum MEBIBYTES_HELD = 16.0;
 
+// 「[Fable 5.2] Whether this kernel keeps how long work waited: its file is there to read.」
+bool waitedKept() {
+    import core.sys.posix.unistd : access, R_OK;
+    return access("/proc/pressure/cpu", R_OK) == 0;
+}
+
+// "something where the systems knows about itself and adaps and distributes load correctly"
+// 「[Fable 5.2] As the socket answers `machine`: a line each, after busy; none where none was read.」
+void waitingSaid() {
+    char[1024] dest = 0;
+    Machine m;
+    m.at = 1_800_000_000;
+    m.unread = Unread.waited;
+    auto n = saidInto(m, dest[]);
+    dest[n < dest.length ? n : dest.length - 1] = 0;
+    check(strstr(dest.ptr, "waiting_") is null, "no waiting is said where none was read", 0, 0, 0);
+    m.unread = 0;
+    m.busy = 0.25;
+    m.waitingCpu = 0.0625; m.waitingMemory = 0.5; m.waitingMemoryAll = 0.25; m.waitingDisk = 0.75; m.waitingDiskAll = 0.125;
+    n = saidInto(m, dest[]);
+    dest[n < dest.length ? n : dest.length - 1] = 0;
+    check(strstr(dest.ptr, "busy 0.2500\nwaiting_cpu 0.0625\nwaiting_memory 0.5000\nwaiting_memory_all 0.2500\nwaiting_disk 0.7500\nwaiting_disk_all 0.1250\nmem_free ") !is null,
+        "how long work waited is said", 0, 0, 0);
+}
+
 extern (C) int main() {
     auto home = getenv("HOME");
     if (home is null) { printf("FAIL no HOME\n"); return 1; }
     against(home);
+    waitingSaid();
 
     // 「[Fable 5.2] Two beats: the second holds the rates.」
     import core.sys.posix.unistd : usleep;
@@ -430,8 +476,8 @@ extern (C) int main() {
     {
         // 「[Fable 5.2] Every part on a Mac; on Linux every part but the pressure, which its kernel gives no level of.」
         // 「[Opus 5.5] and whether the person is there, which Linux's kernel keeps nothing of.」
-        version (OSX) enum uint expected = 0;
-        else enum uint expected = Unread.pressure | Unread.away;
+        version (OSX) uint expected = Unread.waited;
+        else uint expected = Unread.pressure | Unread.away | (waitedKept() ? 0 : Unread.waited);
         // 「[Opus 5.5] A machine with no battery and no charger to name, as CI's runners, has none」
         // 「[Opus 5.5] to read: that is the machine's, not a part its kernel did not give.」
         auto parts = two.unread & ~(Unread.charger | Unread.battery);

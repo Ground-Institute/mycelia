@@ -25,6 +25,11 @@ extern (C) struct MachineRead {
     ulong netOut;
     ulong cpuBusy;
     ulong cpuIdle;
+    ulong waitedCpu;
+    ulong waitedMemory;
+    ulong waitedMemoryAll;
+    ulong waitedDisk;
+    ulong waitedDiskAll;
 }
 
 extern (C) @nogc nothrow {
@@ -51,6 +56,7 @@ enum Unread : uint {
     connected = 512,
     charger = 1024,
     battery = 2048,
+    waited = 4096,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -84,6 +90,18 @@ struct Machine {
     // "i see, but then we can add busy to it"
     // 「[Opus 5.5] How much of every core's time went to work since the reading before, 0 to 1.」
     double busy = NO_RATE;
+    // "something where i dont need to be perfectly right each time guessing parameters."
+    // "something where the systems knows about itself and adaps and distributes load correctly"
+    // 「[Fable 5.2] The part of the time since the reading before in which work waited, 0 to 1,」
+    // 「[Fable 5.2] as the kernel counted it: for a core, on memory, on a disk. Waiting is some」
+    // 「[Fable 5.2] task that had work standing still for it; `All` is every such task at once, so」
+    // 「[Fable 5.2] nothing was done. It says what used does not: on k on 2026-12-12 09:56, with」
+    // 「[Fable 5.2] 1.3 GiB free, work waited on memory none of the time, for a core 2%, on a disk 72%.」
+    double waitingCpu = NO_RATE;
+    double waitingMemory = NO_RATE;
+    double waitingMemoryAll = NO_RATE;
+    double waitingDisk = NO_RATE;
+    double waitingDiskAll = NO_RATE;
     // "Why wouldn't we be able to use L ? When I am not using it myself."
     // 「[Opus 5.5] Seconds since the person last touched keyboard, mouse or trackpad, and」
     // 「[Opus 5.5] whether their screen is locked: away is locked.」
@@ -112,6 +130,13 @@ double busyOf(ulong busyBefore, ulong idleBefore, ulong busyAfter, ulong idleAft
     auto worked = busyAfter - busyBefore, ticks = worked + (idleAfter - idleBefore);
     if (ticks == 0) return NO_RATE;
     return cast(double) worked / ticks;
+}
+
+// 「[Fable 5.2] The part of `seconds` a counter of microseconds waited moved over. No part when」
+// 「[Fable 5.2] no time passed, or the counter stands lower than it did.」
+double waitingOf(ulong before, ulong after, double seconds) {
+    auto moved = rateOf(before, after, seconds);
+    return moved == NO_RATE ? NO_RATE : moved / 1e6;
 }
 
 bool diskDue(long last, long now) {
@@ -144,6 +169,13 @@ Machine readingOf(ref const Machine was, bool hadBefore, ref const MachineRead b
         m.netOutRate = rateOf(before.netOut, got.netOut, seconds);
     }
     if (both(Unread.cpu)) m.busy = busyOf(before.cpuBusy, before.cpuIdle, got.cpuBusy, got.cpuIdle);
+    if (both(Unread.waited)) {
+        m.waitingCpu = waitingOf(before.waitedCpu, got.waitedCpu, seconds);
+        m.waitingMemory = waitingOf(before.waitedMemory, got.waitedMemory, seconds);
+        m.waitingMemoryAll = waitingOf(before.waitedMemoryAll, got.waitedMemoryAll, seconds);
+        m.waitingDisk = waitingOf(before.waitedDisk, got.waitedDisk, seconds);
+        m.waitingDiskAll = waitingOf(before.waitedDiskAll, got.waitedDiskAll, seconds);
+    }
     return m;
 }
 
@@ -173,6 +205,11 @@ size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
     bool given(uint part) { return !(m.unread & part); }
     if (given(Unread.load)) put("load %.2f\n", m.load);
     if (m.busy != NO_RATE) put("busy %.4f\n", m.busy);
+    if (m.waitingCpu != NO_RATE) put("waiting_cpu %.4f\n", m.waitingCpu);
+    if (m.waitingMemory != NO_RATE) put("waiting_memory %.4f\n", m.waitingMemory);
+    if (m.waitingMemoryAll != NO_RATE) put("waiting_memory_all %.4f\n", m.waitingMemoryAll);
+    if (m.waitingDisk != NO_RATE) put("waiting_disk %.4f\n", m.waitingDisk);
+    if (m.waitingDiskAll != NO_RATE) put("waiting_disk_all %.4f\n", m.waitingDiskAll);
     if (given(Unread.memory)) putLong("mem_free %lld\n", m.memFree);
     if (given(Unread.pressure)) putLong("mem_pressure %lld\n", m.memPressure);
     if (given(Unread.swap)) putLong("swap_used %lld\n", m.swapUsed);
