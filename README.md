@@ -53,6 +53,13 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] `mycelia runs` says what runs: the project, its commit, since when, as which」
 「[Fable 5.2] process, from which file, and what the last asking came to (`puts.d`).」
 
+「[Opus 5.5] On a Mac mycelia is an app signed for the Keychain group the person's session lives」
+「[Opus 5.5] in, and the build main offers for an arm64 Mac is signed by nobody. mycelia puts it」
+「[Opus 5.5] as the app is made: a copy of the app that runs with the build in it, signed by the」
+「[Opus 5.5] same authority with the same entitlements, asked its version from there; then the two」
+「[Opus 5.5] apps trade places in one rename, and the app before is kept in `.was` beside it」
+「[Opus 5.5] (`app.d`).」
+
 "Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
 
 「[Fable 5.2] Every other project the pbt says the machine serves, mycelia puts as well, one」

@@ -12,7 +12,7 @@ on:
     branches: ['*-stack', 'main']
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    paths: ['.github/workflows/release.yml', 'release/**', 'released.d', 'Makefile', '**.d', '**.c']
+    paths: ['.github/workflows/release.yml', 'release/**', 'released.d', 'Makefile', '**.d', '**.c', '**.m', 'flake.nix', 'flake.lock']
   workflow_dispatch:
 
 jobs:
@@ -33,6 +33,28 @@ jobs:
         with:
           name: mycelia-x86_64-linux
           path: mycelia-x86_64-linux
+          if-no-files-found: error
+
+  # "Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
+  # 「[Opus 5.5] mycelia for an arm64 Mac (release/macos), built at the pull request's head and」
+  # 「[Opus 5.5] proven on that Mac as a Mac puts it: an app that says another commit puts it as」
+  # 「[Opus 5.5] an app signed as it was, and runs as it (release/app).」
+  build-macos:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: cachix/install-nix-action@v30
+      - name: mycelia for an arm64 Mac
+        run: nix develop .#macos --command sh release/macos "${{ github.event.pull_request.head.sha }}"
+      - name: an app of mycelia puts it as the app is made
+        run: sh release/app "$PWD/mycelia-aarch64-macos"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mycelia-aarch64-macos
+          path: mycelia-aarch64-macos
           if-no-files-found: error
 
   # 「[Opus 5.5] Unreleased: the built binary started in clean containers, as a release would be.」
@@ -90,7 +112,7 @@ jobs:
   # 「[Fable 5.2] release goes, and that is how a mycelia running it knows it is over.」
   pull:
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
-    needs: starts
+    needs: [starts, build-macos]
     runs-on: ubuntu-latest
     concurrency: built-pull-${{ github.event.pull_request.number }}
     permissions:
@@ -100,6 +122,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: mycelia-x86_64-linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-aarch64-macos
       - name: on built-pull-${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,10 +135,11 @@ jobs:
             --title "mycelia as pull request ${{ github.event.pull_request.number }} has it" \
             --notes "mycelia for x86_64 Linux at the head of pull request #${{ github.event.pull_request.number }}, as one static binary named by its commit. It is here while the pull request is open."
           mv mycelia-x86_64-linux "mycelia-x86_64-linux-$COMMIT"
-          gh release upload "$RELEASE" "mycelia-x86_64-linux-$COMMIT" --clobber
+          mv mycelia-aarch64-macos "mycelia-aarch64-macos-$COMMIT"
+          gh release upload "$RELEASE" "mycelia-x86_64-linux-$COMMIT" "mycelia-aarch64-macos-$COMMIT" --clobber
           printf '%s\n' "$COMMIT" > head
           gh release upload "$RELEASE" head --clobber
-          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[2:] | .[].name' |
+          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[4:] | .[].name' |
             while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done
 
   # "Code that lands on main has ran somewhere before."
@@ -177,7 +203,7 @@ jobs:
   # 「[Opus 5.5] A push to a node's -stack branch builds mycelia as a release is built, at that」
   # 「[Opus 5.5] commit, proves it starts, and puts it on the release built-<branch> as」
   # 「[Opus 5.5] mycelia-x86_64-linux-<commit>: the node fetches the commit it follows, and builds」
-  # 「[Opus 5.5] nothing itself. The five newest are kept there.」
+  # 「[Opus 5.5] nothing itself. The five newest are kept there, for Linux and for a Mac.」
   # "but i dont want pinning, i just want it to always have the latest Mycelia, and this should be true for everything, including R, Q, T"
   # 「[Fable 5.2] main is built the same way, onto built-main: the latest mycelia is main's head, and」
   # 「[Fable 5.2] a machine that follows it fetches that commit's binary.」
@@ -186,8 +212,27 @@ jobs:
   # 「[Fable 5.2] commit: the newest there is a build of, which a mycelia that serves this」
   # 「[Fable 5.2] project asks for (puts.d). One push of a branch at a time, so head names the」
   # 「[Fable 5.2] one pushed last.」
+  # 「[Opus 5.5] And for a Mac: the same commit built and proven there, put on the release by the」
+  # 「[Opus 5.5] job below before head names it, so a Mac that asks finds its build.」
+  stack-macos:
+    if: github.ref_type == 'branch' && github.event_name == 'push'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/install-nix-action@v30
+      - name: mycelia at ${{ github.sha }} for an arm64 Mac
+        run: nix develop .#macos --command sh release/macos "${{ github.sha }}"
+      - name: an app of mycelia puts it as the app is made
+        run: sh release/app "$PWD/mycelia-aarch64-macos"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mycelia-aarch64-macos
+          path: mycelia-aarch64-macos
+          if-no-files-found: error
+
   stack:
     if: github.ref_type == 'branch' && github.event_name == 'push'
+    needs: stack-macos
     runs-on: ubuntu-latest
     concurrency: built-${{ github.ref_name }}
     permissions:
@@ -198,6 +243,9 @@ jobs:
         run: docker run --rm -v "$PWD":/src -w /src alpine:3.22 sh release/linux "${{ github.sha }}"
       - name: it starts, unconfigured, in debian:12 laid out as NixOS
         run: docker run --rm --cap-add SYS_PTRACE -e LAYOUT=nixos -v "$PWD":/m debian:12 sh /m/release/proven /m/mycelia-x86_64-linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-aarch64-macos
       - name: on built-${{ github.ref_name }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,8 +255,9 @@ jobs:
             --title "mycelia as ${{ github.ref_name }} has it" \
             --notes "mycelia for x86_64 Linux at each commit of ${{ github.ref_name }}, as one static binary named by its commit."
           mv mycelia-x86_64-linux "mycelia-x86_64-linux-${{ github.sha }}"
-          gh release upload "$RELEASE" "mycelia-x86_64-linux-${{ github.sha }}" --clobber
+          mv mycelia-aarch64-macos "mycelia-aarch64-macos-${{ github.sha }}"
+          gh release upload "$RELEASE" "mycelia-x86_64-linux-${{ github.sha }}" "mycelia-aarch64-macos-${{ github.sha }}" --clobber
           printf '%s\n' "${{ github.sha }}" > head
           gh release upload "$RELEASE" head --clobber
-          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[5:] | .[].name' |
+          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[10:] | .[].name' |
             while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done

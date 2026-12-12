@@ -22,7 +22,7 @@ else
 # "its not even like it needs to be -betterC"
 # 「[Fable 5.2] D whole, with its runtime: the modules below and what they link.」
 SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d backlog.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d \
-          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d stands.d tree.d released.d pbt/read.d pbt/common.d pbt/said.d
+          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d tree.d released.d pbt/read.d pbt/common.d pbt/said.d
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
 # "mycelia connect needs to also be a thing"
@@ -120,12 +120,13 @@ test: $(MACHINE) machine_weight.o
 	$(TEST_OUT)/serves-test
 	ldc2 -of=$(TEST_OUT)/machine-read-test -I=. machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)
 	$(TEST_OUT)/machine-read-test
-	ldc2 -c -od=$(TEST_OUT) -I=. puts.d puts_test.d
-	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. puts.d stands.d tree.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -c -od=$(TEST_OUT) -I=. puts.d app.d puts_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. app.d app_test.d
+	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. puts.d app.d stands.d tree.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-run-test
 	ldc2 -of=$(TEST_OUT)/tree-run-test -I=. tree.d tree_run_test.d -L-lz
 	$(TEST_OUT)/tree-run-test
-	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. stands_run_test.d puts.d stands.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. stands_run_test.d puts.d app.d stands.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/stands-run-test
 	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh backlog_run_test.sh $(TEST_OUT)/backlog-run-test

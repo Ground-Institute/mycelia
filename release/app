@@ -1,0 +1,71 @@
+#!/bin/sh
+# "Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
+# 「[Opus 5.5] On a Mac, of the asset at $1: a Mycelia.app whose program says another commit than」
+# 「[Opus 5.5] the asset, signed, on a Mac whose pbt says it serves mycelia, with builds asked of a」
+# 「[Opus 5.5] folder laid out as GitHub's release. It must fetch the asset, sign it as its own app」
+# 「[Opus 5.5] is signed, put the app, start again as it in the same process, and say so when asked」
+# 「[Opus 5.5] what runs; the app it stood in place of is kept in .was, and the app holds.」
+# 「[Opus 5.5] Signed ad hoc, as a Mac of GitHub's can: codesign finds an identity in the keychains」
+# 「[Opus 5.5] under HOME, and this mycelia's HOME is a folder of its own. KEEP=1 leaves the folder」
+# 「[Opus 5.5] and the process, to be looked at.」
+set -eu
+asset=${1:?release/app <asset>}
+said=$("$asset" version)
+commit=${said#mycelia }
+commit=${commit%% *}
+if [ "${#commit}" != 40 ]; then
+  echo "the asset says no commit ($said)" >&2
+  exit 1
+fi
+before=$(printf '%s' "$commit" | tr '0-9a-f' '1-9a-f0')
+# 「[Opus 5.5] As the system says the path: /tmp is /private/tmp on a Mac, and mycelia says where it runs from so.」
+home=$(cd "$(mktemp -d /tmp/mycelia-app.XXXXXX)" && pwd -P)
+app="$home/lib/Mycelia.app"
+builds="$home/builds/Ground-Institute/mycelia/releases/download/built-main"
+mkdir -p "$app/Contents/MacOS" "$builds" "$home/pbt"
+cp "$asset" "$builds/mycelia-aarch64-macos-$commit"
+printf '%s\n' "$commit" > "$builds/head"
+LC_ALL=C sed "s/$commit/$before/g" "$asset" > "$app/Contents/MacOS/mycelia"
+chmod +x "$app/Contents/MacOS/mycelia"
+printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+  '<key>CFBundleIdentifier</key><string>example.mycelia</string>' \
+  '<key>CFBundleExecutable</key><string>mycelia</string>' \
+  '<key>CFBundlePackageType</key><string>APPL</string>' \
+  '<key>LSUIElement</key><true/>' '</dict></plist>' > "$app/Contents/Info.plist"
+codesign -f -s - "$app"
+codesign --verify --strict "$app"
+"$app/Contents/MacOS/mycelia" version
+printf 'project {\n  origin: "Ground-Institute/mycelia"\n  serve {\n  }\n}\n' > "$home/pbt/mycelia.pbt"
+env -i HOME="$home" PATH=/usr/bin:/bin MYCELIA_PBT="$home/pbt" MYCELIA_BUILDS="file://$home/builds" \
+  "$app/Contents/MacOS/mycelia" > "$home/said.log" 2>&1 &
+pid=$!
+ask() {
+  env -i HOME="$home" PATH=/usr/bin:/bin "$app/Contents/MacOS/mycelia" "$@" 2>&1 || true
+}
+runs=""
+for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+  sleep 2
+  runs=$(ask runs)
+  case "$runs" in
+    *"runs Ground-Institute/mycelia $commit since "*) break ;;
+  esac
+done
+cat "$home/said.log"
+echo "$runs"
+[ -n "${KEEP:-}" ] || kill "$pid" 2>/dev/null || true
+case "$runs" in
+  *"runs Ground-Institute/mycelia $commit since "*" pid $pid from $app/Contents/MacOS/mycelia"*) ;;
+  *) echo "the app started as $before (pid $pid) does not run $commit from $app" >&2; exit 1 ;;
+esac
+codesign --verify --strict "$app"
+codesign -dvv "$app" 2>&1 | grep -F -e Identifier= -e Authority= -e Signature=
+case "$("$home/lib/.was/Mycelia.app/Contents/MacOS/mycelia" version)" in
+  "mycelia $before "*) ;;
+  *) echo "the app before is not kept in .was" >&2; exit 1 ;;
+esac
+if [ -e "$home/lib/.next" ]; then
+  echo "what was staged is left at $home/lib/.next" >&2
+  exit 1
+fi
+echo "on a Mac: Mycelia.app at $before put $commit as an app signed as it was (ad hoc), and runs as it in the same process ($pid); the app before is in .was"
+[ -n "${KEEP:-}" ] || rm -rf "$home"

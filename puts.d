@@ -241,6 +241,31 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
         if (said.length) o.why = said.strip;
         return o;
     }
+    // 「[Opus 5.5] A program that is a Mac's app is put as the app is made (app.d).」
+    version (OSX) {
+        import app : appOf, putApp;
+        auto inApp = appOf(place);
+        if (inApp.length) {
+            auto head = o.head;
+            auto why = putApp(inApp, place, next, (string program, out string programSaid) {
+                try {
+                    programSaid = versionOf(program);
+                } catch (Exception e) {
+                    programSaid = e.msg;
+                }
+                return saysCommit(programSaid, origin, head);
+            });
+            if (why.length) {
+                drop();
+                o.came = Came.unwritten;
+                o.why = why;
+                return o;
+            }
+            o.came = Came.put;
+            o.why = said.strip;
+            return o;
+        }
+    }
     try {
         rename(next, place);
     } catch (Exception e) {
@@ -471,8 +496,14 @@ private void asking() {
             import said : said;
             said("mycelia: asking what to put failed: %.*s\n", cast(int) e.msg.length, e.msg.ptr);
         }
-        // 「[Fable 5.2] Until the next asking is due, or mycelia is asked for a pull request.」
         import core.atomic : atomicLoad, atomicStore;
+        // 「[Opus 5.5] A mycelia that put itself asks nothing more: it starts again as what it put.」
+        // 「[Opus 5.5] On L, 2026-12-12, a `mycelia pull 84` that came during a round began the next round」
+        // 「[Opus 5.5] at once, and that round was fetching and copying the app again when mycelia started」
+        // 「[Opus 5.5] again (18:48:14 put, 18:48:15 asked again, 18:48:17 started again): a half-made app was」
+        // 「[Opus 5.5] left in .next. Where the system does not start it again, againNow says so and asking goes on.」
+        while (atomicLoad(again_)) Thread.sleep(1.seconds);
+        // 「[Fable 5.2] Until the next asking is due, or mycelia is asked for a pull request.」
         foreach (second; 0 .. EVERY) {
             if (atomicLoad(now_)) break;
             Thread.sleep(1.seconds);

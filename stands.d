@@ -172,6 +172,17 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         o.why = says.length ? "its " ~ COMMIT ~ " says " ~ says.strip.idup : "it holds no file " ~ COMMIT;
         return o;
     }
+    version (OSX) {
+        import app : signTree;
+        import std.file : thisExePath;
+        auto unsigned = signTree(next, thisExePath());
+        if (unsigned !is null) {
+            drop();
+            o.came = Came.refused;
+            o.why = unsigned;
+            return o;
+        }
+    }
     try {
         auto tree = buildPath(path, o.head);
         // 「[Fable 5.2] A tree of this commit that no link names was left by a put that did not end.」
