@@ -19,6 +19,18 @@ import puts : ARCH, Came, commitSaid, HEAD, headUrl, isCommit, nameOf, OS, Outco
 enum CURRENT = "current";
 enum COMMIT = "commit";
 
+// "you dont kill a node within letting it be for at least 10 minutes, so a session has at least that 10m window to do what it needs to do with its live version with their code."
+// 「[Fable 5.2] What runs from the tree that stands is let be for its first ten minutes: no tree」
+// 「[Fable 5.2] is put in its place while its youngest process has run for less.」
+enum LET_BE = 600;
+// "MAKE SURE THE CRASH CANT HAPPEN AGAIN"
+// 「[Fable 5.2] What is started from a tree stays when one process of it has run a minute; three」
+// 「[Fable 5.2] minutes are waited for one that does.」
+enum STAYS = 60;
+enum WAITS = 180;
+// 「[Fable 5.2] Beside the trees: each commit whose tree did not stay, when, and why.」
+enum UNSTAYED = ".unstayed";
+
 // 「[Fable 5.2] The file a commit's tree is, for this machine: QNTX-x86_64-linux-<commit>.tar.gz.」
 string treeOf(const(char)[] origin, const(char)[] commit) {
     return (nameOf(origin) ~ "-" ~ ARCH ~ "-" ~ OS ~ "-" ~ commit ~ ".tar.gz").idup;
@@ -57,7 +69,7 @@ const(char)[] commitUnder(const(char)[] root, const(char)[] exe) {
 
 // 「[Fable 5.2] One asking for `origin`, which stands at `path`. `o.why` of a put is the commit」
 // 「[Fable 5.2] that stood before, where one did.」
-Outcome putTree(const Where where, const(char)[] origin, string path, long pull = 0) {
+Outcome putTree(const Where where, const(char)[] origin, string path, long pull = 0, int letBe = 0) {
     import http : httpGetToFile;
     import std.conv : to;
     import std.file : dirEntries, exists, isDir, mkdirRecurse, read, remove, rename, rmdirRecurse, SpanMode, symlink;
@@ -102,6 +114,21 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
     if (o.head == stood) {
         o.came = Came.same;
         return o;
+    }
+    auto before = unstayed(path, o.head);
+    if (before.length) {
+        o.came = Came.unstayed;
+        o.why = before;
+        return o;
+    }
+    if (letBe > 0 && stood.length) {
+        auto young = youngest(path, stood);
+        if (young >= 0 && young < letBe) {
+            o.came = Came.held;
+            o.why = "what runs from " ~ stood ~ " has run for " ~ young.to!string ~ " s, and is let be for its first "
+                ~ letBe.to!string ~ " s";
+            return o;
+        }
     }
 
     auto archive = buildPath(path, ".next.tar.gz");
@@ -196,6 +223,156 @@ string treeLine(const(char)[] origin, string path, const Outcome o, long pull = 
         case Came.put:
             return (origin ~ ": " ~ o.head ~ " stands at " ~ path ~ " in place of "
                 ~ (o.why.length ? o.why : "nothing") ~ ", from " ~ releaseOf(pull)).idup;
+        case Came.held:
+            return (origin ~ ": " ~ o.head ~ ", " ~ headOf(pull) ~ ", is not put yet: " ~ o.why ~ "; what stands stays").idup;
+        case Came.unstayed:
+            return (origin ~ ": " ~ o.head ~ ", " ~ headOf(pull) ~ ", is not put: " ~ o.why
+                ~ "; what stands stays until it is asked for or GitHub builds another").idup;
+    }
+}
+
+// 「[Fable 5.2] What is written of `commit` among the trees that did not stay at `path`: when and」
+// 「[Fable 5.2] why, as it was said then. Empty where it is not among them.」
+string unstayed(string path, const(char)[] commit) {
+    import std.file : exists, readText;
+    import std.path : buildPath;
+    import std.string : lineSplitter;
+    try {
+        auto file = buildPath(path, UNSTAYED);
+        if (!exists(file)) return null;
+        foreach (line; readText(file).lineSplitter)
+            if (line.length > commit.length && line[0 .. commit.length] == commit && line[commit.length] == ' ')
+                return line[commit.length + 1 .. $].idup;
+    } catch (Exception) {
+    }
+    return null;
+}
+
+// 「[Fable 5.2] A person asked for the project: what did not stay before is tried again.」
+void forgetUnstayed(string path) {
+    import std.file : exists, remove;
+    import std.path : buildPath;
+    try {
+        auto file = buildPath(path, UNSTAYED);
+        if (exists(file)) remove(file);
+    } catch (Exception) {
+    }
+}
+
+// 「[Fable 5.2] How long a process has run, in seconds; -1 where the system does not say.」
+long ranFor(int pid) {
+    version (linux) {
+        import core.sys.posix.unistd : _SC_CLK_TCK, sysconf;
+        import std.conv : to;
+        import std.file : readText;
+        import std.string : lastIndexOf, split, strip;
+        try {
+            auto stat = readText("/proc/" ~ pid.to!string ~ "/stat");
+            // 「[Fable 5.2] The name is in brackets and may hold anything; the fields count from after it.」
+            auto close = stat.lastIndexOf(')');
+            if (close < 0) return -1;
+            auto fields = stat[close + 1 .. $].strip.split;
+            // 「[Fable 5.2] starttime is the 22nd field of stat, the 20th after the name: ticks since boot.」
+            if (fields.length < 20) return -1;
+            auto ticks = sysconf(_SC_CLK_TCK);
+            if (ticks <= 0) return -1;
+            auto started = fields[19].to!long / ticks;
+            auto up = readText("/proc/uptime").split;
+            if (up.length == 0) return -1;
+            auto now = cast(long) up[0].to!double;
+            return now >= started ? now - started : 0;
+        } catch (Exception) {
+            return -1;
+        }
+    } else version (OSX) {
+        import core.stdc.time : time;
+        // 「[Fable 5.2] struct proc_bsdinfo (sys/proc_info.h): 136 bytes, pbi_start_tvsec at 120.」
+        ubyte[136] info = 0;
+        if (proc_pidinfo(pid, 3, 0, info.ptr, cast(int) info.length) != info.length) return -1;
+        auto started = *cast(ulong*)(info.ptr + 120);
+        auto now = cast(long) time(null);
+        return now >= cast(long) started ? now - cast(long) started : 0;
+    } else {
+        return -1;
+    }
+}
+
+// 「[Fable 5.2] How long the youngest process that runs from the tree of `commit` has run; -1」
+// 「[Fable 5.2] where nothing runs from it.」
+long youngest(string path, const(char)[] commit) {
+    auto root = rootOf(path);
+    long least = -1;
+    foreach (r; runningUnder(path)) {
+        if (commitUnder(root, r.exe) != commit) continue;
+        auto ran = ranFor(r.pid);
+        if (ran < 0) continue;
+        if (least < 0 || ran < least) least = ran;
+    }
+    return least;
+}
+
+// 「[Fable 5.2] Whether what was started from a tree stayed.」
+struct Stayed {
+    bool stayed;
+    // 「[Fable 5.2] The process that stayed.」
+    int pid;
+    // 「[Fable 5.2] How many processes were seen running from it while it was watched.」
+    int started;
+    string why;
+}
+
+// 「[Fable 5.2] Watches the tree of `commit` at `path` until one process that runs from it has」
+// 「[Fable 5.2] run for `staysFor` seconds, or `waits` seconds are over.」
+Stayed stays(string path, const(char)[] commit, int staysFor = STAYS, int waits = WAITS) {
+    import core.thread : Thread;
+    import core.time : MonoTime, msecs, seconds;
+    import std.conv : to;
+    Stayed s;
+    auto root = rootOf(path);
+    bool[int] seen;
+    auto since = MonoTime.currTime;
+    while (true) {
+        foreach (r; runningUnder(path)) {
+            if (commitUnder(root, r.exe) != commit) continue;
+            if (r.pid !in seen) {
+                seen[r.pid] = true;
+                s.started++;
+            }
+            if (ranFor(r.pid) >= staysFor) {
+                s.stayed = true;
+                s.pid = r.pid;
+                return s;
+            }
+        }
+        if (MonoTime.currTime - since >= waits.seconds) break;
+        Thread.sleep(500.msecs);
+    }
+    s.why = s.started == 0 ? "nothing was started from it within " ~ waits.to!string ~ " s"
+        : s.started.to!string ~ " started from it within " ~ waits.to!string ~ " s, and none ran for " ~ staysFor.to!string ~ " s";
+    return s;
+}
+
+// 「[Fable 5.2] The tree of `before` stands again in place of `refused`'s, which did not stay: the」
+// 「[Fable 5.2] link is moved back, what runs from the tree taken down is ended, so what keeps it」
+// 「[Fable 5.2] running starts it from the tree before, and `refused` is written down with why. Null」
+// 「[Fable 5.2] when that was done, else the system's words.」
+string putBack(string path, const(char)[] before, const(char)[] refused, const(char)[] why) {
+    import core.stdc.time : time;
+    import std.conv : to;
+    import std.file : append, exists, isDir, remove, rename, rmdirRecurse, symlink;
+    import std.path : buildPath;
+    try {
+        auto tree = buildPath(path, before);
+        if (!isCommit(before) || !exists(tree) || !isDir(tree)) return "the tree of " ~ before.idup ~ " is not kept";
+        auto link = buildPath(path, ".current");
+        if (exists(link)) remove(link);
+        symlink(before, link);
+        rename(link, buildPath(path, CURRENT));
+        append(buildPath(path, UNSTAYED), refused ~ " did not stay when it was put at " ~ (cast(long) time(null)).to!string ~ ": " ~ why ~ "\n");
+        endBefore(path, before);
+        return null;
+    } catch (Exception e) {
+        return e.msg;
     }
 }
 
@@ -208,6 +385,7 @@ struct Running {
 version (OSX) private extern (C) nothrow @nogc {
     int proc_listallpids(void* buffer, int buffersize);
     int proc_pidpath(int pid, void* buffer, uint buffersize);
+    int proc_pidinfo(int pid, int flavor, ulong arg, void* buffer, int buffersize);
 }
 
 // 「[Fable 5.2] `path` as the kernel names it, every link in it followed, ending in a slash.」

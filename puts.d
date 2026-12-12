@@ -146,6 +146,10 @@ enum Came {
     refused,
     // 「[Fable 5.2] The build of it stands where what ran stood.」
     put,
+    // 「[Fable 5.2] What runs from the tree that stands has run too short a while to be ended.」
+    held,
+    // 「[Fable 5.2] Its tree was put before, and what was started from it did not stay.」
+    unstayed,
 }
 
 struct Outcome {
@@ -288,6 +292,10 @@ string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o, long pu
                 ~ "; it is not put, and what runs stays").idup;
         case Came.put:
             return (origin ~ ": " ~ o.head ~ " put in place of " ~ was ~ ", from " ~ releaseOf(pull) ~ ": " ~ o.why).idup;
+        // 「[Fable 5.2] Said of trees (stands.d); mycelia's own build is neither held nor watched.」
+        case Came.held:
+        case Came.unstayed:
+            return (origin ~ ": " ~ o.head ~ " is not put: " ~ o.why ~ "; what runs stays").idup;
     }
 }
 
@@ -395,6 +403,22 @@ private long pullKeptAt(string path) {
     }
 }
 private shared bool now_;
+// 「[Fable 5.2] The projects a person asked for since the last asking (`mycelia pull`).」
+private __gshared string[] askedFor_;
+
+// 「[Fable 5.2] Seconds named in mycelia's environment, for a machine that wants another while.」
+private int secondsNamed(string name, int otherwise) {
+    import std.conv : to;
+    import std.process : environment;
+    try {
+        auto said = environment.get(name, "");
+        if (said.length == 0) return otherwise;
+        auto n = said.to!int;
+        return n < 0 ? otherwise : n;
+    } catch (Exception) {
+        return otherwise;
+    }
+}
 
 // 「[Fable 5.2] The pull request this machine's mycelia was asked to run is kept beside what」
 // 「[Fable 5.2] runs, as its number: the mycelia that starts again as a pull request's build」
@@ -532,7 +556,7 @@ private void round() {
 private Stood putOther(string origin, string path) {
     import core.stdc.time : time;
     import said : said;
-    import stands : endBefore, putTree, treeLine;
+    import stands : endBefore, forgetUnstayed, LET_BE, putBack, putTree, STAYS, stays, treeLine, WAITS;
     import std.conv : to;
     import std.process : environment;
 
@@ -543,7 +567,20 @@ private Stood putOther(string origin, string path) {
     try {
         auto where = whereNamed(environment.get("MYCELIA_BUILDS", ""));
         s.pull = pullKeptAt(path);
-        auto o = putTree(where, origin, path, s.pull);
+        // 「[Fable 5.2] A person who asked for it is not made to wait, and what did not stay before」
+        // 「[Fable 5.2] is tried again for them.」
+        bool asked;
+        synchronized (held_) {
+            foreach (i, a; askedFor_)
+                if (a == origin) {
+                    asked = true;
+                    askedFor_ = askedFor_[0 .. i] ~ askedFor_[i + 1 .. $];
+                    break;
+                }
+        }
+        if (asked) forgetUnstayed(path);
+        auto letBe = asked ? 0 : secondsNamed("MYCELIA_LET_BE", LET_BE);
+        auto o = putTree(where, origin, path, s.pull, letBe);
         if (s.pull > 0 && o.came == Came.unasked && o.gone) {
             // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
             import std.file : remove;
@@ -554,13 +591,30 @@ private Stood putOther(string origin, string path) {
             said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; main is followed again\n",
                 cast(int) origin.length, origin.ptr, s.pull);
             s.pull = 0;
-            o = putTree(where, origin, path, 0);
+            o = putTree(where, origin, path, 0, letBe);
         }
         s.line = treeLine(origin, path, o, s.pull);
         if (o.came == Came.put) {
             auto e = endBefore(path, o.head);
             if (e.ended) s.line ~= "; " ~ e.ended.to!string ~ " of what ran from the tree before asked to end";
             if (e.kept) s.line ~= "; " ~ e.kept.to!string ~ " of what ran from the tree before runs on, which the system did not let mycelia end (" ~ e.why ~ ")";
+            // "durable Q, it must not go down, stop half-assing, see things through"
+            // "MAKE SURE THE CRASH CANT HAPPEN AGAIN"
+            // 「[Fable 5.2] Where something ran from the tree before, what is started from the new」
+            // 「[Fable 5.2] one has to stay: one process of it, running a minute. A tree nothing」
+            // 「[Fable 5.2] stays from is taken down again, the tree before stands and is started」
+            // 「[Fable 5.2] from, and that commit is not put again until a person asks for it.」
+            if (e.ended && o.why.length) {
+                said("mycelia: %.*s; whether what is started from it stays is watched\n", cast(int) s.line.length, s.line.ptr);
+                auto st = stays(path, o.head, secondsNamed("MYCELIA_STAYS", STAYS), secondsNamed("MYCELIA_WAITS", WAITS));
+                if (st.stayed)
+                    s.line ~= "; what was started from it stays (pid " ~ st.pid.to!string ~ ")";
+                else {
+                    auto back = putBack(path, o.why, o.head, st.why);
+                    s.line ~= "; it did not stay: " ~ st.why ~ "; " ~ (back.length ? "the tree before could not be put back (" ~ back ~ ")"
+                        : o.why ~ " stands again, and " ~ o.head ~ " is not put again until it is asked for");
+                }
+            }
         }
     } catch (Exception e) {
         s.line = origin ~ ": asking what stands failed: " ~ e.msg;
@@ -671,6 +725,9 @@ string pullNow(const(char)[] words) {
         }
         auto what = toMain ? "main" : "pull request " ~ n.to!string;
         said("mycelia: asked to run %.*s of %.*s\n", cast(int) what.length, what.ptr, cast(int) origin.length, origin.ptr);
+        synchronized (held_) {
+            askedFor_ ~= origin.idup;
+        }
         atomicStore(now_, true);
         return ("200\n" ~ origin ~ " follows " ~ what ~ " on this machine; mycelia runs says what that came to\n").idup;
     }
