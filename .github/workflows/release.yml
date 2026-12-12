@@ -11,17 +11,24 @@ on:
     tags: ['v*']
     branches: ['*-stack', 'main']
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ['.github/workflows/release.yml', 'release/**', 'released.d', 'Makefile', '**.d', '**.c']
   workflow_dispatch:
 
 jobs:
   build:
-    if: github.ref_type == 'tag' || github.event_name != 'push'
+    if: (github.ref_type == 'tag' || github.event_name != 'push') && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
+      # "and Mycelia simply wont run unobservable things"
+      # 「[Fable 5.2] A pull request is built at its head, the commit a person reads there, and」
+      # 「[Fable 5.2] the build says that commit: what GitHub merges it into for a check is no」
+      # 「[Fable 5.2] commit anybody can point to.」
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: mycelia, static, in Alpine
-        run: docker run --rm -v "$PWD":/src -w /src alpine:3.22 sh release/linux "${{ github.ref_type == 'tag' && github.ref_name || 'unreleased' }}"
+        run: docker run --rm -v "$PWD":/src -w /src alpine:3.22 sh release/linux "${{ github.ref_type == 'tag' && github.ref_name || github.event.pull_request.head.sha || 'unreleased' }}"
       - uses: actions/upload-artifact@v4
         with:
           name: mycelia-x86_64-linux
@@ -70,6 +77,77 @@ jobs:
           gh release create "${{ github.ref_name }}" mycelia-x86_64-linux --title "mycelia ${{ github.ref_name }}" \
             --notes "mycelia for x86_64 Linux as one static binary, with nothing to install beside it. How to get it is in the README."
 
+  # "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+  # "and then, when Mycelia truly owns it, the stacks can die"
+  # 「[Fable 5.2] A pull request of this repository has a release of its own while it is open,」
+  # 「[Fable 5.2] built-pull-<number>, laid out as built-main is: the build of its head, proven」
+  # 「[Fable 5.2] to start, under that commit's name, and `head` naming it. A mycelia asked to」
+  # 「[Fable 5.2] run the pull request fetches from there (puts.d), so nothing is merged into a」
+  # 「[Fable 5.2] machine's branch to run what is not on main. Closed, merged or not, the」
+  # 「[Fable 5.2] release goes, and that is how a mycelia running it knows it is over.」
+  pull:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: starts
+    runs-on: ubuntu-latest
+    concurrency: built-pull-${{ github.event.pull_request.number }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-x86_64-linux
+      - name: on built-pull-${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: built-pull-${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --target "$COMMIT" \
+            --title "mycelia as pull request ${{ github.event.pull_request.number }} has it" \
+            --notes "mycelia for x86_64 Linux at the head of pull request #${{ github.event.pull_request.number }}, as one static binary named by its commit. It is here while the pull request is open."
+          mv mycelia-x86_64-linux "mycelia-x86_64-linux-$COMMIT"
+          gh release upload "$RELEASE" "mycelia-x86_64-linux-$COMMIT" --clobber
+          printf '%s\n' "$COMMIT" > head
+          gh release upload "$RELEASE" head --clobber
+          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[2:] | .[].name' |
+            while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done
+
+  # "Code that lands on main has ran somewhere before."
+  # 「[Fable 5.2] And then it is run from there, as a machine would: a mycelia in a clean container」
+  # 「[Fable 5.2] laid out as NixOS, asked for this pull request, fetches the build just put on」
+  # 「[Fable 5.2] its release from GitHub, and runs as it (release/fetched).」
+  fetched:
+    needs: pull
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: tree
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-x86_64-linux
+      - name: asked for pull request ${{ github.event.pull_request.number }}, mycelia fetches its head from GitHub and runs as it
+        run: |
+          chmod +x mycelia-x86_64-linux
+          docker run --rm -e LAYOUT=nixos -v "$PWD":/m debian:12 sh /m/tree/release/fetched /m/mycelia-x86_64-linux ${{ github.event.pull_request.number }}
+
+  over:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    concurrency: built-pull-${{ github.event.pull_request.number }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: built-pull-${{ github.event.pull_request.number }} goes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: built-pull-${{ github.event.pull_request.number }}
+        run: |
+          if gh release view "$RELEASE" >/dev/null 2>&1; then gh release delete "$RELEASE" --cleanup-tag --yes; fi
+
   # "the release job itself proves it: it downloads its own asset into a clean container with no Nix"
   proven:
     needs: release
@@ -100,9 +178,15 @@ jobs:
   # "but i dont want pinning, i just want it to always have the latest Mycelia, and this should be true for everything, including R, Q, T"
   # 「[Fable 5.2] main is built the same way, onto built-main: the latest mycelia is main's head, and」
   # 「[Fable 5.2] a machine that follows it fetches that commit's binary.」
+  # "while Mycelia could own all of it, while being agnostic."
+  # 「[Fable 5.2] Once a commit's build is on the release, the release's file `head` names that」
+  # 「[Fable 5.2] commit: the newest there is a build of, which a mycelia that serves this」
+  # 「[Fable 5.2] project asks for (puts.d). One push of a branch at a time, so head names the」
+  # 「[Fable 5.2] one pushed last.」
   stack:
     if: github.ref_type == 'branch' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    concurrency: built-${{ github.ref_name }}
     permissions:
       contents: write
     steps:
@@ -121,5 +205,7 @@ jobs:
             --notes "mycelia for x86_64 Linux at each commit of ${{ github.ref_name }}, as one static binary named by its commit."
           mv mycelia-x86_64-linux "mycelia-x86_64-linux-${{ github.sha }}"
           gh release upload "$RELEASE" "mycelia-x86_64-linux-${{ github.sha }}" --clobber
-          gh release view "$RELEASE" --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[5:] | .[].name' |
+          printf '%s\n' "${{ github.sha }}" > head
+          gh release upload "$RELEASE" head --clobber
+          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[5:] | .[].name' |
             while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done

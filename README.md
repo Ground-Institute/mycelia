@@ -39,6 +39,32 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] and placed. Where etcd authenticates it asks as `QNTX_ETCD_USER`, with the password」
 「[Fable 5.2] in `QNTX_ETCD_PASSWORD_FILE`.」
 
+"what does it mean for anything to run on this machine"
+
+"while i say Mycelia owns it"
+
+"and Mycelia simply wont run unobservable things"
+
+「[Fable 5.2] Where the machine's pbt says the machine serves mycelia (`project { origin:」
+「[Fable 5.2] "Ground-Institute/mycelia" serve { } }`), mycelia puts itself: every ten minutes it」
+「[Fable 5.2] asks the release `built-main` for the newest commit of main there is a build of,」
+「[Fable 5.2] fetches that build, and puts it where it was started from only when the build says」
+「[Fable 5.2] that commit as its version; then it starts again as it, in the same process.」
+「[Fable 5.2] `mycelia runs` says what runs: the project, its commit, since when, as which」
+「[Fable 5.2] process, from which file, what the last asking came to, and what else the machine」
+「[Fable 5.2] serves that mycelia does not put (`puts.d`).」
+
+"and Agents cannot go around Mycelia's production workload, unless they do it via it."
+
+"and then, when Mycelia truly owns it, the stacks can die"
+
+「[Fable 5.2] What is not on main runs on a machine as a pull request: `mycelia pull 81` asks the」
+「[Fable 5.2] mycelia running there to run pull request 81, and it puts the build of that pull」
+「[Fable 5.2] request's head, from the release `built-pull-81` the pull request has while it is」
+「[Fable 5.2] open, and each head pushed after it. Closed, the release goes, and mycelia runs」
+「[Fable 5.2] main's again; `mycelia pull main` says so sooner. Nothing is merged into a branch of」
+「[Fable 5.2] the machine's for it.」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 

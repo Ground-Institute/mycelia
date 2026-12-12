@@ -22,7 +22,7 @@ else
 # "its not even like it needs to be -betterC"
 # 「[Fable 5.2] D whole, with its runtime: the modules below and what they link.」
 SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d backlog.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d \
-          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d released.d pbt/read.d pbt/common.d pbt/said.d
+          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d released.d pbt/read.d pbt/common.d pbt/said.d
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium
 
 # "mycelia connect needs to also be a thing"
@@ -120,6 +120,9 @@ test: $(MACHINE) machine_weight.o
 	$(TEST_OUT)/serves-test
 	ldc2 -of=$(TEST_OUT)/machine-read-test -I=. machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)
 	$(TEST_OUT)/machine-read-test
+	ldc2 -c -od=$(TEST_OUT) -I=. puts.d puts_test.d
+	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. puts.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium
+	$(TEST_OUT)/puts-run-test
 	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh backlog_run_test.sh $(TEST_OUT)/backlog-run-test
 

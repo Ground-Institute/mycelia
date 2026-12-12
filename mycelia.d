@@ -571,13 +571,15 @@ Kept readKept(const(char)[] home) {
 // "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
 // 「[Opus 5.5] version says which release this binary is, so a standard user, and the release」
 // 「[Opus 5.5] job proving its own asset, see it start.」
-enum Verb { ask, connect, serves, released, unknown }
+enum Verb { ask, connect, serves, released, runs, pull, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
     if (verb == "connect") return Verb.connect;
     if (verb == "serves") return Verb.serves;
     if (verb == "version") return Verb.released;
+    if (verb == "runs") return Verb.runs;
+    if (verb == "pull") return Verb.pull;
     return Verb.unknown;
 }
 
@@ -668,6 +670,15 @@ enum MACHINE_PATH = "machine";
 // "make per-process memory observable on q"
 // 「[Opus 5.5] The largest processes, as the socket answers `processes` (machine.d processesSaidInto).」
 enum PROCESSES_PATH = "processes";
+
+// "what does it mean for anything to run on this machine"
+// "while i say Mycelia owns it"
+// 「[Fable 5.2] What runs on this machine as mycelia put it, as the socket answers `runs` (puts.d runsOf).」
+enum RUNS_PATH = "runs";
+
+// "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+// 「[Fable 5.2] A pull request asked of mycelia to run, by its number on the line after; or main (puts.d pullNow).」
+enum PULL_PATH = "pull";
 
 struct Press {
     const(char)[] path;
@@ -811,6 +822,19 @@ private int listenAt(const(char)[] home) {
     if (path[o - 1] != '/') path[o++] = '/';
     foreach (c; SOCKET) path[o++] = c;
     path[o] = 0;
+    // 「[Fable 5.2] Every folder on the way, as keepAt makes them: on a home with no」
+    // 「[Fable 5.2] ~/.local/state/ug the socket was bound nowhere, and nothing said so (the」
+    // 「[Fable 5.2] release proof, 2026-12-12: "no mycelia runs for this user on this machine",」
+    // 「[Fable 5.2] of one that ran).」
+    {
+        import core.sys.posix.sys.stat : mkdir;
+        foreach (i; 1 .. o) {
+            if (path[i] != '/') continue;
+            path[i] = 0;
+            mkdir(&path[0], 493); // 0755
+            path[i] = '/';
+        }
+    }
     unlink(&path[0]);
     // How many askers wait while mycelia is asking the node: it answers them
     // between its passes, and with room for 4 the fifth was refused. Every
@@ -1145,6 +1169,12 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             import machine : processesNowInto;
             __gshared char[4096] processesSaid = void;
             reply.put(processesSaid[0 .. processesNowInto(processesSaid[])]);
+        } else if (press.path == RUNS_PATH) {
+            import puts : runsNow;
+            reply.put(runsNow());
+        } else if (press.path == PULL_PATH) {
+            import puts : pullNow;
+            reply.put(pullNow(press.body_));
         } else {
             // "BUT AG WOULD KNOW, RIGHT ?"
             reply.put("0\na press is a click in ag, and this was asked of mycelia's socket by something else");
@@ -1165,6 +1195,13 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         unbroken();
     }
     auto fd = listenAt(home);
+    if (fd < 0) {
+        import core.stdc.errno : errno;
+        import core.stdc.string : strerror;
+        import said : said;
+        said("mycelia: its socket (~/%.*s) could not be opened: %s; nothing asked of it is answered\n",
+            cast(int) SOCKET.length, SOCKET.ptr, strerror(errno));
+    }
     agHome = home;
     long collectedAt = 0;
     long passAt = 0;
@@ -1188,6 +1225,12 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import backlog : placesFrom;
         placesFrom();
     }
+    // "while i say Mycelia owns it"
+    // 「[Fable 5.2] What runs here as mycelia is mycelia's to put (puts.d): asked in a thread of its own.」
+    {
+        import puts : putsFrom;
+        putsFrom();
+    }
     // "Tell Weft that it needs to make Mycelia agnostic, it should not contain default config like this, or contain knowledge of our machines"
     // 「[Opus 5.5] No node named, nothing is asked: said once, and ag is still answered what is kept.」
     import probe : host, NO_NODE;
@@ -1198,6 +1241,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     }
     while (true) {
         auto now = cast(long) time(null);
+        // 「[Fable 5.2] A build of mycelia that was put: this process starts again as it.」
+        {
+            import puts : againNow, putAgain;
+            if (putAgain()) againNow();
+        }
         // "Sure we keep that beat"
         // 「[Fable 5.2] The machine is read once a pass, and what it has is held (machine.d).」
         {

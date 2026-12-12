@@ -1059,6 +1059,50 @@ int servesMain() {
     return 0;
 }
 
+// "what does it mean for anything to run on this machine"
+// 「[Fable 5.2] What runs on this machine, asked of the mycelia that runs for this user, and said.」
+// "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+// 「[Fable 5.2] With a pull request's number, or main: asked of the mycelia that runs, to run that.」
+int runsMain(const(char)[] home, const(char)[] pull = null) {
+    import core.stdc.stdio : fputs, fwrite, stderr, stdout;
+    import core.sys.posix.sys.socket : shutdown, SHUT_WR;
+    import core.sys.posix.unistd : close, read, write;
+    import mycelia : PULL_PATH, RUNS_PATH;
+    auto fd = running(home);
+    if (fd < 0) {
+        fputs("mycelia: no mycelia runs for this user on this machine\n", stderr);
+        return 1;
+    }
+    if (pull.length) {
+        enum path = PULL_PATH ~ "\n";
+        write(fd, path.ptr, path.length);
+        write(fd, pull.ptr, pull.length);
+    } else {
+        enum asked = RUNS_PATH ~ "\n";
+        write(fd, asked.ptr, asked.length);
+    }
+    shutdown(fd, SHUT_WR);
+    char[16 * 1024] answer = void;
+    size_t n = 0;
+    while (n < answer.length) {
+        auto got = read(fd, &answer[n], answer.length - n);
+        if (got <= 0) break;
+        n += got;
+    }
+    close(fd);
+    enum ok = "200\n";
+    if (n >= ok.length && answer[0 .. ok.length] == ok) {
+        fwrite(&answer[ok.length], 1, n - ok.length, stdout);
+        return 0;
+    }
+    size_t at = 0;
+    while (at < n && answer[at] != '\n') at++;
+    fputs("mycelia: the mycelia that runs did not do that: ", stderr);
+    if (at < n) fwrite(&answer[at + 1], 1, n - at - 1, stderr);
+    fputs("\n", stderr);
+    return 1;
+}
+
 extern (C) int main(int argc, char** argv) {
     import core.stdc.stdlib : getenv;
     import core.stdc.stdio : fputs, stderr;
@@ -1094,6 +1138,21 @@ extern (C) int main(int argc, char** argv) {
             printf("mycelia %.*s (%.*s)\n", cast(int) RELEASED.length, RELEASED.ptr, cast(int) BUILT.length, BUILT.ptr);
             return 0;
         }
+        case Verb.runs:
+            return runsMain(h[0 .. hl]);
+        case Verb.pull: {
+            const(char)[] which;
+            if (argc >= 3 && argv[2] !is null) {
+                size_t wl = 0;
+                while (argv[2][wl] != 0) wl++;
+                which = argv[2][0 .. wl];
+            }
+            if (which.length == 0) {
+                fputs(USAGE.ptr, stderr);
+                return 2;
+            }
+            return runsMain(h[0 .. hl], which);
+        }
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -1102,6 +1161,10 @@ extern (C) int main(int argc, char** argv) {
             // system opening the door's url, and hands it over.
             auto fd = running(h[0 .. hl]);
             if (fd >= 0) return handOver(fd);
+            {
+                import puts : startedWith;
+                startedWith(argv);
+            }
             // "say it wants to request a grant, like k does"
             // "why would i not be able to see q grant requests here on the ag on this machine from q?"
             // 「[Fable 5.2] mycelia asks the node as a key of its own (signed.d), and only read one:」
@@ -1183,5 +1246,7 @@ extern (C) int main(int argc, char** argv) {
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
        mycelia version   which release this is
+       mycelia runs      what runs on this machine as mycelia put it: the project, its commit, since when, from where
+       mycelia pull <n>  run pull request <n> of mycelia on this machine, its head, while it is open; mycelia pull main follows main again
        mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";
