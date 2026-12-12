@@ -817,6 +817,19 @@ private int listenAt(const(char)[] home) {
     if (path[o - 1] != '/') path[o++] = '/';
     foreach (c; SOCKET) path[o++] = c;
     path[o] = 0;
+    // 「[Fable 5.2] Every folder on the way, as keepAt makes them: on a home with no」
+    // 「[Fable 5.2] ~/.local/state/ug the socket was bound nowhere, and nothing said so (the」
+    // 「[Fable 5.2] release proof, 2026-12-12: "no mycelia runs for this user on this machine",」
+    // 「[Fable 5.2] of one that ran).」
+    {
+        import core.sys.posix.sys.stat : mkdir;
+        foreach (i; 1 .. o) {
+            if (path[i] != '/') continue;
+            path[i] = 0;
+            mkdir(&path[0], 493); // 0755
+            path[i] = '/';
+        }
+    }
     unlink(&path[0]);
     // How many askers wait while mycelia is asking the node: it answers them
     // between its passes, and with room for 4 the fifth was refused. Every
@@ -1174,6 +1187,13 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         unbroken();
     }
     auto fd = listenAt(home);
+    if (fd < 0) {
+        import core.stdc.errno : errno;
+        import core.stdc.string : strerror;
+        import said : said;
+        said("mycelia: its socket (~/%.*s) could not be opened: %s; nothing asked of it is answered\n",
+            cast(int) SOCKET.length, SOCKET.ptr, strerror(errno));
+    }
     agHome = home;
     long collectedAt = 0;
     long passAt = 0;
