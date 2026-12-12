@@ -40,6 +40,14 @@
             # 「[Fable 5.2] The backlog's pickup is tested against an etcd of the test's own (backlog_run_test).」
             buildInputs = [ pkgs.ldc pkgs.etcd ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
           };
+        } // pkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
+          # "the general tendency or move, is to go from homebrew to homemanager"
+          # 「[Opus 5.5] What release/macos builds with: this flake's ldc, and libsodium as a static」
+          # 「[Opus 5.5] library linked into mycelia. sqlite3, curl and zlib are every Mac's own.」
+          macos = pkgs.mkShell {
+            buildInputs = [ pkgs.ldc ];
+            SODIUM = "${pkgs.libsodium.overrideAttrs { dontDisableStatic = true; }}/lib/libsodium.a";
+          };
         });
     };
 }
