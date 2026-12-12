@@ -113,6 +113,26 @@ jobs:
           gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[2:] | .[].name' |
             while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done
 
+  # "Code that lands on main has ran somewhere before."
+  # 「[Fable 5.2] And then it is run from there, as a machine would: a mycelia in a clean container」
+  # 「[Fable 5.2] laid out as NixOS, asked for this pull request, fetches the build just put on」
+  # 「[Fable 5.2] its release from GitHub, and runs as it (release/fetched).」
+  fetched:
+    needs: pull
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: tree
+      - uses: actions/download-artifact@v4
+        with:
+          name: mycelia-x86_64-linux
+      - name: asked for pull request ${{ github.event.pull_request.number }}, mycelia fetches its head from GitHub and runs as it
+        run: |
+          chmod +x mycelia-x86_64-linux
+          docker run --rm -e LAYOUT=nixos -v "$PWD":/m debian:12 sh /m/tree/release/fetched /m/mycelia-x86_64-linux ${{ github.event.pull_request.number }}
+
   over:
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
