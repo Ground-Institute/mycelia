@@ -390,6 +390,10 @@ private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const
 
     char[CURL_ERROR_SIZE] errBuf = 0;
     curl_easy_setopt(h, CURLOPT_URL, urlZ.ptr());
+    // 「[Fable 5.2] The machine's CA bundle, as every other request names it (dress): without it a」
+    // 「[Fable 5.2] build was fetched from GitHub on no machine laid out as NixOS (the proof」
+    // 「[Fable 5.2] release/fetched, 2026-12-12: "error setting certificate file: /etc/ssl/cert.pem").」
+    if (auto ca = caInfo()) curl_easy_setopt(h, CURLOPT_CAINFO, ca);
     curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, protoZ.ptr());
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(h, CURLOPT_TIMEOUT, cast(long) timeoutSec);
