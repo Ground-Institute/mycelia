@@ -458,6 +458,16 @@ void waitingSaid() {
         "how long work waited is said", 0, 0, 0);
 }
 
+// 「[Fable 5.2] What logind says of this user's lock when busctl is asked here: 1 locked, 0 not,」
+// 「[Fable 5.2] -1 when it said neither.」
+version (linux) int lockSaid() {
+    char[256] out_ = 0;
+    printed("busctl --timeout=2 get-property org.freedesktop.login1 /org/freedesktop/login1/session/auto org.freedesktop.login1.Session LockedHint 2>/dev/null", out_[]);
+    if (strncmp(out_.ptr, "b true", 6) == 0) return 1;
+    if (strncmp(out_.ptr, "b false", 7) == 0) return 0;
+    return -1;
+}
+
 extern (C) int main() {
     auto home = getenv("HOME");
     if (home is null) { printf("FAIL no HOME\n"); return 1; }
@@ -475,9 +485,11 @@ extern (C) int main() {
     auto two = machineNow();
     {
         // 「[Fable 5.2] Every part on a Mac; on Linux every part but the pressure, which its kernel gives no level of.」
-        // 「[Opus 5.5] and whether the person is there, which Linux's kernel keeps nothing of.」
+        // 「[Fable 5.2] and the seconds since a person's last input, which Linux keeps none of. Their」
+        // 「[Fable 5.2] lock is read where logind says it, which it does not where no one is logged in」
+        // 「[Fable 5.2] at a screen, as on CI's runners.」
         version (OSX) uint expected = Unread.waited;
-        else uint expected = Unread.pressure | Unread.away | (waitedKept() ? 0 : Unread.waited);
+        else uint expected = Unread.pressure | Unread.idle | (lockSaid() < 0 ? Unread.away : 0) | (waitedKept() ? 0 : Unread.waited);
         // 「[Opus 5.5] A machine with no battery and no charger to name, as CI's runners, has none」
         // 「[Opus 5.5] to read: that is the machine's, not a part its kernel did not give.」
         auto parts = two.unread & ~(Unread.charger | Unread.battery);
@@ -532,6 +544,52 @@ extern (C) int main() {
         char[1024] text = 0;
         auto n = saidInto(after, text[]);
         check(strstr(text.ptr, "\nidle ") !is null && strstr(text.ptr, "\nlocked 0\n") !is null, "idle and locked are said", 0, 0, n);
+    }
+    // "That is a limitation that is blocking for K, R, Q, T"
+    // 「[Fable 5.2] On Linux: the lock, against what logind says when busctl is asked the same here;」
+    // 「[Fable 5.2] and then with a busctl of the test's own first on PATH, that says each thing」
+    // 「[Fable 5.2] logind can: locked, not locked, and nothing.」
+    version (linux) {
+        import core.stdc.stdio : fopen, fputs, fclose, snprintf;
+        import core.stdc.stdlib : setenv, mkdtemp;
+        import core.sys.posix.sys.stat : chmod;
+        beat(h, 1_800_000_004);
+        auto real_ = machineNow();
+        auto system = lockSaid();
+        check((system < 0) == ((real_.unread & Unread.away) != 0), "the lock is read where logind says it", system, system, real_.unread & Unread.away);
+        if (system >= 0) check(real_.locked == (system == 1), "the lock, as logind says it", system, system, real_.locked);
+        check((real_.unread & Unread.idle) != 0, "no seconds since the last input are said", 0, 0, real_.unread & Unread.idle);
+
+        char[64] dir = "/tmp/mycelia-lock-XXXXXX\0";
+        char[2048] path = 0;
+        char[128] tool = 0;
+        auto was = getenv("PATH");
+        if (mkdtemp(dir.ptr) is null) { printf("FAIL no folder for a busctl of the test's own\n"); return 1; }
+        snprintf(tool.ptr, tool.length, "%s/busctl", dir.ptr);
+        snprintf(path.ptr, path.length, "%s:%s", dir.ptr, was is null ? "".ptr : was);
+        Machine saysThat(const(char)* script, long at) {
+            auto f = fopen(tool.ptr, "w");
+            fputs(script, f);
+            fclose(f);
+            chmod(tool.ptr, 0x1ed);
+            setenv("PATH", path.ptr, 1);
+            beat(h, at);
+            if (was !is null) setenv("PATH", was, 1);
+            return machineNow();
+        }
+        char[1024] text = 0;
+        auto yes = saysThat("#!/bin/sh\necho 'b true'\n", 1_800_000_010);
+        check(!(yes.unread & Unread.away) && yes.locked, "logind says locked: locked", 1, 1, yes.locked);
+        auto n = saidInto(yes, text[]);
+        text[n < text.length ? n : text.length - 1] = 0;
+        check(strstr(text.ptr, "\nlocked 1\n") !is null && strstr(text.ptr, "\nidle ") is null, "locked is said, and no idle", 0, 0, n);
+        auto no = saysThat("#!/bin/sh\necho 'b false'\n", 1_800_000_011);
+        check(!(no.unread & Unread.away) && !no.locked, "logind says not locked: not locked", 0, 0, no.locked);
+        auto none = saysThat("#!/bin/sh\necho 'Failed to get property LockedHint' >&2\nexit 1\n", 1_800_000_012);
+        check((none.unread & Unread.away) != 0, "logind says nothing: the lock is unread", 0, 0, none.unread & Unread.away);
+        n = saidInto(none, text[]);
+        text[n < text.length ? n : text.length - 1] = 0;
+        check(strstr(text.ptr, "\nlocked ") is null, "an unread lock is not said", 0, 0, n);
     }
     // "well, it depends, if there's no network connectivity it would not be usefull"
     // 「[Opus 5.5] A way out or none, against the routing table as the system's own tool reads」

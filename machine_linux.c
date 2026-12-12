@@ -9,14 +9,19 @@
 
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <net/if.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+extern char **environ;
 
 // 「[Fable 5.2] The same fields in the same order as machine.d's MachineRead, each 64 bits.」
 struct machine_read {
@@ -291,12 +296,57 @@ double machine_seconds(void) {
 }
 
 // "Why wouldn't we be able to use L ? When I am not using it myself."
-// 「[Opus 5.5] Whether the person is at the machine is the Mac's to say here: Linux's kernel」
-// 「[Opus 5.5] keeps no idle time of a person and no lock of their screen, so it is said unread.」
+// "That is a limitation that is blocking for K, R, Q, T"
+// 「[Fable 5.2] Whether the person's screen is locked, as logind says it of this user's display」
+// 「[Fable 5.2] session: its LockedHint, which what locks the screen sets (k's k-idle-lock). logind」
+// 「[Fable 5.2] says it over D-Bus alone, so busctl is started for it, once a reading, and waited」
+// 「[Fable 5.2] for 2 seconds at most. On k on 2026-12-12 it answered "b false" in 0.17 s, the」
+// 「[Fable 5.2] screen unlocked. Linux keeps no seconds since a person's last input: idle is -1,」
+// 「[Fable 5.2] not said. 0, or -1 when logind did not say: no busctl, no logind, or no display」
+// 「[Fable 5.2] session of this user, as on a machine with no screen.」
 int machine_away(long long *idle_seconds, int *locked) {
-    (void) idle_seconds;
-    (void) locked;
-    return -1;
+    *idle_seconds = -1;
+    int said[2];
+    if (pipe(said) != 0) return -1;
+    posix_spawn_file_actions_t to;
+    if (posix_spawn_file_actions_init(&to) != 0) {
+        close(said[0]);
+        close(said[1]);
+        return -1;
+    }
+    posix_spawn_file_actions_adddup2(&to, said[1], 1);
+    posix_spawn_file_actions_addopen(&to, 2, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addclose(&to, said[0]);
+    posix_spawn_file_actions_addclose(&to, said[1]);
+    char *const asked[] = {
+        "busctl", "--timeout=2", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+        "org.freedesktop.login1.Session", "LockedHint", NULL,
+    };
+    pid_t child;
+    int started = posix_spawnp(&child, "busctl", &to, NULL, asked, environ);
+    posix_spawn_file_actions_destroy(&to);
+    close(said[1]);
+    if (started != 0) {
+        close(said[0]);
+        return -1;
+    }
+    char text[64];
+    size_t held = 0;
+    for (;;) {
+        ssize_t n = read(said[0], text + held, sizeof text - 1 - held);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        held += (size_t) n;
+        if (held == sizeof text - 1) break;
+    }
+    close(said[0]);
+    text[held] = 0;
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    if (strncmp(text, "b true", 6) == 0) *locked = 1;
+    else if (strncmp(text, "b false", 7) == 0) *locked = 0;
+    else return -1;
+    return 0;
 }
 
 // "well, it depends, if there's no network connectivity it would not be usefull"

@@ -57,6 +57,7 @@ enum Unread : uint {
     charger = 1024,
     battery = 2048,
     waited = 4096,
+    idle = 8192,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -105,6 +106,7 @@ struct Machine {
     // "Why wouldn't we be able to use L ? When I am not using it myself."
     // 「[Opus 5.5] Seconds since the person last touched keyboard, mouse or trackpad, and」
     // 「[Opus 5.5] whether their screen is locked: away is locked.」
+    // 「[Fable 5.2] Each is a part of its own: Linux says the lock (logind) and keeps no seconds.」
     long idle;
     bool locked;
     // "well, it depends, if there's no network connectivity it would not be usefull"
@@ -222,10 +224,8 @@ size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
     if (m.diskWriteRate != NO_RATE) put("disk_write_rate %.0f\n", m.diskWriteRate);
     if (m.netInRate != NO_RATE) put("net_in_rate %.0f\n", m.netInRate);
     if (m.netOutRate != NO_RATE) put("net_out_rate %.0f\n", m.netOutRate);
-    if (given(Unread.away)) {
-        putLong("idle %lld\n", m.idle);
-        putLong("locked %lld\n", m.locked ? 1 : 0);
-    }
+    if (given(Unread.idle)) putLong("idle %lld\n", m.idle);
+    if (given(Unread.away)) putLong("locked %lld\n", m.locked ? 1 : 0);
     if (given(Unread.connected)) putLong("connected %lld\n", m.connected ? 1 : 0);
     if (given(Unread.charger)) putLong("charger %lld\n", m.charger ? 1 : 0);
     if (given(Unread.battery)) putLong("battery %lld\n", m.battery);
@@ -254,9 +254,11 @@ void beat(const(char)[] home, long now) {
         long idle;
         int locked;
         if (machine_away(&idle, &locked) == 0) {
-            next.idle = idle;
             next.locked = locked != 0;
-        } else next.unread |= Unread.away;
+            // 「[Fable 5.2] Seconds under 0 are none said (machine_linux.c).」
+            if (idle >= 0) next.idle = idle;
+            else next.unread |= Unread.idle;
+        } else next.unread |= Unread.away | Unread.idle;
     }
     {
         int connected;

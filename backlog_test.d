@@ -28,6 +28,10 @@ static assert(!carriesWith(0, 0, true, true), "not read yet");
 static assert(!carriesWith(1_800_000_000, Unread.away, true, true), "what was not read is no yes");
 static assert(!carriesWith(1_800_000_000, Unread.connected, true, true));
 static assert(carriesWith(1_800_000_000, Unread.load | Unread.diskFree, true, true), "the parts it does not ask may be unread");
+// "That is a limitation that is blocking for K, R, Q, T"
+// 「[Fable 5.2] Linux says the lock and no seconds since the last input: it carries work by its lock.」
+static assert(carriesWith(1_800_000_000, Unread.idle | Unread.pressure, true, true), "a Linux machine, locked");
+static assert(!carriesWith(1_800_000_000, Unread.idle | Unread.pressure, false, true), "a Linux machine, its person at it");
 
 // "for example Mycelia wont put more into ramen's backlog if we have less than 19% battery and no charger"
 import backlog : LOW_BATTERY;
