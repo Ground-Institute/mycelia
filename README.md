@@ -51,8 +51,20 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] fetches that build, and puts it where it was started from only when the build says」
 「[Fable 5.2] that commit as its version; then it starts again as it, in the same process.」
 「[Fable 5.2] `mycelia runs` says what runs: the project, its commit, since when, as which」
-「[Fable 5.2] process, from which file, what the last asking came to, and what else the machine」
-「[Fable 5.2] serves that mycelia does not put (`puts.d`).」
+「[Fable 5.2] process, from which file, and what the last asking came to (`puts.d`).」
+
+"Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
+
+「[Fable 5.2] Every other project the pbt says the machine serves, mycelia puts as well, one」
+「[Fable 5.2] after another (`project { origin: "o/other" path: "/srv/other" serve { } }`). Such a」
+「[Fable 5.2] project offers a tree for each commit, `other-x86_64-linux-<commit>.tar.gz`, on its」
+「[Fable 5.2] release `built-main` beside the `head` that names the newest. mycelia opens the tree」
+「[Fable 5.2] itself, as `<path>/<commit>/`, puts it only when its file `commit` says that commit,」
+「[Fable 5.2] and moves the link `<path>/current` onto it in one rename. What still runs from the」
+「[Fable 5.2] tree before is asked to end, and whatever keeps it running on the machine starts it」
+「[Fable 5.2] again from the link. `mycelia runs` says for each: the commit that stands and where,」
+「[Fable 5.2] what the last asking came to, and every process that runs from it with the commit」
+「[Fable 5.2] whose tree it runs from (`stands.d`, `tree.d`).」
 
 "and Agents cannot go around Mycelia's production workload, unless they do it via it."
 

@@ -43,6 +43,11 @@ struct Served {
     size_t[MOST] lengths;
     size_t count;
     const(char)[] origin(size_t i) const return { return origins[i][0 .. lengths[i]]; }
+    // 「[Fable 5.2] Where the pbt says the project stands on this machine: its path. Empty where」
+    // 「[Fable 5.2] it says none.」
+    char[512][MOST] paths = 0;
+    size_t[MOST] pathLengths;
+    const(char)[] path(size_t i) const return { return paths[i][0 .. pathLengths[i]]; }
 }
 
 // 「[Opus 5.5] Reads every .pbt in dir, in name order, as one. False, with why, where a file」
@@ -84,7 +89,10 @@ bool servedIn(const(char)* dir, ref Followed f, ref Served all, ref SacredError 
     foreach (ref p; projects[0 .. n]) {
         if (!p.serve.present || p.origin.length == 0 || p.origin.length > all.origins[0].length) continue;
         if (all.count >= Served.MOST) return failed(why, "the machine's pbt was not read", "it serves more projects than mycelia keeps");
+        if (p.path.length > all.paths[0].length) return failed(why, "the machine's pbt was not read", "a project's path is longer than mycelia keeps", p.path);
         foreach (i, c; p.origin) all.origins[all.count][i] = c;
+        foreach (i, c; p.path) all.paths[all.count][i] = c;
+        all.pathLengths[all.count] = p.path.length;
         all.lengths[all.count++] = p.origin.length;
     }
     auto mine = find(projects[0 .. n], ORIGIN);

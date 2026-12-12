@@ -1151,6 +1151,12 @@ extern (C) int main(int argc, char** argv) {
                 fputs(USAGE.ptr, stderr);
                 return 2;
             }
+            // 「[Fable 5.2] A project after it is the project asked for: mycelia pull 7 o/other.」
+            if (argc >= 4 && argv[3] !is null) {
+                size_t pl = 0;
+                while (argv[3][pl] != 0) pl++;
+                which = (which ~ " " ~ argv[3][0 .. pl]).idup;
+            }
             return runsMain(h[0 .. hl], which);
         }
         case Verb.unknown:
@@ -1248,5 +1254,6 @@ enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia version   which release this is
        mycelia runs      what runs on this machine as mycelia put it: the project, its commit, since when, from where
        mycelia pull <n>  run pull request <n> of mycelia on this machine, its head, while it is open; mycelia pull main follows main again
+       mycelia pull <n> <owner/project>  the same for another project this machine serves
        mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";

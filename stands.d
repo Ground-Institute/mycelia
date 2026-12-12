@@ -1,0 +1,297 @@
+module stands;
+
+// "Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
+// "No more custom scripts"
+// "what does it mean for anything to run on this machine"
+// 「[Fable 5.2] Every other project the machine's pbt says this machine serves is put by mycelia」
+// 「[Fable 5.2] as it puts itself: asked of the project's own release, at the commit its `head`」
+// 「[Fable 5.2] names. Such a project is a tree, <name>-<arch>-<os>-<commit>.tar.gz, and it stands」
+// 「[Fable 5.2] where the pbt says the project's path is on this machine:」
+// 「[Fable 5.2]   <path>/<commit>/   the tree of a commit, whole, as its release holds it」
+// 「[Fable 5.2]   <path>/current     a link to the one that stands」
+// 「[Fable 5.2] A tree says its own commit in a file `commit` at its root; one that says another」
+// 「[Fable 5.2] is not put. The link moves in one rename, so what is started from <path>/current」
+// 「[Fable 5.2] is always one whole tree. What still runs from the tree before is ended, and」
+// 「[Fable 5.2] whatever keeps it running on the machine starts it again, from the link.」
+
+import puts : ARCH, Came, commitSaid, HEAD, headUrl, isCommit, nameOf, OS, Outcome, releaseOf, Where;
+
+enum CURRENT = "current";
+enum COMMIT = "commit";
+
+// 「[Fable 5.2] The file a commit's tree is, for this machine: QNTX-x86_64-linux-<commit>.tar.gz.」
+string treeOf(const(char)[] origin, const(char)[] commit) {
+    return (nameOf(origin) ~ "-" ~ ARCH ~ "-" ~ OS ~ "-" ~ commit ~ ".tar.gz").idup;
+}
+
+string treeUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0) {
+    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ treeOf(origin, commit)).idup;
+}
+
+// 「[Fable 5.2] The commit that stands at a path: what its link names, where that is a commit」
+// 「[Fable 5.2] whose tree is there. Empty where nothing stands.」
+string standing(string path) {
+    import std.file : exists, isDir, isSymlink, readLink;
+    import std.path : buildPath;
+    try {
+        auto link = buildPath(path, CURRENT);
+        if (!exists(link) || !isSymlink(link)) return null;
+        auto named = readLink(link);
+        if (!isCommit(named)) return null;
+        auto tree = buildPath(path, named);
+        return exists(tree) && isDir(tree) ? named : null;
+    } catch (Exception) {
+        return null;
+    }
+}
+
+// 「[Fable 5.2] The commit a path under `root` runs from: the folder of root it is in, where」
+// 「[Fable 5.2] that is a commit. `root` ends in a slash.」
+const(char)[] commitUnder(const(char)[] root, const(char)[] exe) {
+    if (root.length == 0 || exe.length <= root.length || exe[0 .. root.length] != root) return null;
+    auto rest = exe[root.length .. $];
+    size_t n = 0;
+    while (n < rest.length && rest[n] != '/') n++;
+    return n < rest.length && isCommit(rest[0 .. n]) ? rest[0 .. n] : null;
+}
+
+// 「[Fable 5.2] One asking for `origin`, which stands at `path`. `o.why` of a put is the commit」
+// 「[Fable 5.2] that stood before, where one did.」
+Outcome putTree(const Where where, const(char)[] origin, string path, long pull = 0) {
+    import http : httpGetToFile;
+    import std.conv : to;
+    import std.file : dirEntries, exists, isDir, mkdirRecurse, read, remove, rename, rmdirRecurse, SpanMode, symlink;
+    import std.path : baseName, buildPath;
+    import std.string : strip, toStringz;
+    import tree : unpack;
+
+    Outcome o;
+    try {
+        mkdirRecurse(path);
+    } catch (Exception e) {
+        o.came = Came.unwritten;
+        o.why = e.msg;
+        return o;
+    }
+    auto stood = standing(path);
+    auto headFile = buildPath(path, ".head");
+    auto asked = httpGetToFile(headUrl(where, origin, pull), null, headFile.toStringz, 20, where.protocols, true);
+    if (asked.code == -1) {
+        o.came = Came.unwritten;
+        o.why = asked.why().idup;
+        return o;
+    }
+    const(char)[] answer;
+    try {
+        answer = cast(const(char)[]) read(headFile, 256);
+        remove(headFile);
+    } catch (Exception) {
+    }
+    if (asked.code != 0 || (asked.status != 200 && asked.status != 0)) {
+        o.gone = asked.status == 404 || (where.protocols == "file" && asked.code == 37);
+        o.came = Came.unasked;
+        o.why = asked.code != 0 ? asked.why().idup : "status " ~ asked.status.to!string;
+        return o;
+    }
+    o.head = commitSaid(answer);
+    if (o.head is null) {
+        o.came = Came.unasked;
+        o.why = "its " ~ HEAD ~ " names no commit";
+        return o;
+    }
+    if (o.head == stood) {
+        o.came = Came.same;
+        return o;
+    }
+
+    auto archive = buildPath(path, ".next.tar.gz");
+    auto next = buildPath(path, ".next");
+    void drop() {
+        try {
+            if (exists(archive)) remove(archive);
+            if (exists(next)) rmdirRecurse(next);
+        } catch (Exception) {
+        }
+    }
+    drop();
+    auto got = httpGetToFile(treeUrl(where, origin, o.head, pull), null, archive.toStringz, 600, where.protocols, true);
+    if (got.code == -1) {
+        o.came = Came.unwritten;
+        o.why = got.why().idup;
+        return o;
+    }
+    if (got.code != 0 || (got.status != 200 && got.status != 0)) {
+        drop();
+        o.came = Came.unbuilt;
+        o.why = got.code != 0 ? got.why().idup : "status " ~ got.status.to!string;
+        return o;
+    }
+    auto why = unpack(archive, next);
+    if (why !is null) {
+        drop();
+        o.came = Came.refused;
+        o.why = why;
+        return o;
+    }
+    string says;
+    try {
+        says = (cast(const(char)[]) read(buildPath(next, COMMIT), 256)).idup;
+    } catch (Exception) {
+        says = null;
+    }
+    if (commitSaid(says) != o.head) {
+        drop();
+        o.came = Came.refused;
+        o.why = says.length ? "its " ~ COMMIT ~ " says " ~ says.strip.idup : "it holds no file " ~ COMMIT;
+        return o;
+    }
+    try {
+        auto tree = buildPath(path, o.head);
+        // 「[Fable 5.2] A tree of this commit that no link names was left by a put that did not end.」
+        if (exists(tree)) rmdirRecurse(tree);
+        rename(next, tree);
+        auto link = buildPath(path, ".current");
+        if (exists(link)) remove(link);
+        symlink(o.head, link);
+        rename(link, buildPath(path, CURRENT));
+        remove(archive);
+    } catch (Exception e) {
+        drop();
+        o.came = Came.unwritten;
+        o.why = e.msg;
+        return o;
+    }
+    // 「[Fable 5.2] The tree that stood before is kept beside the one that stands; older ones go.」
+    try {
+        string[] old;
+        foreach (e; dirEntries(path, SpanMode.shallow)) {
+            auto name = baseName(e.name);
+            if (isCommit(name) && name != o.head && name != stood && e.isDir) old ~= e.name;
+        }
+        foreach (dir; old) rmdirRecurse(dir);
+    } catch (Exception) {
+    }
+    o.came = Came.put;
+    o.why = stood;
+    return o;
+}
+
+// 「[Fable 5.2] The line mycelia's log gets for what one asking for a tree came to.」
+string treeLine(const(char)[] origin, string path, const Outcome o, long pull = 0) {
+    import puts : headOf;
+    final switch (o.came) {
+        case Came.unasked:
+            return (origin ~ ": GitHub did not say " ~ headOf(pull, "it") ~ " (" ~ o.why ~ "); what stands stays").idup;
+        case Came.same:
+            return (origin ~ ": what stands at " ~ path ~ " is " ~ headOf(pull) ~ ", " ~ o.head).idup;
+        case Came.unbuilt:
+            return (origin ~ ": GitHub holds no " ~ treeOf(origin, o.head) ~ " on " ~ releaseOf(pull) ~ " (" ~ o.why
+                ~ "); what stands stays").idup;
+        case Came.unwritten:
+            return (origin ~ ": " ~ (o.head.length ? "the tree of " ~ o.head : "what GitHub says") ~ " could not be written at "
+                ~ path ~ " (" ~ o.why ~ "); what stands stays").idup;
+        case Came.refused:
+            return (origin ~ ": what was fetched for " ~ o.head ~ " is not put: " ~ (o.why.length ? o.why : "it says nothing")
+                ~ "; what stands stays").idup;
+        case Came.put:
+            return (origin ~ ": " ~ o.head ~ " stands at " ~ path ~ " in place of "
+                ~ (o.why.length ? o.why : "nothing") ~ ", from " ~ releaseOf(pull)).idup;
+    }
+}
+
+// 「[Fable 5.2] A process that runs from a file under a path.」
+struct Running {
+    int pid;
+    string exe;
+}
+
+version (OSX) private extern (C) nothrow @nogc {
+    int proc_listallpids(void* buffer, int buffersize);
+    int proc_pidpath(int pid, void* buffer, uint buffersize);
+}
+
+// 「[Fable 5.2] `path` as the kernel names it, every link in it followed, ending in a slash.」
+string rootOf(string path) {
+    import core.stdc.stdlib : free;
+    import core.sys.posix.stdlib : realpath;
+    import std.string : fromStringz, toStringz;
+    auto real_ = realpath(path.toStringz, null);
+    if (real_ is null) return null;
+    scope (exit) free(real_);
+    auto s = real_.fromStringz.idup;
+    return s.length && s[$ - 1] == '/' ? s : s ~ "/";
+}
+
+// 「[Fable 5.2] Every process the kernel lets mycelia read that runs from a file under `path`.」
+Running[] runningUnder(string path) {
+    Running[] found;
+    auto root = rootOf(path);
+    if (root is null) return found;
+    version (linux) {
+        import std.conv : to;
+        import std.file : dirEntries, readLink, SpanMode;
+        import std.path : baseName;
+        try {
+            foreach (e; dirEntries("/proc", SpanMode.shallow)) {
+                auto name = baseName(e.name);
+                bool number = name.length > 0;
+                foreach (c; name) if (c < '0' || c > '9') number = false;
+                if (!number) continue;
+                string exe;
+                try {
+                    exe = readLink(e.name ~ "/exe");
+                } catch (Exception) {
+                    continue;
+                }
+                if (exe.length > root.length && exe[0 .. root.length] == root) found ~= Running(name.to!int, exe);
+            }
+        } catch (Exception) {
+        }
+    } else version (OSX) {
+        import std.string : fromStringz;
+        auto pids = new int[8192];
+        auto n = proc_listallpids(pids.ptr, cast(int)(pids.length * int.sizeof));
+        if (n <= 0) return found;
+        if (n > pids.length) n = cast(int) pids.length;
+        char[4096] buf = 0;
+        foreach (pid; pids[0 .. n]) {
+            if (pid <= 0) continue;
+            buf[] = 0;
+            if (proc_pidpath(pid, buf.ptr, cast(uint) buf.length) <= 0) continue;
+            auto exe = buf.ptr.fromStringz;
+            if (exe.length > root.length && exe[0 .. root.length] == root) found ~= Running(pid, exe.idup);
+        }
+    }
+    return found;
+}
+
+// 「[Fable 5.2] What ending the processes of the trees before came to.」
+struct Ended {
+    int ended;
+    // 「[Fable 5.2] Those the system did not let mycelia end: another user's.」
+    int kept;
+    string why;
+}
+
+// 「[Fable 5.2] Ends every process that runs from a tree under `path` other than the one of」
+// 「[Fable 5.2] `commit`: asked to end, as a service manager asks. What keeps it running on the」
+// 「[Fable 5.2] machine starts it again, from the link, which names the tree that stands.」
+Ended endBefore(string path, const(char)[] commit) {
+    import core.stdc.errno : errno;
+    import core.stdc.string : strerror;
+    import core.sys.posix.signal : kill, SIGTERM;
+    import core.sys.posix.unistd : getpid;
+    import std.string : fromStringz;
+    Ended e;
+    auto root = rootOf(path);
+    foreach (r; runningUnder(path)) {
+        auto from = commitUnder(root, r.exe);
+        if (from.length == 0 || from == commit || r.pid == getpid()) continue;
+        if (kill(r.pid, SIGTERM) == 0) e.ended++;
+        else {
+            e.kept++;
+            e.why = strerror(errno).fromStringz.idup;
+        }
+    }
+    return e;
+}

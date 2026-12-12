@@ -318,8 +318,8 @@ enum EVERY = 10 * 60;
 
 // 「[Fable 5.2] What `runs` answers on mycelia's socket: "200", then what runs here as mycelia」
 // 「[Fable 5.2] put it or was started: the project, its commit, since when, as which process and」
-// 「[Fable 5.2] from which file; then what the last asking came to and when; then every other」
-// 「[Fable 5.2] project the machine serves, which mycelia does not put.」
+// 「[Fable 5.2] from which file; then what the last asking came to and when; then, line by line,」
+// 「[Fable 5.2] what is said of every other project the machine serves (standsOf).」
 string runsOf(const(char)[] origin, const(char)[] commit, long since, long pid, const(char)[] place,
               long askedAt, const(char)[] line, const(string)[] others, long pull = 0) {
     import std.conv : to;
@@ -327,8 +327,35 @@ string runsOf(const(char)[] origin, const(char)[] commit, long since, long pid, 
         ~ " from " ~ place ~ "\n";
     s ~= pull > 0 ? "follows pull request " ~ pull.to!string ~ "\n" : "follows main\n";
     s ~= askedAt == 0 ? "asked 0 nothing was asked yet\n" : "asked " ~ askedAt.to!string ~ " " ~ line ~ "\n";
-    foreach (other; others) s ~= "serves " ~ other ~ " and mycelia does not put it\n";
+    foreach (other; others) s ~= other ~ "\n";
     return s.idup;
+}
+
+// 「[Fable 5.2] What is said of another project the machine serves: the commit that stands and」
+// 「[Fable 5.2] where; what the last asking for it came to and when; and every process that」
+// 「[Fable 5.2] runs from it, with the commit whose tree it runs from. A process that runs from」
+// 「[Fable 5.2] the tree before the one that stands is seen here as that.」
+struct Runs {
+    long pid;
+    string commit;
+    string exe;
+}
+
+string[] standsOf(const(char)[] origin, const(char)[] path, const(char)[] commit, long askedAt, const(char)[] line,
+                  const(Runs)[] running, long pull = 0) {
+    import std.conv : to;
+    string[] lines;
+    if (path.length == 0) {
+        lines ~= ("serves " ~ origin ~ ", and the machine's pbt names no path for it to stand at; mycelia does not put it").idup;
+        return lines;
+    }
+    lines ~= ("stands " ~ origin ~ " " ~ (commit.length ? commit : "nothing") ~ " at " ~ path).idup;
+    lines ~= pull > 0 ? "follows pull request " ~ pull.to!string : "follows main";
+    lines ~= askedAt == 0 ? "asked 0 nothing was asked yet" : ("asked " ~ askedAt.to!string ~ " " ~ line).idup;
+    foreach (r; running)
+        lines ~= ("runs " ~ origin ~ " " ~ (r.commit.length ? r.commit : "no commit's tree") ~ " pid " ~ r.pid.to!string
+            ~ " from " ~ r.exe).idup;
+    return lines;
 }
 
 private __gshared {
@@ -337,12 +364,36 @@ private __gshared {
     long startedAt_;
     string line_;
     long askedAt_;
-    string[] others_;
+    Stood[] others_;
     long pull_;
     bool serves_;
     Object held_;
 }
 private shared bool again_;
+
+// 「[Fable 5.2] What is held of another project the machine serves.」
+private struct Stood {
+    string origin;
+    string path;
+    string line;
+    long askedAt;
+    long pull;
+}
+
+// 「[Fable 5.2] The pull request another project was asked to run on this machine is kept where」
+// 「[Fable 5.2] the project stands, as mycelia's own is kept beside what runs.」
+private string pullFileAt(string path) {
+    return path ~ "/.pull";
+}
+
+private long pullKeptAt(string path) {
+    import std.file : exists, readText;
+    try {
+        return exists(pullFileAt(path)) ? pullSaid(readText(pullFileAt(path))) : 0;
+    } catch (Exception) {
+        return 0;
+    }
+}
 private shared bool now_;
 
 // 「[Fable 5.2] The pull request this machine's mycelia was asked to run is kept beside what」
@@ -416,7 +467,7 @@ private void round() {
     import said : said;
 
     string line;
-    string[] others;
+    Stood[] others;
     long pull;
     bool serves;
     auto dir = pbtFolder();
@@ -429,8 +480,12 @@ private void round() {
     } else if (!servedIn(dir, f, all, why)) {
         line = (why.title ~ ": " ~ why.why ~ (why.raw.length ? ": " ~ why.raw : "") ~ "; mycelia puts nothing").idup;
     } else {
-        foreach (i; 0 .. all.count)
-            if (all.origin(i) != ORIGIN) others ~= all.origin(i).idup;
+        // 「[Fable 5.2] The others first, one after another: a mycelia that puts itself starts」
+        // 「[Fable 5.2] again, and no tree is half put when it does. One put at a time on a machine.」
+        foreach (i; 0 .. all.count) {
+            if (all.origin(i) == ORIGIN) continue;
+            others ~= putOther(all.origin(i).idup, all.path(i).idup);
+        }
         if (!f.serves) {
             line = (ORIGIN ~ ": the machine's pbt (" ~ dir.fromStringz
                 ~ ") does not say this machine serves it; mycelia asks GitHub nothing and stays as it was started").idup;
@@ -472,6 +527,54 @@ private void round() {
     if (changed) said("mycelia: %.*s\n", cast(int) line.length, line.ptr);
 }
 
+// 「[Fable 5.2] One asking for another project the machine serves, and what it came to, said」
+// 「[Fable 5.2] in the log where it is not what was said last.」
+private Stood putOther(string origin, string path) {
+    import core.stdc.time : time;
+    import said : said;
+    import stands : endBefore, putTree, treeLine;
+    import std.conv : to;
+    import std.process : environment;
+
+    Stood s;
+    s.origin = origin;
+    s.path = path;
+    if (path.length == 0) return s;
+    try {
+        auto where = whereNamed(environment.get("MYCELIA_BUILDS", ""));
+        s.pull = pullKeptAt(path);
+        auto o = putTree(where, origin, path, s.pull);
+        if (s.pull > 0 && o.came == Came.unasked && o.gone) {
+            // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
+            import std.file : remove;
+            try {
+                remove(pullFileAt(path));
+            } catch (Exception) {
+            }
+            said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; main is followed again\n",
+                cast(int) origin.length, origin.ptr, s.pull);
+            s.pull = 0;
+            o = putTree(where, origin, path, 0);
+        }
+        s.line = treeLine(origin, path, o, s.pull);
+        if (o.came == Came.put) {
+            auto e = endBefore(path, o.head);
+            if (e.ended) s.line ~= "; " ~ e.ended.to!string ~ " of what ran from the tree before asked to end";
+            if (e.kept) s.line ~= "; " ~ e.kept.to!string ~ " of what ran from the tree before runs on, which the system did not let mycelia end (" ~ e.why ~ ")";
+        }
+    } catch (Exception e) {
+        s.line = origin ~ ": asking what stands failed: " ~ e.msg;
+    }
+    s.askedAt = cast(long) time(null);
+    string last;
+    synchronized (held_) {
+        foreach (ref was; others_)
+            if (was.origin == origin) last = was.line;
+    }
+    if (s.line != last) said("mycelia: %.*s\n", cast(int) s.line.length, s.line.ptr);
+    return s;
+}
+
 // 「[Fable 5.2] Whether mycelia put a build of itself and is to start again as it.」
 bool putAgain() {
     import core.atomic : atomicLoad;
@@ -499,22 +602,78 @@ string runsNow() {
     import released : RELEASED;
     import serves : ORIGIN;
     if (held_ is null) return "0\nthis mycelia holds nothing of what runs";
+    import stands : commitUnder, rootOf, runningUnder, standing;
+    Stood[] others;
+    string line;
+    long askedAt, pull;
     synchronized (held_) {
-        return runsOf(ORIGIN, RELEASED, startedAt_, getpid(), place_, askedAt_, line_, others_, pull_);
+        others = others_.dup;
+        line = line_;
+        askedAt = askedAt_;
+        pull = pull_;
     }
+    // 「[Fable 5.2] What stands and what runs from it are read as `runs` is asked, not as they were held.」
+    string[] lines;
+    foreach (o; others) {
+        Runs[] running;
+        string commit;
+        if (o.path.length) {
+            commit = standing(o.path);
+            auto root = rootOf(o.path);
+            foreach (r; runningUnder(o.path)) running ~= Runs(r.pid, commitUnder(root, r.exe).idup, r.exe);
+        }
+        lines ~= standsOf(o.origin, o.path, commit, o.askedAt, o.line, running, o.pull);
+    }
+    return runsOf(ORIGIN, RELEASED, startedAt_, getpid(), place_, askedAt, line, lines, pull);
 }
 
 // "and Agents cannot go around Mycelia's production workload, unless they do it via it."
 // 「[Fable 5.2] What the socket answers for `pull`: a number, and mycelia runs that pull」
 // 「[Fable 5.2] request's head from now on; `main`, and it follows main again. It is asked for」
 // 「[Fable 5.2] at once. What was asked is said in the log, with what it came to after it.」
-string pullNow(const(char)[] asked) {
+// 「[Fable 5.2] A project named after it is the project asked for: one the machine serves, at」
+// 「[Fable 5.2] the path it stands at. With none named it is mycelia itself.」
+string pullNow(const(char)[] words) {
     import core.atomic : atomicStore;
     import serves : ORIGIN;
+    import std.array : split;
     import std.conv : to;
-    import std.file : exists, remove, write;
+    import std.file : exists, mkdirRecurse, remove, write;
     import std.string : strip;
     import said : said;
+    auto parts = words.strip.split;
+    const(char)[] asked = parts.length ? parts[0] : null;
+    if (parts.length > 2) return "0\na pull request is asked by its number, and main by its name, with at most a project after it";
+    if (parts.length == 2 && parts[1] != ORIGIN) {
+        auto origin = parts[1];
+        string at;
+        bool served;
+        if (held_ !is null)
+            synchronized (held_) {
+                foreach (o; others_)
+                    if (o.origin == origin) {
+                        served = true;
+                        at = o.path;
+                    }
+            }
+        if (!served) return ("0\nthe machine's pbt does not say this machine serves " ~ origin ~ ", so mycelia runs no pull request of it").idup;
+        if (at.length == 0) return ("0\nthe machine's pbt names no path for " ~ origin ~ " to stand at, so mycelia runs no pull request of it").idup;
+        auto n = pullSaid(asked);
+        auto toMain = asked == "main";
+        if (n == 0 && !toMain) return "0\na pull request is asked by its number, and main by its name";
+        try {
+            mkdirRecurse(at);
+            if (toMain) {
+                if (exists(pullFileAt(at))) remove(pullFileAt(at));
+            } else write(pullFileAt(at), n.to!string ~ "\n");
+        } catch (Exception e) {
+            return ("0\nwhat was asked could not be kept where the project stands: " ~ e.msg).idup;
+        }
+        auto what = toMain ? "main" : "pull request " ~ n.to!string;
+        said("mycelia: asked to run %.*s of %.*s\n", cast(int) what.length, what.ptr, cast(int) origin.length, origin.ptr);
+        atomicStore(now_, true);
+        return ("200\n" ~ origin ~ " follows " ~ what ~ " on this machine; mycelia runs says what that came to\n").idup;
+    }
     if (held_ is null || place_.length == 0) return "0\nthis mycelia puts nothing, so it runs no pull request";
     // 「[Fable 5.2] Asked on a machine that does not serve mycelia, nothing would come of it: said, not kept.」
     synchronized (held_) {

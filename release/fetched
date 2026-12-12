@@ -51,8 +51,10 @@ case "$runs" in
   *"runs Ground-Institute/mycelia $commit since "*" pid $pid from /tmp/fetched/kept/mycelia"*"what runs is the head of pull request $pull GitHub built, $commit"*) ;;
   *) echo "asked for pull request $pull, the mycelia started as $before (pid $pid) does not run its head $commit, fetched from GitHub" >&2; exit 1 ;;
 esac
-if ! grep -q -F "$commit put in place of $before, from built-pull-$pull" /tmp/fetched.log; then
-  echo "mycelia did not say what it put in place of what" >&2
+# 「[Fable 5.2] What it stood in place of is main's head where main's release names one: the mycelia」
+# 「[Fable 5.2] started here puts that by itself before it is asked for the pull request.」
+if ! grep -F "$commit put in place of " /tmp/fetched.log | grep -q -F ", from built-pull-$pull: mycelia $commit "; then
+  echo "mycelia did not say it put $commit from built-pull-$pull" >&2
   exit 1
 fi
 echo "from GitHub: mycelia $before, asked for pull request $pull, fetched its head $commit from built-pull-$pull, and runs as it in the same process ($pid)"
