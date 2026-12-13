@@ -103,15 +103,15 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Opus 5.5] A project names its services, each where it stands and the branches it follows:」
 
 ```
-project {
-  origin: "o/other"
+「[Opus 5.5] project {」
+  「[Opus 5.5] origin: "o/other"」
 
-  service devkq {
+  「[Opus 5.5] service devkq {」
     path: "/var/lib/devkq-tree"
     follows: ["dev-qpsk-stack"]
-  }
+  「[Opus 5.5] }」
 
-  service K {
+  「[Opus 5.5] service K {」
     path: "/var/lib/qntx-tree"
     follows: ["k-stack"]
     requires {
@@ -123,8 +123,8 @@ project {
         }
       }
     }
-  }
-}
+  「[Opus 5.5] }」
+「[Opus 5.5] }」
 ```
 
 「[Opus 5.5] A branch's trees stand on its own release, `built-<branch>`, laid out as」
