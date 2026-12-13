@@ -82,6 +82,14 @@ extern (C) int main() {
         assert(same(all[1].name, "K") && same(all[1].path, "/var/lib/qntx-tree") && all[1].follows == ["k-stack"]);
         assert(same(all[1].ranBy, "devkq") && same(all[1].healthGet, "/health"));
         assert(all[1].healthStatus == 200 && all[1].healthSeconds == 30);
+        assert(all[1].health && !all[0].health);
+
+        // 「[Opus 5.5] A requirement that says no health: ran is what stayed running.」
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n  service layedev {\n    path: \"/a\"\n  }\n"
+            ~ "  service T {\n    path: \"/b\"\n    requires {\n      service_ran_hash layedev {\n      }\n    }\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(all.length == 2 && same(all[1].ranBy, "layedev") && !all[1].health);
 
         // 「[Opus 5.5] A project that says serve and names no service is one that follows main.」
         put("s.pbt", "project {\n  origin: \"o/thing\"\n  path: \"/srv/thing\"\n  serve {\n  }\n}\n");

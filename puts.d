@@ -609,17 +609,25 @@ private void round() {
 // 「[Opus 5.5] the health the other asks, and written down as ran once it was so for as long.」
 private void noteHealthy(E)(const E e, const(E)[] all) {
     import said : said;
-    import stands : healthy, noteRan, ran, standing;
+    import stands : healthy, noteRan, ran, standing, STAYS, stays, WAITS;
     import std.format : format;
     if (e.path.length == 0 || e.name.length == 0) return;
     foreach (other; all) {
         if (other.origin != e.origin || other.ranBy != e.name) continue;
         auto commit = standing(e.path);
         if (commit.length == 0 || ran(e.path, commit).length) return;
-        auto status = other.healthStatus ? other.healthStatus : 200;
-        auto get = other.healthGet.length ? other.healthGet : "/";
-        auto why = healthy(e.path, commit, get, status, other.healthSeconds);
-        auto how = format("%s gave %d for %d s", get, status, other.healthSeconds);
+        string why, how;
+        if (other.health) {
+            auto status = other.healthStatus ? other.healthStatus : 200;
+            auto get = other.healthGet.length ? other.healthGet : "/";
+            why = healthy(e.path, commit, get, status, other.healthSeconds);
+            how = format("%s gave %d for %d s", get, status, other.healthSeconds);
+        } else {
+            // 「[Opus 5.5] With no health asked, it ran when what was started from its tree stayed.」
+            auto st = stays(e.path, commit, secondsNamed("MYCELIA_STAYS", STAYS), secondsNamed("MYCELIA_WAITS", WAITS));
+            why = st.stayed ? null : st.why;
+            how = format("pid %d stayed", st.pid);
+        }
         if (why is null) {
             noteRan(e.path, commit, how);
             auto said_ = format("%s %s ran %s: %s; %s may have it", e.origin, e.name, commit, how, other.name);

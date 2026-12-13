@@ -23,6 +23,8 @@ struct Entry {
     string[] follows;
     // 「[Opus 5.5] The service whose having run a commit is required before it is put here.」
     string ranBy;
+    // 「[Opus 5.5] Whether the requirement says a health; without one, ran is what stayed running.」
+    bool health;
     string healthGet;
     int healthStatus;
     int healthSeconds;
@@ -77,6 +79,7 @@ Entry[] entriesIn(const(char)* dir, ref Followed f, ref Entry mine, ref SacredEr
             if (e.follows.length == 0) e.follows = ["main"];
             if (sv.requires.present) {
                 e.ranBy = sv.requires.ranBy.idup;
+                e.health = sv.requires.health.present;
                 e.healthGet = sv.requires.health.get.idup;
                 e.healthStatus = sv.requires.health.status;
                 e.healthSeconds = sv.requires.health.seconds;
