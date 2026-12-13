@@ -30,6 +30,7 @@ extern (C) struct MachineRead {
     ulong waitedMemoryAll;
     ulong waitedDisk;
     ulong waitedDiskAll;
+    ulong memAvailable;
 }
 
 extern (C) @nogc nothrow {
@@ -57,6 +58,7 @@ enum Unread : uint {
     charger = 1024,
     battery = 2048,
     waited = 4096,
+    available = 8192,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -76,6 +78,10 @@ struct Machine {
     // 「[Fable 5.2] memory is, as it says it.」
     ulong memFree;
     long memPressure;
+    // "2 isn’t based on anything when we upgrade the node"
+    // 「[Opus 5.5] Bytes the kernel can give without swapping: what is free and the cache it can」
+    // 「[Opus 5.5] take back. What fits on the machine is said by this, as free counts the cache used.」
+    ulong memAvailable;
     // 「[Fable 5.2] Bytes of swap in use, and pages swapped out a second.」
     ulong swapUsed;
     double swapOutRate = NO_RATE;
@@ -156,6 +162,7 @@ Machine readingOf(ref const Machine was, bool hadBefore, ref const MachineRead b
     m.load = got.load;
     m.memFree = got.memFree;
     m.memPressure = got.memPressure;
+    m.memAvailable = got.memAvailable;
     m.swapUsed = got.swapUsed;
     if (!hadBefore) return m;
     bool both(uint part) { return !(unread & part) && !(beforeUnread & part); }
@@ -211,6 +218,7 @@ size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
     if (m.waitingDisk != NO_RATE) put("waiting_disk %.4f\n", m.waitingDisk);
     if (m.waitingDiskAll != NO_RATE) put("waiting_disk_all %.4f\n", m.waitingDiskAll);
     if (given(Unread.memory)) putLong("mem_free %lld\n", m.memFree);
+    if (given(Unread.available)) putLong("mem_available %lld\n", m.memAvailable);
     if (given(Unread.pressure)) putLong("mem_pressure %lld\n", m.memPressure);
     if (given(Unread.swap)) putLong("swap_used %lld\n", m.swapUsed);
     if (m.swapOutRate != NO_RATE) put("swap_out_rate %.1f\n", m.swapOutRate);

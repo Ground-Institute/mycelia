@@ -38,10 +38,11 @@ struct machine_read {
     unsigned long long waited_memory_all;
     unsigned long long waited_disk;
     unsigned long long waited_disk_all;
+    unsigned long long mem_available;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096, NO_AVAILABLE = 8192 };
 
 // 「[Fable 5.2] The bytes every disk read and wrote since boot (IOBlockStorageDriver's Statistics).」
 static int disks(unsigned long long *read, unsigned long long *written) {
@@ -130,7 +131,9 @@ int machine_read(struct machine_read *into) {
     // 「[Fable 5.2] ri_runnable_time) for the processes this user may read, 390 of the 600 on l」
     // 「[Fable 5.2] on 2026-12-12, and loses it with each process that ends; for the machine it」
     // 「[Fable 5.2] gives none, so that part is said unread, not made up.」
-    int unread = NO_WAITED;
+    // 「[Opus 5.5] What memory the kernel could give without swapping is Linux's MemAvailable;」
+    // 「[Opus 5.5] the Mac's kernel says no such number, so that part is said unread, not made up.」
+    int unread = NO_WAITED | NO_AVAILABLE;
     *into = (struct machine_read) { 0 };
 
     double loads[3];
