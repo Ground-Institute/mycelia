@@ -21,7 +21,7 @@ else
 # "so, why would the part that asks the node, not be able to be its own tiny binary"
 # "its not even like it needs to be -betterC"
 # 「[Fable 5.2] D whole, with its runtime: the modules below and what they link.」
-SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d backlog.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
+SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
           http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d released.d pbt/read.d pbt/common.d pbt/said.d
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
@@ -104,6 +104,7 @@ test: $(MACHINE) machine_weight.o
 	ldc2 -c -od=$(TEST_OUT) -I=. mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d mycelia_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. etcd.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d etcd_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. backlog.d backlog_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. deploys.d etcd.d deploys_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. pushed.d lasts.d probe.d qntx.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d pushed_test.d
 	ldc2 -of=$(TEST_OUT)/named-test -I=. named.d named_test.d
 	$(TEST_OUT)/named-test
@@ -125,6 +126,8 @@ test: $(MACHINE) machine_weight.o
 	ldc2 -c -od=$(TEST_OUT) -I=. app.d app_test.d
 	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. puts.d app.d stands.d seal.d tree.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-run-test
+	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. puts.d app.d stands.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	$(TEST_OUT)/puts-deploy-test
 	ldc2 -of=$(TEST_OUT)/tree-run-test -I=. tree.d tree_run_test.d -L-lz
 	$(TEST_OUT)/tree-run-test
 	ldc2 -of=$(TEST_OUT)/seal-run-test -I=. seal.d seal_run_test.d -L-lsodium
@@ -133,6 +136,8 @@ test: $(MACHINE) machine_weight.o
 	$(TEST_OUT)/stands-run-test
 	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh backlog_run_test.sh $(TEST_OUT)/backlog-run-test
+	ldc2 -of=$(TEST_OUT)/deploys-run-test -I=. $(filter-out bin/mycelia.d,$(SOURCES)) deploys_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	sh deploys_run_test.sh $(TEST_OUT)/deploys-run-test
 
 # The app lives under PREFIX/lib, and ~/.local/bin/mycelia points into it,
 # which is what launchd and systemd run. Renamed into place, never copied over

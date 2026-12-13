@@ -571,7 +571,8 @@ private void round() {
             pull = pullKept();
             auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_);
             auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch);
-            if (pull > 0 && o.came == Came.unasked && o.gone) {
+            auto waited = pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFile()) : 0;
+            if (pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
                 // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
                 import std.conv : to;
                 import std.file : remove;
@@ -586,6 +587,10 @@ private void round() {
                 o = putHead(where, ORIGIN, RELEASED, place_, 0, branch);
             }
             line = lineOf(ORIGIN, RELEASED, o, pull, branch);
+            if (waited) {
+                import std.conv : to;
+                line ~= "; pull request " ~ pull.to!string ~ " holds no builds yet, and is waited for until " ~ clockOf(waited);
+            }
             if (o.came == Came.put) {
                 line ~= "; mycelia starts again as it";
                 atomicStore(again_, true);
@@ -687,7 +692,8 @@ private Stood putOther(E)(const E e, const(E)[] all) {
         }
         auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/");
         auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed);
-        if (s.pull > 0 && o.came == Came.unasked && o.gone) {
+        auto waited = s.pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFileAt(path)) : 0;
+        if (s.pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
             // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
             import std.file : remove;
             try {
@@ -701,6 +707,7 @@ private Stood putOther(E)(const E e, const(E)[] all) {
             o = putTree(where, origin, path, 0, letBe, branch, allowed);
         }
         s.line = (e.name.length ? e.name ~ " of " : "") ~ treeLine(origin, path, o, s.pull, branch);
+        if (waited) s.line ~= "; pull request " ~ s.pull.to!string ~ " holds no builds yet, and is waited for until " ~ clockOf(waited);
         if (o.came == Came.put) {
             auto ended = endBefore(path, o.head);
             if (ended.ended) s.line ~= "; " ~ ended.ended.to!string ~ " of what ran from the tree before asked to end";
@@ -789,7 +796,6 @@ string runsNow() {
     synchronized (held_) follows = follows_;
     return runsOf(ORIGIN, RELEASED, startedAt_, getpid(), place_, askedAt, line, lines, pull, follows);
 }
-
 // "and Agents cannot go around Mycelia's production workload, unless they do it via it."
 // 「[Fable 5.2] What the socket answers for `pull`: a number, and mycelia runs that pull」
 // 「[Fable 5.2] request's head from now on; `main`, and it follows main again. It is asked for」
@@ -797,13 +803,9 @@ string runsNow() {
 // 「[Fable 5.2] A project named after it is the project asked for: one the machine serves, at」
 // 「[Fable 5.2] the path it stands at. With none named it is mycelia itself.」
 string pullNow(const(char)[] words) {
-    import core.atomic : atomicStore;
     import serves : ORIGIN;
     import std.array : split;
-    import std.conv : to;
-    import std.file : exists, mkdirRecurse, remove, write;
     import std.string : strip;
-    import said : said;
     auto parts = words.strip.split;
     const(char)[] asked = parts.length ? parts[0] : null;
     if (parts.length > 2) return "0\na pull request is asked by its number, and main by its name, with at most a project after it";
@@ -811,62 +813,196 @@ string pullNow(const(char)[] words) {
         // 「[Opus 5.5] A project, or one service of it by its name: a project of two services is」
         // 「[Opus 5.5] asked by the name of the one meant.」
         auto origin = parts[1];
-        string at;
-        string[] named;
-        bool served;
+        Stood[] named;
         if (held_ !is null)
             synchronized (held_) {
                 foreach (o; others_)
-                    if (o.origin == origin || (o.name.length && o.name == origin)) {
-                        served = true;
-                        at = o.path;
-                        named ~= o.name.length ? o.name : o.origin;
-                    }
+                    if (o.origin == origin || (o.name.length && o.name == origin)) named ~= o;
             }
         if (named.length > 1) {
+            string[] names;
+            foreach (o; named) names ~= o.name.length ? o.name : o.origin;
             import std.array : join;
-            return ("0\n" ~ origin ~ " is more than one service on this machine: " ~ named.join(", ") ~ "; name the one meant").idup;
+            return ("0\n" ~ origin ~ " is more than one service on this machine: " ~ names.join(", ") ~ "; name the one meant").idup;
         }
-        if (!served) return ("0\nthe machine's pbt does not say this machine serves " ~ origin ~ ", so mycelia runs no pull request of it").idup;
-        if (at.length == 0) return ("0\nthe machine's pbt names no path for " ~ origin ~ " to stand at, so mycelia runs no pull request of it").idup;
-        auto n = pullSaid(asked);
-        auto toMain = asked == "main";
-        if (n == 0 && !toMain) return "0\na pull request is asked by its number, and main by its name";
-        try {
-            mkdirRecurse(at);
-            if (toMain) {
-                if (exists(pullFileAt(at))) remove(pullFileAt(at));
-            } else write(pullFileAt(at), n.to!string ~ "\n");
-        } catch (Exception e) {
-            return ("0\nwhat was asked could not be kept where the project stands: " ~ e.msg).idup;
-        }
-        auto what = toMain ? "main" : "pull request " ~ n.to!string;
-        said("mycelia: asked to run %.*s of %.*s\n", cast(int) what.length, what.ptr, cast(int) origin.length, origin.ptr);
-        synchronized (held_) {
-            askedFor_ ~= at;
-        }
-        atomicStore(now_, true);
-        return ("200\n" ~ origin ~ " follows " ~ what ~ " on this machine; mycelia runs says what that came to\n").idup;
+        if (named.length == 0) return ("0\nthe machine's pbt does not say this machine serves " ~ origin ~ ", so mycelia runs no pull request of it").idup;
+        return pullOther(asked, named[0]);
     }
+    return pullSelf(asked);
+}
+
+// "really make sure this is good and dependable"
+// 「[Opus 5.5] A pull request with no builds is one whose release went when it closed, or one」
+// 「[Opus 5.5] whose builds are not made yet: asked just after a push, they are still being built.」
+// 「[Opus 5.5] For an hour after it was asked it is waited for; after that, it is over.」
+enum PULL_WAITS = 3600;
+
+// 「[Opus 5.5] Until when the pull request kept in `file` is waited for: the time it was asked,」
+// 「[Opus 5.5] an hour on. 0 once that is past, or where its time is not read.」
+long waitedUntil(string file) {
+    import core.stdc.time : time;
+    import std.file : timeLastModified;
+    try {
+        auto until = timeLastModified(file).toUnixTime + secondsNamed("MYCELIA_PULL_WAITS", PULL_WAITS);
+        return until > cast(long) time(null) ? until : 0;
+    } catch (Exception) {
+        return 0;
+    }
+}
+
+// 「[Opus 5.5] A time, as UTC to the minute.」
+string clockOf(long at) {
+    import core.stdc.time : gmtime, strftime, time_t, tm;
+    char[32] b = 0;
+    time_t t = cast(time_t) at;
+    auto n = strftime(b.ptr, b.length, "%Y-%m-%d %H:%MZ", gmtime(&t));
+    return b[0 .. n].idup;
+}
+
+// 「[Opus 5.5] What is kept as asked is written beside and renamed into place, so the round that」
+// 「[Opus 5.5] reads it never reads half of it. Its time is when it was asked.」
+private void keepAsked(string file, long n) {
+    import std.conv : to;
+    import std.file : exists, remove, rename, write;
+    if (n == 0) {
+        if (exists(file)) remove(file);
+        return;
+    }
+    auto beside = file ~ ".asking";
+    write(beside, n.to!string ~ "\n");
+    rename(beside, file);
+}
+
+// 「[Opus 5.5] A pull request of a project another runs here, or main: kept where it stands.」
+private string pullOther(const(char)[] asked, Stood o) {
+    import core.atomic : atomicStore;
+    import std.file : mkdirRecurse;
+    import said : said;
+    if (o.path.length == 0) return ("0\nthe machine's pbt names no path for " ~ o.origin ~ " to stand at, so mycelia runs no pull request of it").idup;
+    auto n = pullSaid(asked);
+    auto toMain = asked == "main";
+    if (n == 0 && !toMain) return "0\na pull request is asked by its number, and main by its name";
+    try {
+        mkdirRecurse(o.path);
+        keepAsked(pullFileAt(o.path), n);
+    } catch (Exception e) {
+        return ("0\nwhat was asked could not be kept where the project stands: " ~ e.msg).idup;
+    }
+    import std.conv : to;
+    auto which = o.name.length ? o.origin ~ " as " ~ o.name : o.origin;
+    // 「[Opus 5.5] main is what its pbt follows, which is not always main.」
+    auto what = toMain ? "what its pbt follows again (" ~ o.follows ~ ")" : "pull request " ~ n.to!string;
+    said("mycelia: asked to run %.*s of %.*s\n", cast(int) what.length, what.ptr, cast(int) which.length, which.ptr);
+    synchronized (held_) {
+        askedFor_ ~= o.path;
+    }
+    atomicStore(now_, true);
+    return ("200\n" ~ which ~ " follows " ~ what ~ " on this machine; mycelia runs says what that came to\n").idup;
+}
+
+// 「[Opus 5.5] A pull request of mycelia itself, or main: kept beside what runs.」
+private string pullSelf(const(char)[] asked) {
+    import core.atomic : atomicStore;
+    import std.string : strip;
+    import serves : ORIGIN;
+    import said : said;
     if (held_ is null || place_.length == 0) return "0\nthis mycelia puts nothing, so it runs no pull request";
     // 「[Fable 5.2] Asked on a machine that does not serve mycelia, nothing would come of it: said, not kept.」
+    string follows;
     synchronized (held_) {
         if (askedAt_ != 0 && !serves_)
             return ("0\nmycelia puts nothing on this machine, so it runs no pull request: " ~ line_).idup;
+        follows = follows_;
     }
     auto pull = pullSaid(asked);
     auto main = asked.strip == "main";
     if (pull == 0 && !main)
         return "0\na pull request is asked by its number, and main by its name";
     try {
-        if (main) {
-            if (exists(pullFile())) remove(pullFile());
-        } else write(pullFile(), pull.to!string ~ "\n");
+        keepAsked(pullFile(), main ? 0 : pull);
     } catch (Exception e) {
         return ("0\nwhat was asked could not be kept beside what runs: " ~ e.msg).idup;
     }
-    auto follows = main ? "main" : "pull request " ~ pull.to!string;
-    said("mycelia: asked to run %.*s of %.*s\n", cast(int) follows.length, follows.ptr, cast(int) ORIGIN.length, ORIGIN.ptr);
+    import std.conv : to;
+    auto what = main ? "what its pbt follows again (" ~ follows ~ ")" : "pull request " ~ pull.to!string;
+    said("mycelia: asked to run %.*s of %.*s\n", cast(int) what.length, what.ptr, cast(int) ORIGIN.length, ORIGIN.ptr);
     atomicStore(now_, true);
-    return ("200\n" ~ ORIGIN ~ " follows " ~ follows ~ " on this machine; mycelia runs says what that came to\n").idup;
+    return ("200\n" ~ ORIGIN ~ " follows " ~ what ~ " on this machine; mycelia runs says what that came to\n").idup;
+}
+
+// 「[Opus 5.5] For the test of what is asked of puts (puts_deploy_test.d): what a round would hold,」
+// 「[Opus 5.5] held without one. Built only into that test.」
+version (PutsHeld) {
+    void holdAsRound(string place, bool serves, string follows) {
+        import core.stdc.time : time;
+        if (held_ is null) held_ = new Object;
+        synchronized (held_) {
+            place_ = place;
+            serves_ = serves;
+            follows_ = follows;
+            askedAt_ = cast(long) time(null);
+        }
+    }
+
+    void holdOther(string origin, string name, string path, string follows) {
+        if (held_ is null) held_ = new Object;
+        Stood s;
+        s.origin = origin;
+        s.name = name;
+        s.path = path;
+        s.follows = follows;
+        synchronized (held_) others_ ~= s;
+    }
+}
+
+// "and why not have something like dq {node} {project} {PR}"
+// 「[Opus 5.5] Whether the first round is over: until it is, what this machine serves is not」
+// 「[Opus 5.5] known, and a deploy asked of it would be refused for that alone (deploys.d).」
+bool ready() {
+    if (held_ is null) return false;
+    synchronized (held_) return askedAt_ != 0;
+}
+
+// 「[Opus 5.5] The names the pbt gives the services this machine runs of other projects.」
+string[] placesNamed() {
+    string[] names;
+    if (held_ is null) return names;
+    synchronized (held_) {
+        foreach (o; others_) {
+            if (o.name.length == 0) continue;
+            bool had;
+            foreach (n; names) if (n == o.name) had = true;
+            if (!had) names ~= o.name;
+        }
+    }
+    return names;
+}
+
+// 「[Opus 5.5] A deploy asked of `place` on this machine, whose own name is `machine`: `place`」
+// 「[Opus 5.5] is the name of the project's service here, or the machine's name where the project」
+// 「[Opus 5.5] stands here once. A project is named as GitHub names it, whatever its case. What」
+// 「[Opus 5.5] the first word of the answer says: 200 and what is done, or 0 and why nothing is.」
+string deployNow(const(char)[] asked, const(char)[] origin, const(char)[] place, const(char)[] machine) {
+    import serves : ORIGIN;
+    import std.uni : sicmp;
+    if (held_ is null) return "0\nthis mycelia puts nothing";
+    if (sicmp(origin, ORIGIN) == 0) {
+        if (place != machine)
+            return ("0\nmycelia is asked of this machine by its name, " ~ machine ~ ", not " ~ place).idup;
+        return pullSelf(asked);
+    }
+    Stood[] of;
+    synchronized (held_) {
+        foreach (o; others_)
+            if (sicmp(o.origin, origin) == 0) of ~= o;
+    }
+    if (of.length == 0)
+        return ("0\nthe machine's pbt does not say this machine serves " ~ origin ~ ", so mycelia runs no pull request of it").idup;
+    foreach (o; of)
+        if (o.name == place) return pullOther(asked, o);
+    if (place == machine && of.length == 1) return pullOther(asked, of[0]);
+    string[] names;
+    foreach (o; of) names ~= o.name.length ? o.name : "a service with no name";
+    import std.array : join;
+    return ("0\n" ~ origin ~ " runs on this machine as " ~ names.join(", ") ~ ", and none of them is " ~ place).idup;
 }
