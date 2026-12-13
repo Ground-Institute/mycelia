@@ -569,7 +569,8 @@ private void round() {
             serves = true;
             auto where = whereNamed(environment.get("MYCELIA_BUILDS", ""));
             pull = pullKept();
-            auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_);
+            string passed;
+            auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_, passed);
             auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch);
             auto waited = pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFile()) : 0;
             if (pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
@@ -583,11 +584,12 @@ private void round() {
                 said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; %.*s is followed again\n",
                     cast(int) ORIGIN.length, ORIGIN.ptr, pull, cast(int) follows.length, follows.ptr);
                 pull = 0;
-                branch = newestOf(where, ORIGIN, mine.follows, place_);
+                branch = newestOf(where, ORIGIN, mine.follows, place_, passed);
                 o = putHead(where, ORIGIN, RELEASED, place_, 0, branch);
             }
             if (pull > 0 && (o.came == Came.put || o.came == Came.same)) builtHere(pullFile());
             line = lineOf(ORIGIN, RELEASED, o, pull, branch);
+            if (passed.length) line ~= "; followed with no build to stand: " ~ passed;
             if (waited) {
                 import std.conv : to;
                 line ~= "; pull request " ~ pull.to!string ~ " holds no builds yet, and is waited for until " ~ clockOf(waited);
@@ -691,7 +693,8 @@ private Stood putOther(E)(const E e, const(E)[] all) {
                 return ran(by, commit).length ? null : e.ranBy ~ " has not run it as " ~ e.name ~ " requires";
             };
         }
-        auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/");
+        string passed;
+        auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", passed);
         auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed);
         auto waited = s.pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFileAt(path)) : 0;
         if (s.pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
@@ -704,11 +707,14 @@ private Stood putOther(E)(const E e, const(E)[] all) {
             said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; %.*s is followed again\n",
                 cast(int) origin.length, origin.ptr, s.pull, cast(int) s.follows.length, s.follows.ptr);
             s.pull = 0;
-            branch = newestOf(where, origin, e.follows, path ~ "/");
+            branch = newestOf(where, origin, e.follows, path ~ "/", passed);
             o = putTree(where, origin, path, 0, letBe, branch, allowed);
         }
         if (s.pull > 0 && (o.came == Came.put || o.came == Came.same)) builtHere(pullFileAt(path));
         s.line = (e.name.length ? e.name ~ " of " : "") ~ treeLine(origin, path, o, s.pull, branch);
+        // "Mycelia just needs to be honest about why its not doing something (yet) and how long it takes and what is still in progrss"
+        // 「[Opus 5.5] A branch followed that has no build is said on the line, where it was silent.」
+        if (passed.length) s.line ~= "; followed with no build to stand: " ~ passed;
         if (waited) s.line ~= "; pull request " ~ s.pull.to!string ~ " holds no builds yet, and is waited for until " ~ clockOf(waited);
         if (o.came == Came.put) {
             auto ended = endBefore(path, o.head);
