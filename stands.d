@@ -45,10 +45,10 @@ string sealedOf(const(char)[] origin) {
     return (origin ~ "-sealed").idup;
 }
 
-// 「[Opus 5.5] A commit's sealed tree, for this machine: its tree's name, sealed, on built-main」
-// 「[Opus 5.5] of the repository beside the project.」
-string sealedTreeUrl(const Where where, const(char)[] origin, const(char)[] commit) {
-    return (where.builds ~ "/" ~ sealedOf(origin) ~ "/releases/download/" ~ releaseOf(0) ~ "/" ~ treeOf(origin, commit)
+// 「[Opus 5.5] A commit's sealed tree, for this machine: its tree's name, sealed, on the same」
+// 「[Opus 5.5] release of the repository beside the project, built-main or built-pull-<number>.」
+string sealedTreeUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0) {
+    return (where.builds ~ "/" ~ sealedOf(origin) ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ treeOf(origin, commit)
         ~ ".sealed").idup;
 }
 
@@ -106,9 +106,11 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
     // 「[Opus 5.5] where they stand sealed for the machines that serve it (seal.d).」
     bool sealed;
     auto from = origin.idup;
-    if (pull == 0 && asked.code == 0 && asked.status == 404) {
+    // 「[Opus 5.5] A pull request of a private project stands sealed as main does, on its own」
+    // 「[Opus 5.5] built-pull-<number> beside it.」
+    if (asked.code == 0 && asked.status == 404) {
         auto beside = sealedOf(origin);
-        auto again = httpGetToFile(headUrl(where, beside, 0), null, headFile.toStringz, 20, where.protocols, true);
+        auto again = httpGetToFile(headUrl(where, beside, pull), null, headFile.toStringz, 20, where.protocols, true);
         if (again.code == 0 && (again.status == 200 || again.status == 0)) {
             asked = again;
             sealed = true;
@@ -168,7 +170,7 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         }
     }
     drop();
-    auto url = sealed ? sealedTreeUrl(where, origin, o.head) : treeUrl(where, origin, o.head, pull);
+    auto url = sealed ? sealedTreeUrl(where, origin, o.head, pull) : treeUrl(where, origin, o.head, pull);
     auto got = httpGetToFile(url, null, archive.toStringz, 600, where.protocols, true);
     if (got.code == -1) {
         o.came = Came.unwritten;
