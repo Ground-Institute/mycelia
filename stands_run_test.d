@@ -18,6 +18,12 @@ enum LAST = "4444444444444444444444444444444444444444";
 
 static assert(treeOf(ORIGIN, HEAD) == "other-" ~ puts.ARCH ~ "-" ~ puts.OS ~ "-" ~ HEAD ~ ".tar.gz");
 static assert(commitUnder("/srv/other/", "/srv/other/" ~ HEAD ~ "/bin/other") == HEAD);
+// 「[Opus 5.5] A private project's tree stands sealed beside it, on main's release or a pull request's.」
+static assert(sealedOf(ORIGIN) == "o/other-sealed");
+static assert(sealedTreeUrl(puts.Where.init, ORIGIN, HEAD)
+    == "https://github.com/o/other-sealed/releases/download/built-main/" ~ treeOf(ORIGIN, HEAD) ~ ".sealed");
+static assert(sealedTreeUrl(puts.Where.init, ORIGIN, HEAD, 7)
+    == "https://github.com/o/other-sealed/releases/download/built-pull-7/" ~ treeOf(ORIGIN, HEAD) ~ ".sealed");
 static assert(commitUnder("/srv/other/", "/srv/other/current/bin/other") is null);
 static assert(commitUnder("/srv/other/", "/srv/elsewhere/" ~ HEAD ~ "/x") is null);
 static assert(commitUnder("/srv/other/", "/srv/other/" ~ HEAD) is null);
