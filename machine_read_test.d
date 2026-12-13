@@ -100,7 +100,8 @@ version (OSX) {
         MachineRead before, after;
 
         // 「[Fable 5.2] How long work waited is Linux's kernel's to say; the Mac's gives none for the machine.」
-        check(machine_read(&before) == Unread.waited, "every part but how long work waited was read", 0, 0, 0);
+        // 「[Opus 5.5] Nor what memory it could give without swapping, which Linux's MemAvailable says.」
+        check(machine_read(&before) == (Unread.waited | Unread.available), "every part but how long work waited and the memory available was read", 0, 0, 0);
 
         printed("/usr/sbin/sysctl -n vm.loadavg", out_[]);
         machine_read(&after);
@@ -149,7 +150,7 @@ version (OSX) {
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[1], sawOut[1]);
             usleep(1_000_000);
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[2], sawOut[2]);
-            check(machine_read(&after) == Unread.waited, "the net was read", 0, 0, 0);
+            check(machine_read(&after) == (Unread.waited | Unread.available), "the net was read", 0, 0, 0);
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[3], sawOut[3]);
             enum rounding = 64 * 1024.0;
             check(sawIn[2] - sawIn[1] - rounding <= after.netIn - before.netIn && after.netIn - before.netIn <= sawIn[3] - sawIn[0] + rounding,
@@ -297,6 +298,9 @@ version (OSX) {
         // 「[Fable 5.2] free -b: on Mem:, total, used, free; on Swap:, total, used.」
         near("memory free, MiB", before.memFree / 1048576.0, after.memFree / 1048576.0, nthAfter(out_.ptr, "Mem:", 3) / 1048576.0,
             most(32, 2 * apart(before.memFree / 1048576.0, after.memFree / 1048576.0)));
+        // 「[Opus 5.5] On Mem:, after shared and buff/cache, available: MemAvailable, as free reads it.」
+        near("memory available, MiB", before.memAvailable / 1048576.0, after.memAvailable / 1048576.0, nthAfter(out_.ptr, "Mem:", 6) / 1048576.0,
+            most(32, 2 * apart(before.memAvailable / 1048576.0, after.memAvailable / 1048576.0)));
         near("swap in use, MiB", before.swapUsed / 1048576.0, after.swapUsed / 1048576.0, nthAfter(out_.ptr, "Swap:", 2) / 1048576.0,
             most(1, 2 * apart(before.swapUsed / 1048576.0, after.swapUsed / 1048576.0)));
 
@@ -458,11 +462,31 @@ void waitingSaid() {
         "how long work waited is said", 0, 0, 0);
 }
 
+// "2 isn’t based on anything when we upgrade the node"
+// 「[Opus 5.5] As the socket answers `machine`: the memory available after the memory free, and」
+// 「[Opus 5.5] nothing where the kernel gave none, as on a Mac.」
+void availableSaid() {
+    char[1024] dest = 0;
+    Machine m;
+    m.at = 1_800_000_000;
+    m.unread = Unread.available;
+    m.memFree = 105 << 20;
+    m.memAvailable = 521 << 20;
+    auto n = saidInto(m, dest[]);
+    dest[n < dest.length ? n : dest.length - 1] = 0;
+    check(strstr(dest.ptr, "mem_available") is null, "no memory available is said where none was read", 0, 0, 0);
+    m.unread = 0;
+    n = saidInto(m, dest[]);
+    dest[n < dest.length ? n : dest.length - 1] = 0;
+    check(strstr(dest.ptr, "mem_free 110100480\nmem_available 546308096\n") !is null, "the memory available is said after the memory free", 0, 0, 0);
+}
+
 extern (C) int main() {
     auto home = getenv("HOME");
     if (home is null) { printf("FAIL no HOME\n"); return 1; }
     against(home);
     waitingSaid();
+    availableSaid();
 
     // 「[Fable 5.2] Two beats: the second holds the rates.」
     import core.sys.posix.unistd : usleep;
@@ -476,7 +500,7 @@ extern (C) int main() {
     {
         // 「[Fable 5.2] Every part on a Mac; on Linux every part but the pressure, which its kernel gives no level of.」
         // 「[Opus 5.5] and whether the person is there, which Linux's kernel keeps nothing of.」
-        version (OSX) uint expected = Unread.waited;
+        version (OSX) uint expected = Unread.waited | Unread.available;
         else uint expected = Unread.pressure | Unread.away | (waitedKept() ? 0 : Unread.waited);
         // 「[Opus 5.5] A machine with no battery and no charger to name, as CI's runners, has none」
         // 「[Opus 5.5] to read: that is the machine's, not a part its kernel did not give.」

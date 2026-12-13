@@ -21,6 +21,7 @@ private MachineRead read(ulong swapOuts, ulong diskRead, ulong diskWritten, ulon
     MachineRead r;
     r.load = 3.5;
     r.memFree = 64 << 20;
+    r.memAvailable = 300 << 20;
     r.memPressure = 2;
     r.swapUsed = 9UL << 30;
     r.swapOuts = swapOuts;
@@ -40,6 +41,7 @@ enum first = () {
 }();
 static assert(first.at == 1_800_000_000);
 static assert(first.load == 3.5 && first.memFree == 64 << 20 && first.memPressure == 2 && first.swapUsed == 9UL << 30);
+static assert(first.memAvailable == 300 << 20, "the memory available is held as it was read");
 static assert(first.swapOutRate == NO_RATE && first.diskReadRate == NO_RATE && first.netInRate == NO_RATE);
 
 // 「[Fable 5.2] The second, five seconds on, says each rate from the two.」

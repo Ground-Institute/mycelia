@@ -36,10 +36,11 @@ struct machine_read {
     unsigned long long waited_memory_all;
     unsigned long long waited_disk;
     unsigned long long waited_disk_all;
+    unsigned long long mem_available;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096, NO_AVAILABLE = 8192 };
 
 // 「[Fable 5.2] A file of the kernel's, whole, zero-terminated. Its length; -1 when it did not」
 // 「[Fable 5.2] open, did not read, or is longer than `into`: a part of it is no reading.」
@@ -241,14 +242,18 @@ int machine_read(struct machine_read *into) {
     else unread |= NO_LOAD;
 
     static char text[32768];
-    unsigned long long free_kib = 0, swap_kib = 0, swap_free_kib = 0;
+    unsigned long long free_kib = 0, available_kib = 0, swap_kib = 0, swap_free_kib = 0;
     if (whole("/proc/meminfo", text, sizeof text) >= 0) {
         if (named(text, "MemFree:", &free_kib) == 0) into->mem_free = free_kib * 1024;
         else unread |= NO_MEMORY;
+        // 「[Opus 5.5] What the kernel can give without swapping: free, and the cache it can take back.」
+        // 「[Opus 5.5] On q on 2026-12-13 04:30, MemFree said 105 MB and MemAvailable 521 MB.」
+        if (named(text, "MemAvailable:", &available_kib) == 0) into->mem_available = available_kib * 1024;
+        else unread |= NO_AVAILABLE;
         if (named(text, "SwapTotal:", &swap_kib) == 0 && named(text, "SwapFree:", &swap_free_kib) == 0 && swap_kib >= swap_free_kib)
             into->swap_used = (swap_kib - swap_free_kib) * 1024;
         else unread |= NO_SWAP;
-    } else unread |= NO_MEMORY | NO_SWAP;
+    } else unread |= NO_MEMORY | NO_SWAP | NO_AVAILABLE;
 
     // 「[Fable 5.2] Pages swapped out since boot. They are read with the memory on the Mac, so」
     // 「[Fable 5.2] without them the memory is said unread here too.」
