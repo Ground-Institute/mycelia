@@ -96,6 +96,17 @@ int main() {
     check(waitedUntil(root ~ "/layedev/.pull") == 0, "asked two hours ago, it is not waited for");
     check(waitedUntil(root ~ "/none/.pull") == 0, "and what was never asked is not");
     check(clockOf(0) == "1970-01-01 00:00Z", "a time is said in UTC, to the minute");
+    said = pullNow("9 layedev");
+    check(waitedUntil(root ~ "/layedev/.pull") > now, "asked again, it is waited for again");
+    builtHere(root ~ "/layedev/.pull");
+    check(waitedUntil(root ~ "/layedev/.pull") == 0 && readText(root ~ "/layedev/.pull") == "9\n",
+        "once a build of it was put, it is not waited for, and is still what is asked");
+    said = pullNow("9 layedev");
+    check(waitedUntil(root ~ "/layedev/.pull") == 0, "asked again for what was put, it is still not waited for: as a closed one's release is gone, main is followed again");
+    said = pullNow("10 layedev");
+    check(waitedUntil(root ~ "/layedev/.pull") > now && readText(root ~ "/layedev/.pull") == "10\n", "another pull request asked is waited for");
+    builtHere(root ~ "/none/.pull");
+    check(!exists(root ~ "/none/.pull"), "and what was never asked is left unasked");
 
     writefln("puts deploy: %d failed", failed);
     return failed ? 1 : 0;

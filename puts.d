@@ -586,6 +586,7 @@ private void round() {
                 branch = newestOf(where, ORIGIN, mine.follows, place_);
                 o = putHead(where, ORIGIN, RELEASED, place_, 0, branch);
             }
+            if (pull > 0 && (o.came == Came.put || o.came == Came.same)) builtHere(pullFile());
             line = lineOf(ORIGIN, RELEASED, o, pull, branch);
             if (waited) {
                 import std.conv : to;
@@ -706,6 +707,7 @@ private Stood putOther(E)(const E e, const(E)[] all) {
             branch = newestOf(where, origin, e.follows, path ~ "/");
             o = putTree(where, origin, path, 0, letBe, branch, allowed);
         }
+        if (s.pull > 0 && (o.came == Came.put || o.came == Came.same)) builtHere(pullFileAt(path));
         s.line = (e.name.length ? e.name ~ " of " : "") ~ treeLine(origin, path, o, s.pull, branch);
         if (waited) s.line ~= "; pull request " ~ s.pull.to!string ~ " holds no builds yet, and is waited for until " ~ clockOf(waited);
         if (o.came == Came.put) {
@@ -834,11 +836,13 @@ string pullNow(const(char)[] words) {
 // "really make sure this is good and dependable"
 // 「[Opus 5.5] A pull request with no builds is one whose release went when it closed, or one」
 // 「[Opus 5.5] whose builds are not made yet: asked just after a push, they are still being built.」
-// 「[Opus 5.5] For an hour after it was asked it is waited for; after that, it is over.」
+// 「[Opus 5.5] Until a build of it is put here, it is waited for, an hour after it was asked at」
+// 「[Opus 5.5] most. Once one was put, a release that is gone is one that closed.」
 enum PULL_WAITS = 3600;
 
 // 「[Opus 5.5] Until when the pull request kept in `file` is waited for: the time it was asked,」
-// 「[Opus 5.5] an hour on. 0 once that is past, or where its time is not read.」
+// 「[Opus 5.5] an hour on. 0 once that is past, once a build of it was put (builtHere), or where」
+// 「[Opus 5.5] its time is not read.」
 long waitedUntil(string file) {
     import core.stdc.time : time;
     import std.file : timeLastModified;
@@ -847,6 +851,18 @@ long waitedUntil(string file) {
         return until > cast(long) time(null) ? until : 0;
     } catch (Exception) {
         return 0;
+    }
+}
+
+// 「[Opus 5.5] A build of the pull request kept in `file` was put, or runs: its time is set to」
+// 「[Opus 5.5] none, so it is not waited for again.」
+void builtHere(string file) {
+    import std.datetime.systime : SysTime, unixTimeToStdTime;
+    import std.file : exists, setTimes, timeLastModified;
+    try {
+        auto none = SysTime(unixTimeToStdTime(0));
+        if (exists(file) && timeLastModified(file) != none) setTimes(file, none, none);
+    } catch (Exception) {
     }
 }
 
@@ -860,13 +876,20 @@ string clockOf(long at) {
 }
 
 // 「[Opus 5.5] What is kept as asked is written beside and renamed into place, so the round that」
-// 「[Opus 5.5] reads it never reads half of it. Its time is when it was asked.」
+// 「[Opus 5.5] reads it never reads half of it. Its time is when it was asked. Asked again for」
+// 「[Opus 5.5] what is asked and was put already, it is left as it is (builtHere).」
 private void keepAsked(string file, long n) {
     import std.conv : to;
-    import std.file : exists, remove, rename, write;
+    import std.datetime.systime : SysTime, unixTimeToStdTime;
+    import std.file : exists, readText, remove, rename, timeLastModified, write;
     if (n == 0) {
         if (exists(file)) remove(file);
         return;
+    }
+    try {
+        if (exists(file) && readText(file) == n.to!string ~ "\n" && timeLastModified(file) == SysTime(unixTimeToStdTime(0)))
+            return;
+    } catch (Exception) {
     }
     auto beside = file ~ ".asking";
     write(beside, n.to!string ~ "\n");
