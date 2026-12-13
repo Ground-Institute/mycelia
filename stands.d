@@ -40,6 +40,18 @@ string treeUrl(const Where where, const(char)[] origin, const(char)[] commit, lo
     return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ treeOf(origin, commit)).idup;
 }
 
+// 「[Opus 5.5] The public repository a private project's trees stand sealed in.」
+string sealedOf(const(char)[] origin) {
+    return (origin ~ "-sealed").idup;
+}
+
+// 「[Opus 5.5] A commit's sealed tree, for this machine: its tree's name, sealed, on built-main」
+// 「[Opus 5.5] of the repository beside the project.」
+string sealedTreeUrl(const Where where, const(char)[] origin, const(char)[] commit) {
+    return (where.builds ~ "/" ~ sealedOf(origin) ~ "/releases/download/" ~ releaseOf(0) ~ "/" ~ treeOf(origin, commit)
+        ~ ".sealed").idup;
+}
+
 // 「[Fable 5.2] The commit that stands at a path: what its link names, where that is a commit」
 // 「[Fable 5.2] whose tree is there. Empty where nothing stands.」
 string standing(string path) {
@@ -88,6 +100,21 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
     auto stood = standing(path);
     auto headFile = buildPath(path, ".head");
     auto asked = httpGetToFile(headUrl(where, origin, pull), null, headFile.toStringz, 20, where.protocols, true);
+    // "Sealed in a public release"
+    // 「[Opus 5.5] A private project's release answers nobody mycelia does not say it is: 404.」
+    // 「[Opus 5.5] Its trees are then asked of the public repository beside it, <origin>-sealed,」
+    // 「[Opus 5.5] where they stand sealed for the machines that serve it (seal.d).」
+    bool sealed;
+    auto from = origin.idup;
+    if (pull == 0 && asked.code == 0 && asked.status == 404) {
+        auto beside = sealedOf(origin);
+        auto again = httpGetToFile(headUrl(where, beside, 0), null, headFile.toStringz, 20, where.protocols, true);
+        if (again.code == 0 && (again.status == 200 || again.status == 0)) {
+            asked = again;
+            sealed = true;
+            from = beside;
+        }
+    }
     if (asked.code == -1) {
         o.came = Came.unwritten;
         o.why = asked.why().idup;
@@ -141,7 +168,8 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         }
     }
     drop();
-    auto got = httpGetToFile(treeUrl(where, origin, o.head, pull), null, archive.toStringz, 600, where.protocols, true);
+    auto url = sealed ? sealedTreeUrl(where, origin, o.head) : treeUrl(where, origin, o.head, pull);
+    auto got = httpGetToFile(url, null, archive.toStringz, 600, where.protocols, true);
     if (got.code == -1) {
         o.came = Came.unwritten;
         o.why = got.why().idup;
@@ -152,6 +180,27 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         o.came = Came.unbuilt;
         o.why = got.code != 0 ? got.why().idup : "status " ~ got.status.to!string;
         return o;
+    }
+    if (sealed) {
+        import seal : Keys, machineKeys, openWith;
+        Keys keys;
+        auto unopened = machineKeys(keys);
+        auto opened = archive ~ ".opened";
+        if (unopened is null) unopened = openWith(keys, archive, opened);
+        if (unopened !is null) {
+            drop();
+            o.came = Came.refused;
+            o.why = "the sealed tree from " ~ from ~ " was not opened: " ~ unopened;
+            return o;
+        }
+        try {
+            rename(opened, archive);
+        } catch (Exception e) {
+            drop();
+            o.came = Came.unwritten;
+            o.why = e.msg;
+            return o;
+        }
     }
     auto why = unpack(archive, next);
     if (why !is null) {
