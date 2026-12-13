@@ -250,6 +250,16 @@ int main(string[] args) {
         check(newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath) == "k-stack", "and when the other builds, it");
         check(newestOf(where, ORIGIN, ["gone", "dev"], branchPath) == "dev", "a branch with no release is passed over");
 
+        // 「[Opus 5.5] A branch whose head did not stay here gives way to the newest of the others, so a」
+        // 「[Opus 5.5] failing branch does not keep the service down; where every head failed, the newest.」
+        mkdirRecurse(branchPath);
+        write(branchPath ~ "/" ~ UNSTAYED, HEAD ~ " did not stay when it was put at 1: exited\n");
+        check(newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath, branchPath) == "dev", "k-stack's head did not stay, so dev");
+        check(newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath) == "k-stack", "asked without the path, the newest as before");
+        write(branchPath ~ "/" ~ UNSTAYED, HEAD ~ " did not stay when it was put at 1: exited\n" ~ NEXT ~ " did not stay when it was put at 2: exited\n");
+        check(newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath, branchPath) == "k-stack", "where both did not stay, the newest");
+        forgetUnstayed(branchPath);
+
         o = putTree(where, ORIGIN, branchPath, 0, 0, "k-stack");
         check(o.came == Came.put && standing(branchPath) == HEAD, "a branch's tree is put from its release: " ~ treeLine(ORIGIN, branchPath, o, 0, "k-stack"));
 

@@ -553,20 +553,39 @@ Ended endBefore(string path, const(char)[] commit) {
 // 「[Opus 5.5] Of the branches a service follows, the one whose head GitHub wrote last: its release's」
 // 「[Opus 5.5] `head` file is written as a branch is built, and the far end says when. With one branch,」
 // 「[Opus 5.5] that one, asked nothing. Where no head answers, the first, so what is said of it is said.」
-string newestOf(const Where where, const(char)[] origin, const(string)[] follows, string scratch) {
+// 「[Opus 5.5] Given the service's path, a branch whose head did not stay there gives way to the」
+// 「[Opus 5.5] newest of the others, so a failing branch does not keep the service down; where every」
+// 「[Opus 5.5] head did not stay, the newest of them.」
+string newestOf(const Where where, const(char)[] origin, const(string)[] follows, string scratch, string path = null) {
     import http : httpGetToFile;
-    import std.file : exists, remove;
-    import std.string : toStringz;
+    import std.file : exists, readText, remove;
+    import std.string : strip, toStringz;
     if (follows.length == 0) return "main";
     if (follows.length == 1) return follows[0];
     string newest = follows[0];
     long when = -1;
+    string failed;
+    long failedWhen = -1;
     auto file = scratch ~ ".heads";
     foreach (branch; follows) {
         auto asked = httpGetToFile(headUrl(where, origin, 0, branch), null, file.toStringz, 20, where.protocols, true);
         if (asked.code == 0 && asked.status == 404)
             asked = httpGetToFile(headUrl(where, sealedOf(origin), 0, branch), null, file.toStringz, 20, where.protocols, true);
         if (asked.code != 0 || (asked.status != 200 && asked.status != 0)) continue;
+        if (path.length) {
+            string head;
+            try {
+                head = readText(file).strip;
+            } catch (Exception) {
+            }
+            if (head.length && unstayed(path, head).length) {
+                if (asked.filetime > failedWhen) {
+                    failedWhen = asked.filetime;
+                    failed = branch;
+                }
+                continue;
+            }
+        }
         if (asked.filetime > when) {
             when = asked.filetime;
             newest = branch;
@@ -576,6 +595,7 @@ string newestOf(const Where where, const(char)[] origin, const(string)[] follows
         if (exists(file)) remove(file);
     } catch (Exception) {
     }
+    if (when < 0 && failed.length) return failed;
     return newest;
 }
 

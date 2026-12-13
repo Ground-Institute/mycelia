@@ -685,7 +685,7 @@ private Stood putOther(E)(const E e, const(E)[] all) {
                 return ran(by, commit).length ? null : e.ranBy ~ " has not run it as " ~ e.name ~ " requires";
             };
         }
-        auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/");
+        auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", path);
         auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed);
         if (s.pull > 0 && o.came == Came.unasked && o.gone) {
             // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
@@ -697,7 +697,7 @@ private Stood putOther(E)(const E e, const(E)[] all) {
             said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; %.*s is followed again\n",
                 cast(int) origin.length, origin.ptr, s.pull, cast(int) s.follows.length, s.follows.ptr);
             s.pull = 0;
-            branch = newestOf(where, origin, e.follows, path ~ "/");
+            branch = newestOf(where, origin, e.follows, path ~ "/", path);
             o = putTree(where, origin, path, 0, letBe, branch, allowed);
         }
         s.line = (e.name.length ? e.name ~ " of " : "") ~ treeLine(origin, path, o, s.pull, branch);
