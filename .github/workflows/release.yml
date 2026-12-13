@@ -9,7 +9,8 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: ['*-stack', 'main']
+    # 「[Opus 5.5] dev is built as a stack is, onto built-dev: L follows mycelia there.」
+    branches: ['*-stack', 'main', 'dev']
   pull_request:
     types: [opened, synchronize, reopened, closed]
     paths: ['.github/workflows/release.yml', 'release/**', 'released.d', 'Makefile', '**.d', '**.c', '**.m', 'flake.nix', 'flake.lock']

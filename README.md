@@ -96,6 +96,45 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] main's again; `mycelia pull main` says so sooner. Nothing is merged into a branch of」
 「[Fable 5.2] the machine's for it.」
 
+"and for Mycelia to be able to target a secondary branch for following besides main"
+
+"so the stacks wont actually die in a sense"
+
+「[Opus 5.5] A project names its services, each where it stands and the branches it follows:」
+
+```
+project {
+  origin: "o/other"
+
+  service devkq {
+    path: "/var/lib/devkq-tree"
+    follows: ["dev-qpsk-stack"]
+  }
+
+  service K {
+    path: "/var/lib/qntx-tree"
+    follows: ["k-stack"]
+    requires {
+      service_ran_hash devkq {
+        health {
+          get: "/health"
+          status: 200
+          for: "30s"
+        }
+      }
+    }
+  }
+}
+```
+
+「[Opus 5.5] A branch's trees stand on its own release, `built-<branch>`, laid out as」
+「[Opus 5.5] `built-main` is. Of several branches, the one whose `head` was written last is」
+「[Opus 5.5] followed. A service that requires another is put a commit only once that one ran」
+「[Opus 5.5] it: its tree stood there, and what runs from it answered the health asked, without a」
+「[Opus 5.5] break, for as long as asked. mycelia writes that in `<path>/.ran`, and says what it」
+「[Opus 5.5] waits on until then (`stands.d`). mycelia's own service is the one of its project that」
+「[Opus 5.5] names no path; a project that says `serve { }` is one service that follows main.」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 

@@ -45,6 +45,8 @@ private enum {
     CURLOPT_MAXREDIRS      = 68,
     CURLINFO_RESPONSE_CODE = 0x200000 + 2,
     CURLINFO_RETRY_AFTER   = 0x600000 + 57,
+    CURLOPT_FILETIME       = 69,
+    CURLINFO_FILETIME_T    = 0x600000 + 14,
     CURL_ERROR_SIZE        = 256,
 }
 
@@ -104,6 +106,9 @@ struct Http {
     // 「[Opus 5.5] The seconds the answer's Retry-After said to wait, as libcurl reads it; 0 when it」
     // 「[Opus 5.5] said none.」
     long retryAfter;
+    // 「[Opus 5.5] When the far end says the file was last changed, in seconds since 1970; -1 where」
+    // 「[Opus 5.5] it said nothing. Asked of getToFile only.」
+    long filetime = -1;
     size_t len;   // body bytes in the caller's buffer
     // The body was larger than the buffer it was read into. Not a failure of
     // the far end and not a failure to reach it, so it is neither of those.
@@ -405,12 +410,16 @@ private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const
         curl_easy_setopt(h, CURLOPT_MAXREDIRS, 5L);
     }
     curl_easy_setopt(h, CURLOPT_WRITEDATA, f);
+    curl_easy_setopt(h, CURLOPT_FILETIME, 1L);
     if (headers !is null) curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
 
     r.code = curl_easy_perform(h);
     long status = 0;
     curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
     r.status = cast(int) status;
+    long filetime = -1;
+    curl_easy_getinfo(h, CURLINFO_FILETIME_T, &filetime);
+    r.filetime = filetime;
     if (r.code != 0) {
         size_t n = 0;
         while (n < errBuf.length && errBuf[n] != 0) n++;

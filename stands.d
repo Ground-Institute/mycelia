@@ -36,8 +36,8 @@ string treeOf(const(char)[] origin, const(char)[] commit) {
     return (nameOf(origin) ~ "-" ~ ARCH ~ "-" ~ OS ~ "-" ~ commit ~ ".tar.gz").idup;
 }
 
-string treeUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0) {
-    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ treeOf(origin, commit)).idup;
+string treeUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0, const(char)[] branch = "main") {
+    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull, branch) ~ "/" ~ treeOf(origin, commit)).idup;
 }
 
 // 「[Opus 5.5] The public repository a private project's trees stand sealed in.」
@@ -47,8 +47,8 @@ string sealedOf(const(char)[] origin) {
 
 // 「[Opus 5.5] A commit's sealed tree, for this machine: its tree's name, sealed, on the same」
 // 「[Opus 5.5] release of the repository beside the project, built-main or built-pull-<number>.」
-string sealedTreeUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0) {
-    return (where.builds ~ "/" ~ sealedOf(origin) ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ treeOf(origin, commit)
+string sealedTreeUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0, const(char)[] branch = "main") {
+    return (where.builds ~ "/" ~ sealedOf(origin) ~ "/releases/download/" ~ releaseOf(pull, branch) ~ "/" ~ treeOf(origin, commit)
         ~ ".sealed").idup;
 }
 
@@ -81,7 +81,9 @@ const(char)[] commitUnder(const(char)[] root, const(char)[] exe) {
 
 // 「[Fable 5.2] One asking for `origin`, which stands at `path`. `o.why` of a put is the commit」
 // 「[Fable 5.2] that stood before, where one did.」
-Outcome putTree(const Where where, const(char)[] origin, string path, long pull = 0, int letBe = 0) {
+// 「[Opus 5.5] A commit is put only where `allowed` says so, when there is one: why it is not is said.」
+Outcome putTree(const Where where, const(char)[] origin, string path, long pull = 0, int letBe = 0,
+                const(char)[] branch = "main", string delegate(string commit) allowed = null) {
     import http : httpGetToFile;
     import std.conv : to;
     import std.file : dirEntries, exists, isDir, mkdirRecurse, read, remove, rename, rmdirRecurse, SpanMode, symlink;
@@ -99,7 +101,7 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
     }
     auto stood = standing(path);
     auto headFile = buildPath(path, ".head");
-    auto asked = httpGetToFile(headUrl(where, origin, pull), null, headFile.toStringz, 20, where.protocols, true);
+    auto asked = httpGetToFile(headUrl(where, origin, pull, branch), null, headFile.toStringz, 20, where.protocols, true);
     // "Sealed in a public release"
     // 「[Opus 5.5] A private project's release answers nobody mycelia does not say it is: 404.」
     // 「[Opus 5.5] Its trees are then asked of the public repository beside it, <origin>-sealed,」
@@ -110,7 +112,7 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
     // 「[Opus 5.5] built-pull-<number> beside it.」
     if (asked.code == 0 && asked.status == 404) {
         auto beside = sealedOf(origin);
-        auto again = httpGetToFile(headUrl(where, beside, pull), null, headFile.toStringz, 20, where.protocols, true);
+        auto again = httpGetToFile(headUrl(where, beside, pull, branch), null, headFile.toStringz, 20, where.protocols, true);
         if (again.code == 0 && (again.status == 200 || again.status == 0)) {
             asked = again;
             sealed = true;
@@ -144,6 +146,14 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         o.came = Came.same;
         return o;
     }
+    if (allowed !is null) {
+        auto not = allowed(o.head);
+        if (not.length) {
+            o.came = Came.waits;
+            o.why = not;
+            return o;
+        }
+    }
     auto before = unstayed(path, o.head);
     if (before.length) {
         o.came = Came.unstayed;
@@ -170,7 +180,7 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         }
     }
     drop();
-    auto url = sealed ? sealedTreeUrl(where, origin, o.head, pull) : treeUrl(where, origin, o.head, pull);
+    auto url = sealed ? sealedTreeUrl(where, origin, o.head, pull, branch) : treeUrl(where, origin, o.head, pull, branch);
     auto got = httpGetToFile(url, null, archive.toStringz, 600, where.protocols, true);
     if (got.code == -1) {
         o.came = Came.unwritten;
@@ -266,15 +276,15 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
 }
 
 // 「[Fable 5.2] The line mycelia's log gets for what one asking for a tree came to.」
-string treeLine(const(char)[] origin, string path, const Outcome o, long pull = 0) {
+string treeLine(const(char)[] origin, string path, const Outcome o, long pull = 0, const(char)[] branch = "main") {
     import puts : headOf;
     final switch (o.came) {
         case Came.unasked:
-            return (origin ~ ": GitHub did not say " ~ headOf(pull, "it") ~ " (" ~ o.why ~ "); what stands stays").idup;
+            return (origin ~ ": GitHub did not say " ~ headOf(pull, "it", branch) ~ " (" ~ o.why ~ "); what stands stays").idup;
         case Came.same:
-            return (origin ~ ": what stands at " ~ path ~ " is " ~ headOf(pull) ~ ", " ~ o.head).idup;
+            return (origin ~ ": what stands at " ~ path ~ " is " ~ headOf(pull, "GitHub", branch) ~ ", " ~ o.head).idup;
         case Came.unbuilt:
-            return (origin ~ ": GitHub holds no " ~ treeOf(origin, o.head) ~ " on " ~ releaseOf(pull) ~ " (" ~ o.why
+            return (origin ~ ": GitHub holds no " ~ treeOf(origin, o.head) ~ " on " ~ releaseOf(pull, branch) ~ " (" ~ o.why
                 ~ "); what stands stays").idup;
         case Came.unwritten:
             return (origin ~ ": " ~ (o.head.length ? "the tree of " ~ o.head : "what GitHub says") ~ " could not be written at "
@@ -284,12 +294,15 @@ string treeLine(const(char)[] origin, string path, const Outcome o, long pull = 
                 ~ "; what stands stays").idup;
         case Came.put:
             return (origin ~ ": " ~ o.head ~ " stands at " ~ path ~ " in place of "
-                ~ (o.why.length ? o.why : "nothing") ~ ", from " ~ releaseOf(pull)).idup;
+                ~ (o.why.length ? o.why : "nothing") ~ ", from " ~ releaseOf(pull, branch)).idup;
         case Came.held:
-            return (origin ~ ": " ~ o.head ~ ", " ~ headOf(pull) ~ ", is not put yet: " ~ o.why ~ "; what stands stays").idup;
+            return (origin ~ ": " ~ o.head ~ ", " ~ headOf(pull, "GitHub", branch) ~ ", is not put yet: " ~ o.why ~ "; what stands stays").idup;
         case Came.unstayed:
-            return (origin ~ ": " ~ o.head ~ ", " ~ headOf(pull) ~ ", is not put: " ~ o.why
+            return (origin ~ ": " ~ o.head ~ ", " ~ headOf(pull, "GitHub", branch) ~ ", is not put: " ~ o.why
                 ~ "; what stands stays until it is asked for or GitHub builds another").idup;
+        case Came.waits:
+            return (origin ~ ": " ~ o.head ~ ", " ~ headOf(pull, "GitHub", branch) ~ ", is not put at " ~ path ~ " yet: " ~ o.why
+                ~ "; what stands stays").idup;
     }
 }
 
@@ -534,4 +547,170 @@ Ended endBefore(string path, const(char)[] commit) {
         }
     }
     return e;
+}
+
+// "and for Mycelia to be able to target a secondary branch for following besides main"
+// 「[Opus 5.5] Of the branches a service follows, the one whose head GitHub wrote last: its release's」
+// 「[Opus 5.5] `head` file is written as a branch is built, and the far end says when. With one branch,」
+// 「[Opus 5.5] that one, asked nothing. Where no head answers, the first, so what is said of it is said.」
+string newestOf(const Where where, const(char)[] origin, const(string)[] follows, string scratch) {
+    import http : httpGetToFile;
+    import std.file : exists, remove;
+    import std.string : toStringz;
+    if (follows.length == 0) return "main";
+    if (follows.length == 1) return follows[0];
+    string newest = follows[0];
+    long when = -1;
+    auto file = scratch ~ ".heads";
+    foreach (branch; follows) {
+        auto asked = httpGetToFile(headUrl(where, origin, 0, branch), null, file.toStringz, 20, where.protocols, true);
+        if (asked.code == 0 && asked.status == 404)
+            asked = httpGetToFile(headUrl(where, sealedOf(origin), 0, branch), null, file.toStringz, 20, where.protocols, true);
+        if (asked.code != 0 || (asked.status != 200 && asked.status != 0)) continue;
+        if (asked.filetime > when) {
+            when = asked.filetime;
+            newest = branch;
+        }
+    }
+    try {
+        if (exists(file)) remove(file);
+    } catch (Exception) {
+    }
+    return newest;
+}
+
+// "this solves K"
+// 「[Opus 5.5] Beside a service's trees: each commit it ran, healthy as a service requiring it asks,」
+// 「[Opus 5.5] with when and what answered. A service that requires it is put only a commit written here.」
+enum RAN = ".ran";
+
+// 「[Opus 5.5] What is written of `commit` among those the service at `path` ran; empty where it is not.」
+string ran(string path, const(char)[] commit) {
+    import std.file : exists, readText;
+    import std.path : buildPath;
+    import std.string : lineSplitter;
+    try {
+        auto file = buildPath(path, RAN);
+        if (!exists(file)) return null;
+        foreach (line; readText(file).lineSplitter)
+            if (line.length > commit.length && line[0 .. commit.length] == commit && line[commit.length] == ' ')
+                return line[commit.length + 1 .. $].idup;
+    } catch (Exception) {
+    }
+    return null;
+}
+
+void noteRan(string path, const(char)[] commit, const(char)[] how) {
+    import core.stdc.time : time;
+    import std.conv : to;
+    import std.file : append;
+    import std.path : buildPath;
+    try {
+        append(buildPath(path, RAN), commit ~ " at " ~ (cast(long) time(null)).to!string ~ ": " ~ how ~ "\n");
+    } catch (Exception) {
+    }
+}
+
+// 「[Opus 5.5] Whether what runs from the tree of `commit` at `path` answers `get` with `status` every」
+// 「[Opus 5.5] second for `seconds` without a break. Null where it did; else what it answered, and when.」
+// 「[Opus 5.5] A get that is a path is asked of every port a process of the tree listens on, on this」
+// 「[Opus 5.5] machine; the first that answers is the one watched.」
+string healthy(string path, const(char)[] commit, const(char)[] get, int status, int seconds) {
+    import core.thread : Thread;
+    import core.time : MonoTime, msecs, seconds_ = seconds;
+    import http : httpGetToFile;
+    import std.conv : to;
+    import std.file : exists, remove;
+    import std.string : toStringz;
+
+    if (status == 0) status = 200;
+    string url;
+    auto file = path ~ "/.health";
+    void drop() {
+        try {
+            if (exists(file)) remove(file);
+        } catch (Exception) {
+        }
+    }
+    scope (exit) drop();
+    int asked(const(char)[] u) {
+        auto r = httpGetToFile(u, null, file.toStringz, 5, "http,https", false);
+        return r.code != 0 ? -r.code : r.status;
+    }
+    if (get.length > 0 && get[0] != '/') url = get.idup;
+    else {
+        auto root = rootOf(path);
+        int[] ports;
+        foreach (r; runningUnder(path))
+            if (commitUnder(root, r.exe) == commit) ports ~= listening(r.pid);
+        if (ports.length == 0) return "nothing that runs from " ~ commit.idup ~ " listens on a port mycelia can read";
+        foreach (port; ports) {
+            auto u = "http://127.0.0.1:" ~ port.to!string ~ (get.length ? get : "/");
+            if (asked(u) > 0) {
+                url = u.idup;
+                break;
+            }
+        }
+        if (url.length == 0) return "no port that " ~ commit.idup ~ " listens on answers " ~ (get.length ? get.idup : "/");
+    }
+    auto since = MonoTime.currTime;
+    int checks;
+    while (true) {
+        auto got = asked(url);
+        checks++;
+        if (got != status) {
+            auto after = (MonoTime.currTime - since).total!"seconds";
+            return url ~ " answered " ~ (got < 0 ? "nothing (libcurl " ~ (-got).to!string ~ ")" : got.to!string) ~ " at "
+                ~ after.to!string ~ " s";
+        }
+        if (MonoTime.currTime - since >= seconds.seconds_) return null;
+        Thread.sleep(1000.msecs);
+    }
+}
+
+// 「[Opus 5.5] The TCP ports pid listens on, as the kernel says: its sockets, found among those listening.」
+int[] listening(int pid) {
+    int[] ports;
+    version (linux) {
+        import std.algorithm : canFind;
+        import std.conv : to;
+        import std.file : dirEntries, readLink, readText, SpanMode;
+        import std.string : lineSplitter, split;
+        string[] inodes;
+        try {
+            foreach (e; dirEntries("/proc/" ~ pid.to!string ~ "/fd", SpanMode.shallow)) {
+                string to_;
+                try {
+                    to_ = readLink(e.name);
+                } catch (Exception) {
+                    continue;
+                }
+                enum SOCKET = "socket:[";
+                if (to_.length > SOCKET.length + 1 && to_[0 .. SOCKET.length] == SOCKET) inodes ~= to_[SOCKET.length .. $ - 1];
+            }
+        } catch (Exception) {
+            return ports;
+        }
+        foreach (table; ["/proc/net/tcp", "/proc/net/tcp6"]) {
+            try {
+                bool first = true;
+                foreach (line; readText(table).lineSplitter) {
+                    if (first) {
+                        first = false;
+                        continue;
+                    }
+                    auto f = line.split;
+                    // 「[Opus 5.5] local_address is the 2nd field, st the 4th (0A: listening), inode the 10th.」
+                    if (f.length < 10 || f[3] != "0A" || !inodes.canFind(f[9])) continue;
+                    auto local = f[1];
+                    size_t colon = local.length;
+                    while (colon > 0 && local[colon - 1] != ':') colon--;
+                    auto port = local[colon .. $].to!int(16);
+                    if (!ports.canFind(port)) ports ~= port;
+                }
+            } catch (Exception) {
+            }
+        }
+    }
+    return ports;
 }

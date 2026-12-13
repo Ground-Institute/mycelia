@@ -57,17 +57,20 @@ long pullSaid(const(char)[] asked) {
     return n;
 }
 
+// "and for Mycelia to be able to target a secondary branch for following besides main"
 // 「[Fable 5.2] The release that is asked: main's, or a pull request's.」
-string releaseOf(long pull) {
+// 「[Opus 5.5] A branch other than main is asked on its own release, built-<branch>, laid out as」
+// 「[Opus 5.5] built-main is.」
+string releaseOf(long pull, const(char)[] branch = "main") {
     import std.conv : to;
-    return pull > 0 ? BUILT_PULL ~ pull.to!string : BUILT;
+    return pull > 0 ? BUILT_PULL ~ pull.to!string : branch == "main" ? BUILT : ("built-" ~ branch).idup;
 }
 
 // 「[Fable 5.2] What a release's head is, in words: for the log and for `runs`.」
-string headOf(long pull, string by = "GitHub") {
+string headOf(long pull, string by = "GitHub", const(char)[] branch = "main") {
     import std.conv : to;
     return pull > 0 ? "the head of pull request " ~ pull.to!string ~ " " ~ by ~ " built"
-        : "the newest commit of main " ~ by ~ " built";
+        : ("the newest commit of " ~ branch ~ " " ~ by ~ " built").idup;
 }
 
 // 「[Fable 5.2] Where builds are asked: GitHub. MYCELIA_BUILDS names another place laid out as」
@@ -107,12 +110,12 @@ string buildOf(const(char)[] origin, const(char)[] commit) {
     return (nameOf(origin) ~ "-" ~ ARCH ~ "-" ~ OS ~ "-" ~ commit).idup;
 }
 
-string headUrl(const Where where, const(char)[] origin, long pull = 0) {
-    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ HEAD).idup;
+string headUrl(const Where where, const(char)[] origin, long pull = 0, const(char)[] branch = "main") {
+    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull, branch) ~ "/" ~ HEAD).idup;
 }
 
-string buildUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0) {
-    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull) ~ "/" ~ buildOf(origin, commit)).idup;
+string buildUrl(const Where where, const(char)[] origin, const(char)[] commit, long pull = 0, const(char)[] branch = "main") {
+    return (where.builds ~ "/" ~ origin ~ "/releases/download/" ~ releaseOf(pull, branch) ~ "/" ~ buildOf(origin, commit)).idup;
 }
 
 // 「[Fable 5.2] The commit the file `head` says: the commit, and nothing but space around it.」
@@ -150,6 +153,8 @@ enum Came {
     held,
     // 「[Fable 5.2] Its tree was put before, and what was started from it did not stay.」
     unstayed,
+    // 「[Opus 5.5] The service it requires has not run it, healthy, yet.」
+    waits,
 }
 
 struct Outcome {
@@ -166,7 +171,8 @@ struct Outcome {
 // 「[Fable 5.2] anything else where none is known), at the file `place`. The build is written」
 // 「[Fable 5.2] beside `place` and renamed onto it, never written over it: what runs from it」
 // 「[Fable 5.2] keeps running until it is started again.」
-Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, string place, long pull = 0) {
+Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, string place, long pull = 0,
+                const(char)[] branch = "main") {
     import http : httpGetToFile;
     import std.file : exists, remove, rename, setAttributes;
     import std.conv : octal, to;
@@ -175,7 +181,7 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
     Outcome o;
     char[256] answer = 0;
     auto headFile = place ~ ".head";
-    auto asked = httpGetToFile(headUrl(where, origin, pull), null, headFile.toStringz, 20, where.protocols, true);
+    auto asked = httpGetToFile(headUrl(where, origin, pull, branch), null, headFile.toStringz, 20, where.protocols, true);
     if (asked.code == -1) {
         o.came = Came.unwritten;
         o.why = asked.why().idup;
@@ -215,7 +221,7 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
         } catch (Exception) {
         }
     }
-    auto got = httpGetToFile(buildUrl(where, origin, o.head, pull), null, next.toStringz, 120, where.protocols, true);
+    auto got = httpGetToFile(buildUrl(where, origin, o.head, pull, branch), null, next.toStringz, 120, where.protocols, true);
     if (got.code == -1) {
         o.came = Came.unwritten;
         o.why = got.why().idup;
@@ -299,15 +305,15 @@ private string versionOf(string build) {
 }
 
 // 「[Fable 5.2] The line mycelia's log gets for what one asking came to.」
-string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o, long pull = 0) {
+string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o, long pull = 0, const(char)[] branch = "main") {
     auto was = runs.length ? runs : "what no commit is known of";
     final switch (o.came) {
         case Came.unasked:
-            return (origin ~ ": GitHub did not say " ~ headOf(pull, "it") ~ " (" ~ o.why ~ "); what runs stays").idup;
+            return (origin ~ ": GitHub did not say " ~ headOf(pull, "it", branch) ~ " (" ~ o.why ~ "); what runs stays").idup;
         case Came.same:
-            return (origin ~ ": what runs is " ~ headOf(pull) ~ ", " ~ o.head).idup;
+            return (origin ~ ": what runs is " ~ headOf(pull, "GitHub", branch) ~ ", " ~ o.head).idup;
         case Came.unbuilt:
-            return (origin ~ ": GitHub holds no " ~ buildOf(origin, o.head) ~ " on " ~ releaseOf(pull) ~ " (" ~ o.why
+            return (origin ~ ": GitHub holds no " ~ buildOf(origin, o.head) ~ " on " ~ releaseOf(pull, branch) ~ " (" ~ o.why
                 ~ "); what runs stays").idup;
         case Came.unwritten:
             return (origin ~ ": " ~ (o.head.length ? "the build of " ~ o.head : "what GitHub says") ~
@@ -316,10 +322,11 @@ string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o, long pu
             return (origin ~ ": what was fetched for " ~ o.head ~ " says it is: " ~ (o.why.length ? o.why : "nothing")
                 ~ "; it is not put, and what runs stays").idup;
         case Came.put:
-            return (origin ~ ": " ~ o.head ~ " put in place of " ~ was ~ ", from " ~ releaseOf(pull) ~ ": " ~ o.why).idup;
+            return (origin ~ ": " ~ o.head ~ " put in place of " ~ was ~ ", from " ~ releaseOf(pull, branch) ~ ": " ~ o.why).idup;
         // 「[Fable 5.2] Said of trees (stands.d); mycelia's own build is neither held nor watched.」
         case Came.held:
         case Came.unstayed:
+        case Came.waits:
             return (origin ~ ": " ~ o.head ~ " is not put: " ~ o.why ~ "; what runs stays").idup;
     }
 }
@@ -354,11 +361,11 @@ enum EVERY = 10 * 60;
 // 「[Fable 5.2] from which file; then what the last asking came to and when; then, line by line,」
 // 「[Fable 5.2] what is said of every other project the machine serves (standsOf).」
 string runsOf(const(char)[] origin, const(char)[] commit, long since, long pid, const(char)[] place,
-              long askedAt, const(char)[] line, const(string)[] others, long pull = 0) {
+              long askedAt, const(char)[] line, const(string)[] others, long pull = 0, const(char)[] follows = "main") {
     import std.conv : to;
     auto s = "200\nruns " ~ origin ~ " " ~ commit ~ " since " ~ since.to!string ~ " pid " ~ pid.to!string
         ~ " from " ~ place ~ "\n";
-    s ~= pull > 0 ? "follows pull request " ~ pull.to!string ~ "\n" : "follows main\n";
+    s ~= pull > 0 ? "follows pull request " ~ pull.to!string ~ "\n" : "follows " ~ follows ~ "\n";
     s ~= askedAt == 0 ? "asked 0 nothing was asked yet\n" : "asked " ~ askedAt.to!string ~ " " ~ line ~ "\n";
     foreach (other; others) s ~= other ~ "\n";
     return s.idup;
@@ -375,15 +382,16 @@ struct Runs {
 }
 
 string[] standsOf(const(char)[] origin, const(char)[] path, const(char)[] commit, long askedAt, const(char)[] line,
-                  const(Runs)[] running, long pull = 0) {
+                  const(Runs)[] running, long pull = 0, const(char)[] follows = "main", const(char)[] name = null) {
     import std.conv : to;
     string[] lines;
     if (path.length == 0) {
         lines ~= ("serves " ~ origin ~ ", and the machine's pbt names no path for it to stand at; mycelia does not put it").idup;
         return lines;
     }
-    lines ~= ("stands " ~ origin ~ " " ~ (commit.length ? commit : "nothing") ~ " at " ~ path).idup;
-    lines ~= pull > 0 ? "follows pull request " ~ pull.to!string : "follows main";
+    lines ~= ("stands " ~ origin ~ " " ~ (commit.length ? commit : "nothing") ~ " at " ~ path
+        ~ (name.length ? " as " ~ name : "")).idup;
+    lines ~= pull > 0 ? "follows pull request " ~ pull.to!string : ("follows " ~ follows).idup;
     lines ~= askedAt == 0 ? "asked 0 nothing was asked yet" : ("asked " ~ askedAt.to!string ~ " " ~ line).idup;
     foreach (r; running)
         lines ~= ("runs " ~ origin ~ " " ~ (r.commit.length ? r.commit : "no commit's tree") ~ " pid " ~ r.pid.to!string
@@ -399,6 +407,7 @@ private __gshared {
     long askedAt_;
     Stood[] others_;
     long pull_;
+    string follows_ = "main";
     bool serves_;
     Object held_;
 }
@@ -407,10 +416,14 @@ private shared bool again_;
 // 「[Fable 5.2] What is held of another project the machine serves.」
 private struct Stood {
     string origin;
+    // 「[Opus 5.5] The service's name, where the pbt names one.」
+    string name;
     string path;
     string line;
     long askedAt;
     long pull;
+    // 「[Opus 5.5] The branches it follows, as said.」
+    string follows = "main";
 }
 
 // 「[Fable 5.2] The pull request another project was asked to run on this machine is kept where」
@@ -517,7 +530,9 @@ private void round() {
     import core.stdc.time : time;
     import released : RELEASED;
     import sacred_error : SacredError;
-    import serves : Followed, ORIGIN, pbtFolder, Served, servedIn;
+    import serves : Entry, entriesIn, Followed, ORIGIN, pbtFolder;
+    import stands : newestOf;
+    import std.array : join;
     import std.string : fromStringz;
     import said : said;
 
@@ -525,22 +540,27 @@ private void round() {
     Stood[] others;
     long pull;
     bool serves;
+    string follows = "main";
     auto dir = pbtFolder();
     Followed f;
-    Served all;
+    Entry mine;
+    Entry[] all;
     SacredError why;
     scope (exit) why.release();
     if (dir is null) {
         line = "the machine's pbt is not found: there is no HOME, and MYCELIA_PBT names none; mycelia puts nothing";
-    } else if (!servedIn(dir, f, all, why)) {
+    } else if ((all = entriesIn(dir, f, mine, why)) is null && why.made) {
         line = (why.title ~ ": " ~ why.why ~ (why.raw.length ? ": " ~ why.raw : "") ~ "; mycelia puts nothing").idup;
     } else {
         // 「[Fable 5.2] The others first, one after another: a mycelia that puts itself starts」
         // 「[Fable 5.2] again, and no tree is half put when it does. One put at a time on a machine.」
-        foreach (i; 0 .. all.count) {
-            if (all.origin(i) == ORIGIN) continue;
-            others ~= putOther(all.origin(i).idup, all.path(i).idup);
+        // 「[Opus 5.5] In the order the pbt says them: a service another requires is put, and what it」
+        // 「[Opus 5.5] ran written down, before the one that requires it is asked.」
+        foreach (e; all) {
+            others ~= putOther(e, all);
+            noteHealthy(e, all);
         }
+        follows = mine.follows.length ? mine.follows.join(", ") : "main";
         if (!f.serves) {
             line = (ORIGIN ~ ": the machine's pbt (" ~ dir.fromStringz
                 ~ ") does not say this machine serves it; mycelia asks GitHub nothing and stays as it was started").idup;
@@ -549,7 +569,8 @@ private void round() {
             serves = true;
             auto where = whereNamed(environment.get("MYCELIA_BUILDS", ""));
             pull = pullKept();
-            auto o = putHead(where, ORIGIN, RELEASED, place_, pull);
+            auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_);
+            auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch);
             if (pull > 0 && o.came == Came.unasked && o.gone) {
                 // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
                 import std.conv : to;
@@ -558,12 +579,13 @@ private void round() {
                     remove(pullFile());
                 } catch (Exception) {
                 }
-                said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; main is followed again\n",
-                    cast(int) ORIGIN.length, ORIGIN.ptr, pull);
+                said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; %.*s is followed again\n",
+                    cast(int) ORIGIN.length, ORIGIN.ptr, pull, cast(int) follows.length, follows.ptr);
                 pull = 0;
-                o = putHead(where, ORIGIN, RELEASED, place_, 0);
+                branch = newestOf(where, ORIGIN, mine.follows, place_);
+                o = putHead(where, ORIGIN, RELEASED, place_, 0, branch);
             }
-            line = lineOf(ORIGIN, RELEASED, o, pull);
+            line = lineOf(ORIGIN, RELEASED, o, pull, branch);
             if (o.came == Came.put) {
                 line ~= "; mycelia starts again as it";
                 atomicStore(again_, true);
@@ -577,23 +599,64 @@ private void round() {
         askedAt_ = cast(long) time(null);
         others_ = others;
         pull_ = pull;
+        follows_ = follows;
         serves_ = serves;
     }
     if (changed) said("mycelia: %.*s\n", cast(int) line.length, line.ptr);
 }
 
+// 「[Opus 5.5] Where a service is one another requires, the commit that stands for it is asked for」
+// 「[Opus 5.5] the health the other asks, and written down as ran once it was so for as long.」
+private void noteHealthy(E)(const E e, const(E)[] all) {
+    import said : said;
+    import stands : healthy, noteRan, ran, standing, STAYS, stays, WAITS;
+    import std.format : format;
+    if (e.path.length == 0 || e.name.length == 0) return;
+    foreach (other; all) {
+        if (other.origin != e.origin || other.ranBy != e.name) continue;
+        auto commit = standing(e.path);
+        if (commit.length == 0 || ran(e.path, commit).length) return;
+        string why, how;
+        if (other.health) {
+            auto status = other.healthStatus ? other.healthStatus : 200;
+            auto get = other.healthGet.length ? other.healthGet : "/";
+            why = healthy(e.path, commit, get, status, other.healthSeconds);
+            how = format("%s gave %d for %d s", get, status, other.healthSeconds);
+        } else {
+            // 「[Opus 5.5] With no health asked, it ran when what was started from its tree stayed.」
+            auto st = stays(e.path, commit, secondsNamed("MYCELIA_STAYS", STAYS), secondsNamed("MYCELIA_WAITS", WAITS));
+            why = st.stayed ? null : st.why;
+            how = format("pid %d stayed", st.pid);
+        }
+        if (why is null) {
+            noteRan(e.path, commit, how);
+            auto said_ = format("%s %s ran %s: %s; %s may have it", e.origin, e.name, commit, how, other.name);
+            said("mycelia: %.*s\n", cast(int) said_.length, said_.ptr);
+        } else {
+            auto said_ = format("%s %s has not run %s as %s requires: %s", e.origin, e.name, commit, other.name, why);
+            said("mycelia: %.*s\n", cast(int) said_.length, said_.ptr);
+        }
+        return;
+    }
+}
+
 // 「[Fable 5.2] One asking for another project the machine serves, and what it came to, said」
 // 「[Fable 5.2] in the log where it is not what was said last.」
-private Stood putOther(string origin, string path) {
+private Stood putOther(E)(const E e, const(E)[] all) {
+    auto origin = e.origin;
+    auto path = e.path;
     import core.stdc.time : time;
     import said : said;
-    import stands : endBefore, forgetUnstayed, LET_BE, putBack, putTree, STAYS, stays, treeLine, WAITS;
+    import stands : endBefore, forgetUnstayed, LET_BE, newestOf, putBack, putTree, ran, STAYS, stays, treeLine, WAITS;
+    import std.array : join;
     import std.conv : to;
     import std.process : environment;
 
     Stood s;
     s.origin = origin;
+    s.name = e.name;
     s.path = path;
+    s.follows = e.follows.length ? e.follows.join(", ") : "main";
     if (path.length == 0) return s;
     try {
         auto where = whereNamed(environment.get("MYCELIA_BUILDS", ""));
@@ -603,7 +666,7 @@ private Stood putOther(string origin, string path) {
         bool asked;
         synchronized (held_) {
             foreach (i, a; askedFor_)
-                if (a == origin) {
+                if (a == path) {
                     asked = true;
                     askedFor_ = askedFor_[0 .. i] ~ askedFor_[i + 1 .. $];
                     break;
@@ -611,7 +674,19 @@ private Stood putOther(string origin, string path) {
         }
         if (asked) forgetUnstayed(path);
         auto letBe = asked ? 0 : secondsNamed("MYCELIA_LET_BE", LET_BE);
-        auto o = putTree(where, origin, path, s.pull, letBe);
+        // 「[Opus 5.5] A service that requires another is put a commit only once that one ran it.」
+        string delegate(string) allowed;
+        if (e.ranBy.length) {
+            string by;
+            foreach (other; all)
+                if (other.origin == origin && other.name == e.ranBy) by = other.path;
+            allowed = (string commit) {
+                if (by.length == 0) return e.ranBy ~ " names no path, so what it ran is not known";
+                return ran(by, commit).length ? null : e.ranBy ~ " has not run it as " ~ e.name ~ " requires";
+            };
+        }
+        auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/");
+        auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed);
         if (s.pull > 0 && o.came == Came.unasked && o.gone) {
             // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
             import std.file : remove;
@@ -619,23 +694,24 @@ private Stood putOther(string origin, string path) {
                 remove(pullFileAt(path));
             } catch (Exception) {
             }
-            said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; main is followed again\n",
-                cast(int) origin.length, origin.ptr, s.pull);
+            said("mycelia: %.*s: pull request %lld holds no builds any more, so it is over; %.*s is followed again\n",
+                cast(int) origin.length, origin.ptr, s.pull, cast(int) s.follows.length, s.follows.ptr);
             s.pull = 0;
-            o = putTree(where, origin, path, 0, letBe);
+            branch = newestOf(where, origin, e.follows, path ~ "/");
+            o = putTree(where, origin, path, 0, letBe, branch, allowed);
         }
-        s.line = treeLine(origin, path, o, s.pull);
+        s.line = (e.name.length ? e.name ~ " of " : "") ~ treeLine(origin, path, o, s.pull, branch);
         if (o.came == Came.put) {
-            auto e = endBefore(path, o.head);
-            if (e.ended) s.line ~= "; " ~ e.ended.to!string ~ " of what ran from the tree before asked to end";
-            if (e.kept) s.line ~= "; " ~ e.kept.to!string ~ " of what ran from the tree before runs on, which the system did not let mycelia end (" ~ e.why ~ ")";
+            auto ended = endBefore(path, o.head);
+            if (ended.ended) s.line ~= "; " ~ ended.ended.to!string ~ " of what ran from the tree before asked to end";
+            if (ended.kept) s.line ~= "; " ~ ended.kept.to!string ~ " of what ran from the tree before runs on, which the system did not let mycelia end (" ~ ended.why ~ ")";
             // "durable Q, it must not go down, stop half-assing, see things through"
             // "MAKE SURE THE CRASH CANT HAPPEN AGAIN"
             // 「[Fable 5.2] Where something ran from the tree before, what is started from the new」
             // 「[Fable 5.2] one has to stay: one process of it, running a minute. A tree nothing」
             // 「[Fable 5.2] stays from is taken down again, the tree before stands and is started」
             // 「[Fable 5.2] from, and that commit is not put again until a person asks for it.」
-            if (e.ended && o.why.length) {
+            if (ended.ended && o.why.length) {
                 said("mycelia: %.*s; whether what is started from it stays is watched\n", cast(int) s.line.length, s.line.ptr);
                 auto st = stays(path, o.head, secondsNamed("MYCELIA_STAYS", STAYS), secondsNamed("MYCELIA_WAITS", WAITS));
                 if (st.stayed)
@@ -654,7 +730,7 @@ private Stood putOther(string origin, string path) {
     string last;
     synchronized (held_) {
         foreach (ref was; others_)
-            if (was.origin == origin) last = was.line;
+            if (was.path == path) last = was.line;
     }
     if (s.line != last) said("mycelia: %.*s\n", cast(int) s.line.length, s.line.ptr);
     return s;
@@ -707,9 +783,11 @@ string runsNow() {
             auto root = rootOf(o.path);
             foreach (r; runningUnder(o.path)) running ~= Runs(r.pid, commitUnder(root, r.exe).idup, r.exe);
         }
-        lines ~= standsOf(o.origin, o.path, commit, o.askedAt, o.line, running, o.pull);
+        lines ~= standsOf(o.origin, o.path, commit, o.askedAt, o.line, running, o.pull, o.follows, o.name);
     }
-    return runsOf(ORIGIN, RELEASED, startedAt_, getpid(), place_, askedAt, line, lines, pull);
+    string follows;
+    synchronized (held_) follows = follows_;
+    return runsOf(ORIGIN, RELEASED, startedAt_, getpid(), place_, askedAt, line, lines, pull, follows);
 }
 
 // "and Agents cannot go around Mycelia's production workload, unless they do it via it."
@@ -730,17 +808,25 @@ string pullNow(const(char)[] words) {
     const(char)[] asked = parts.length ? parts[0] : null;
     if (parts.length > 2) return "0\na pull request is asked by its number, and main by its name, with at most a project after it";
     if (parts.length == 2 && parts[1] != ORIGIN) {
+        // 「[Opus 5.5] A project, or one service of it by its name: a project of two services is」
+        // 「[Opus 5.5] asked by the name of the one meant.」
         auto origin = parts[1];
         string at;
+        string[] named;
         bool served;
         if (held_ !is null)
             synchronized (held_) {
                 foreach (o; others_)
-                    if (o.origin == origin) {
+                    if (o.origin == origin || (o.name.length && o.name == origin)) {
                         served = true;
                         at = o.path;
+                        named ~= o.name.length ? o.name : o.origin;
                     }
             }
+        if (named.length > 1) {
+            import std.array : join;
+            return ("0\n" ~ origin ~ " is more than one service on this machine: " ~ named.join(", ") ~ "; name the one meant").idup;
+        }
         if (!served) return ("0\nthe machine's pbt does not say this machine serves " ~ origin ~ ", so mycelia runs no pull request of it").idup;
         if (at.length == 0) return ("0\nthe machine's pbt names no path for " ~ origin ~ " to stand at, so mycelia runs no pull request of it").idup;
         auto n = pullSaid(asked);
@@ -757,7 +843,7 @@ string pullNow(const(char)[] words) {
         auto what = toMain ? "main" : "pull request " ~ n.to!string;
         said("mycelia: asked to run %.*s of %.*s\n", cast(int) what.length, what.ptr, cast(int) origin.length, origin.ptr);
         synchronized (held_) {
-            askedFor_ ~= origin.idup;
+            askedFor_ ~= at;
         }
         atomicStore(now_, true);
         return ("200\n" ~ origin ~ " follows " ~ what ~ " on this machine; mycelia runs says what that came to\n").idup;
