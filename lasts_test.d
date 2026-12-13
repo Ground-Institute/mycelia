@@ -1,6 +1,6 @@
 module lasts_test;
 
-// CTFE tests — failure shows as a compile error.
+// 「[Opus 5.5] CTFE tests — failure shows as a compile error.」
 
 import lasts : until, over, unbase64UrlInto;
 
