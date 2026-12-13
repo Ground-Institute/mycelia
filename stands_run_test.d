@@ -227,6 +227,80 @@ int main(string[] args) {
     st = stays(path, LAST, 1, 10);
     check(st.stayed && st.pid == stayer.processID && st.started == 1, "what is started from it and runs on stayed: pid " ~ st.pid.to!string);
 
+    // "and for Mycelia to be able to target a secondary branch for following besides main"
+    // 「[Opus 5.5] A branch is asked on its own release; of two, the head written last wins.」
+    {
+        import std.datetime.systime : SysTime;
+        import std.file : setTimes;
+        auto stack = root ~ "/web/" ~ ORIGIN ~ "/releases/download/built-k-stack";
+        auto dev = root ~ "/web/" ~ ORIGIN ~ "/releases/download/built-dev";
+        mkdirRecurse(stack);
+        mkdirRecurse(dev);
+        auto branchPath = root ~ "/srv/branch";
+        auto r = execute(["cp", builds ~ "/" ~ treeOf(ORIGIN, HEAD), stack ~ "/"]);
+        r = execute(["cp", builds ~ "/" ~ treeOf(ORIGIN, NEXT), dev ~ "/"]);
+        write(stack ~ "/head", HEAD ~ "\n");
+        write(dev ~ "/head", NEXT ~ "\n");
+        setTimes(stack ~ "/head", SysTime.fromUnixTime(1_700_000_000), SysTime.fromUnixTime(1_700_000_000));
+        setTimes(dev ~ "/head", SysTime.fromUnixTime(1_700_000_100), SysTime.fromUnixTime(1_700_000_100));
+
+        check(newestOf(where, ORIGIN, ["k-stack"], branchPath) == "k-stack", "one branch is that one, asked nothing");
+        check(newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath) == "dev", "of two, the one whose head was written last");
+        setTimes(stack ~ "/head", SysTime.fromUnixTime(1_700_000_200), SysTime.fromUnixTime(1_700_000_200));
+        check(newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath) == "k-stack", "and when the other builds, it");
+        check(newestOf(where, ORIGIN, ["gone", "dev"], branchPath) == "dev", "a branch with no release is passed over");
+
+        o = putTree(where, ORIGIN, branchPath, 0, 0, "k-stack");
+        check(o.came == Came.put && standing(branchPath) == HEAD, "a branch's tree is put from its release: " ~ treeLine(ORIGIN, branchPath, o, 0, "k-stack"));
+
+        // "this solves K"
+        // 「[Opus 5.5] A service that requires another's run of a commit waits until that one ran it.」
+        auto devkq = root ~ "/srv/devkq";
+        mkdirRecurse(devkq);
+        string delegate(string) allowed = (string commit) {
+            return stands.ran(devkq, commit).length ? null : "devkq has not run it as K requires";
+        };
+        o = putTree(where, ORIGIN, branchPath, 0, 0, "dev", allowed);
+        check(o.came == Came.waits && standing(branchPath) == HEAD,
+            "what devkq did not run waits: " ~ treeLine(ORIGIN, branchPath, o, 0, "dev"));
+        noteRan(devkq, NEXT, "/health gave 200 for 30 s");
+        check(stands.ran(devkq, NEXT).length > 0 && stands.ran(devkq, HEAD) is null, "what ran is written down: " ~ stands.ran(devkq, NEXT));
+        o = putTree(where, ORIGIN, branchPath, 0, 0, "dev", allowed);
+        check(o.came == Came.put && standing(branchPath) == NEXT, "once devkq ran it, it is put: " ~ treeLine(ORIGIN, branchPath, o, 0, "dev"));
+    }
+
+    // 「[Opus 5.5] Health: what is asked answers the status for as long as is asked, or it is said」
+    // 「[Opus 5.5] what it answered and when. A server here answers 200 three times, then nothing.」
+    {
+        import core.thread : Thread;
+        import std.socket : InternetAddress, Socket, TcpSocket;
+        auto server = new TcpSocket();
+        server.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+        server.listen(4);
+        auto port = (cast(InternetAddress) server.localAddress).port;
+        shared int answers = 0;
+        auto t = new Thread({
+            foreach (i; 0 .. 3) {
+                Socket c;
+                try c = server.accept(); catch (Exception) return;
+                char[1024] buf;
+                c.receive(buf[]);
+                c.send("HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok");
+                c.close();
+                import core.atomic : atomicOp;
+                atomicOp!"+="(answers, 1);
+            }
+            server.close();
+        });
+        t.start();
+        auto url = "http://127.0.0.1:" ~ port.to!string ~ "/health";
+        auto said_ = healthy(path, LAST, url, 200, 1);
+        check(said_ is null, "answered 200 for 1 s, it is healthy");
+        said_ = healthy(path, LAST, url, 200, 30);
+        check(said_ !is null && answers == 3, "answering nothing before 30 s, it is not: " ~ said_);
+        t.join();
+    }
+
     // 「[Fable 5.2] A path mycelia may not write at.」
     o = putTree(where, ORIGIN, "/proc/mycelia-stands-nowhere/other");
     check(o.came == Came.unwritten, "a path that cannot be written at is said: " ~ treeLine(ORIGIN, "/proc/mycelia-stands-nowhere/other", o));

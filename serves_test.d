@@ -61,6 +61,38 @@ extern (C) int main() {
         drop("s.pbt");
     }
 
+    // "and for Mycelia to be able to target a secondary branch for following besides main"
+    // 「[Opus 5.5] A project of services, as K's: each service where its tree stands, what it」
+    // 「[Opus 5.5] follows, and the one whose run it requires. mycelia's own follows dev.」
+    {
+        import serves : Entry, entriesIn;
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n\n  service devkq {\n    path: \"/var/lib/devkq-tree\"\n"
+            ~ "    follows: [\"dev-qpsk-stack\"]\n  }\n\n  service K {\n    path: \"/var/lib/qntx-tree\"\n"
+            ~ "    follows: [\"k-stack\"]\n    requires {\n      service_ran_hash devkq {\n        health {\n"
+            ~ "          get: \"/health\"\n          status: 200\n          for: \"30s\"\n        }\n      }\n    }\n  }\n}\n");
+        put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  service mycelia {\n    follows: [\"dev\", \"main\"]\n  }\n}\n");
+        Entry mine;
+        auto all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(f.found && f.serves);
+        assert(same(mine.name, "mycelia") && mine.follows == ["dev", "main"], "mycelia follows dev, then main");
+        assert(all.length == 2, "devkq and K; teranos/QNTX is only named");
+        assert(same(all[0].name, "devkq") && same(all[0].path, "/var/lib/devkq-tree") && all[0].follows == ["dev-qpsk-stack"]);
+        assert(all[0].ranBy.length == 0);
+        assert(same(all[1].name, "K") && same(all[1].path, "/var/lib/qntx-tree") && all[1].follows == ["k-stack"]);
+        assert(same(all[1].ranBy, "devkq") && same(all[1].healthGet, "/health"));
+        assert(all[1].healthStatus == 200 && all[1].healthSeconds == 30);
+
+        // 「[Opus 5.5] A project that says serve and names no service is one that follows main.」
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n  path: \"/srv/thing\"\n  serve {\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(all.length == 1 && same(all[0].origin, "o/thing") && all[0].name.length == 0);
+        assert(all[0].follows == ["main"] && same(all[0].path, "/srv/thing"));
+        drop("s.pbt");
+        put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  serve {\n  }\n}\n");
+    }
+
     // 「[Fable 5.2] Found, and not served.」
     drop("c.pbt");
     assert(followedIn(dir.ptr, f, why) && f.found && !f.serves);

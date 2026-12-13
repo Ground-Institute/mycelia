@@ -9,6 +9,88 @@ import pbt.common : find, Project, Reader;
 import pbt.said : gather;
 import sacred_error : SacredError;
 
+// "and for Mycelia to be able to target a secondary branch for following besides main"
+// "so the stacks wont actually die in a sense"
+// 「[Opus 5.5] What runs on this machine from a project's trees: one service of it, as the pbt says」
+// 「[Opus 5.5] it. A project that says serve and names no service is one service that follows main.」
+struct Entry {
+    string origin;
+    // 「[Opus 5.5] The service's name; empty for a project that names none.」
+    string name;
+    // 「[Opus 5.5] Where its tree stands; empty for mycelia's own, which stands where it runs.」
+    string path;
+    // 「[Opus 5.5] The branches it follows, as written: main where none is.」
+    string[] follows;
+    // 「[Opus 5.5] The service whose having run a commit is required before it is put here.」
+    string ranBy;
+    string healthGet;
+    int healthStatus;
+    int healthSeconds;
+}
+
+// 「[Opus 5.5] The same reading, as an Entry for every service the pbt says runs here. mycelia's」
+// 「[Opus 5.5] own is the service of its project with no path, or the project's serve.」
+Entry[] entriesIn(const(char)* dir, ref Followed f, ref Entry mine, ref SacredError why) nothrow {
+    import core.stdc.stdlib : free;
+    import refused : here;
+
+    f = Followed.init;
+    mine = Entry.init;
+    why.release();
+    why = SacredError.init;
+    Entry[] found;
+
+    enum MAX_FILES = 64;
+    char[256][MAX_FILES] names = void;
+    size_t count;
+    if (!listed(dir, names, count, why)) return null;
+    char[][MAX_FILES] texts;
+    scope (exit) foreach (t; texts[0 .. count]) free(t.ptr);
+    Project[64] projects;
+    size_t n;
+    char[1280] path = 0;
+    foreach (i; 0 .. count) {
+        const p = pathOf(path, dir, names[i]);
+        if (!readAll(path.ptr, texts[i], why)) return null;
+        auto r = Reader(texts[i]);
+        if (!gather(r, projects[], n, p, here, why)) return null;
+    }
+
+    foreach (ref p; projects[0 .. n]) {
+        if (p.origin.length == 0) continue;
+        const ours = p.origin == ORIGIN;
+        if (p.services.count == 0) {
+            if (!p.serve.present) continue;
+            auto e = Entry(p.origin.idup, null, p.path.idup, ["main"]);
+            if (ours) {
+                f.serves = true;
+                mine = e;
+            } else found ~= e;
+            continue;
+        }
+        foreach (ref sv; p.services.list) {
+            Entry e;
+            e.origin = p.origin.idup;
+            e.name = sv.name.idup;
+            e.path = sv.path.idup;
+            foreach (b; sv.follows[0 .. sv.followed]) e.follows ~= b.idup;
+            if (e.follows.length == 0) e.follows = ["main"];
+            if (sv.requires.present) {
+                e.ranBy = sv.requires.ranBy.idup;
+                e.healthGet = sv.requires.health.get.idup;
+                e.healthStatus = sv.requires.health.status;
+                e.healthSeconds = sv.requires.health.seconds;
+            }
+            if (ours && e.path.length == 0) {
+                f.serves = true;
+                mine = e;
+            } else found ~= e;
+        }
+    }
+    f.found = find(projects[0 .. n], ORIGIN) !is null;
+    return found;
+}
+
 @nogc nothrow:
 
 // 「[Opus 5.5] mycelia's own repository, as a project names it.」
