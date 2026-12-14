@@ -44,6 +44,22 @@ int main(string[] args) {
         Thread.sleep(120.seconds);
         return 0;
     }
+    // "so, think about how it can fail as well"
+    // 「[Opus 5.5] A port this process listens on is one listening names, on every machine mycelia」
+    // 「[Opus 5.5] runs on: a health a service is required to give is asked on it. On a Mac it named」
+    // 「[Opus 5.5] none, and a health required there was never given.」
+    {
+        import std.algorithm : canFind;
+        import std.socket : InternetAddress, Socket, TcpSocket;
+        auto open = new TcpSocket();
+        scope (exit) open.close();
+        open.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+        open.listen(1);
+        auto port = (cast(InternetAddress) open.localAddress).port;
+        auto heard = listening(thisProcessID);
+        assert(heard.canFind(port), "listening names " ~ heard.to!string ~ ", not " ~ port.to!string);
+    }
+
     auto root = tempDir() ~ "/mycelia-stands-" ~ thisProcessID.to!string;
     mkdirRecurse(root);
     scope (exit) rmdirRecurse(root);

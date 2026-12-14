@@ -461,6 +461,7 @@ version (OSX) private extern (C) nothrow @nogc {
     int proc_listallpids(void* buffer, int buffersize);
     int proc_pidpath(int pid, void* buffer, uint buffersize);
     int proc_pidinfo(int pid, int flavor, ulong arg, void* buffer, int buffersize);
+    int proc_pidfdinfo(int pid, int fd, int flavor, void* buffer, int buffersize);
 }
 
 // 「[Fable 5.2] `path` as the kernel names it, every link in it followed, ending in a slash.」
@@ -722,6 +723,32 @@ int[] listening(int pid) {
                 }
             } catch (Exception) {
             }
+        }
+    } else version (OSX) {
+        // "so, think about how it can fail as well"
+        // 「[Opus 5.5] The process's sockets, as libproc gives them, and of those the TCP ones that」
+        // 「[Opus 5.5] listen. The numbers and offsets are <sys/proc_info.h>'s on macOS: PROC_PIDLISTFDS」
+        // 「[Opus 5.5] 1, PROX_FDTYPE_SOCKET 2, PROC_PIDFDSOCKETINFO 3, SOCKINFO_TCP 2, TSI_S_LISTEN 1; in」
+        // 「[Opus 5.5] a socket_fdinfo of 792 bytes, soi_kind at 256, insi_lport at 268 (network order),」
+        // 「[Opus 5.5] tcpsi_state at 344, as offsetof gave them against the SDK's headers.」
+        import std.algorithm : canFind;
+        enum LISTFDS = 1, SOCKET = 2, SOCKETINFO = 3, TCP = 2, LISTEN = 1;
+        enum SIZE = 792, KIND = 256, LPORT = 268, STATE = 344;
+        static struct Fd {
+            int fd;
+            uint type;
+        }
+        auto fds = new Fd[4096];
+        auto got = proc_pidinfo(pid, LISTFDS, 0, fds.ptr, cast(int)(fds.length * Fd.sizeof));
+        if (got <= 0) return ports;
+        ubyte[SIZE] info;
+        foreach (f; fds[0 .. got / Fd.sizeof]) {
+            if (f.type != SOCKET) continue;
+            if (proc_pidfdinfo(pid, f.fd, SOCKETINFO, info.ptr, SIZE) != SIZE) continue;
+            if (*cast(int*)(info.ptr + KIND) != TCP || *cast(int*)(info.ptr + STATE) != LISTEN) continue;
+            auto net = cast(ushort) *cast(int*)(info.ptr + LPORT);
+            int port = ((net & 0xff) << 8) | (net >> 8);
+            if (!ports.canFind(port)) ports ~= port;
         }
     }
     return ports;
