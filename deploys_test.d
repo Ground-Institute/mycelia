@@ -52,10 +52,10 @@ static assert(quoted("a\"b\\c\n") == `"a\"b\\c\u000a"`);
 static assert(outcomeOf("id1", "7", true, "it is", "2026-12-13 20:00Z", "T")
     == `{"id":"id1","asked":"7","done":true,"said":"it is","at":"2026-12-13 20:00Z","machine":"T"}`);
 
-// base64 of "/deploy/T/" and of "/deploy/T0"
+// 「[Opus 5.5] base64 of "/deploy/T/" and of "/deploy/T0"」
 static assert(keysBody("T") == `{"key":"L2RlcGxveS9ULw==","range_end":"L2RlcGxveS9UMA==","keys_only":true,"limit":16}`);
 static assert(keyBody("a2V5") == `{"key":"a2V5"}`);
-// base64 of "/deployed/x" and of "o"
+// 「[Opus 5.5] base64 of "/deployed/x" and of "o"」
 static assert(takeBody("a2V5", "7", "/deployed/x", "o")
     == `{"compare":[{"key":"a2V5","result":"EQUAL","target":"MOD","mod_revision":"7"}],"success":[{"request_delete_range":{"key":"a2V5"}},{"request_put":{"key":"L2RlcGxveWVkL3g=","value":"bw=="}}]}`);
 static assert(takeBody("a2V5", null, "/deployed/x", "o")
