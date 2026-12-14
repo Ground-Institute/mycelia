@@ -38,12 +38,45 @@ void check(bool held, string what) {
 }
 
 int main(string[] args) {
+    // 「[Opus 5.5] Told to serve, the program in a tree answers 200 to whatever it is asked, as a node's」
+    // 「[Opus 5.5] /health does, on a port of its own choosing.」
+    if (args.length > 1 && args[1] == "serve") {
+        import std.socket : InternetAddress, Socket, TcpSocket;
+        auto server = new TcpSocket();
+        server.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+        server.listen(8);
+        foreach (i; 0 .. 1000) {
+            Socket c;
+            try c = server.accept(); catch (Exception) return 0;
+            char[1024] buf;
+            c.receive(buf[]);
+            c.send("HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            c.close();
+        }
+        return 0;
+    }
     if (args.length > 1 && args[1] == "wait") {
         import core.thread : Thread;
         import core.time : seconds;
         Thread.sleep(120.seconds);
         return 0;
     }
+    // "so, think about how it can fail as well"
+    // 「[Opus 5.5] A port this process listens on is one listening names, on every machine mycelia」
+    // 「[Opus 5.5] runs on: a health a service is required to give is asked on it. On a Mac it named」
+    // 「[Opus 5.5] none, and a health required there was never given.」
+    {
+        import std.algorithm : canFind;
+        import std.socket : InternetAddress, Socket, TcpSocket;
+        auto open = new TcpSocket();
+        scope (exit) open.close();
+        open.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+        open.listen(1);
+        auto port = (cast(InternetAddress) open.localAddress).port;
+        auto heard = listening(thisProcessID);
+        assert(heard.canFind(port), "listening names " ~ heard.to!string ~ ", not " ~ port.to!string);
+    }
+
     auto root = tempDir() ~ "/mycelia-stands-" ~ thisProcessID.to!string;
     mkdirRecurse(root);
     scope (exit) rmdirRecurse(root);
@@ -312,6 +345,25 @@ int main(string[] args) {
         said_ = healthy(path, LAST, url, 200, 30);
         check(said_ !is null && answers == 3, "answering nothing before 30 s, it is not: " ~ said_);
         t.join();
+    }
+
+    // "so, think about how it can fail as well"
+    // 「[Opus 5.5] A health that is a path, as K requires of devkq: asked of the ports a process of the」
+    // 「[Opus 5.5] tree that stands listens on, found through the tree and not told.」
+    {
+        import core.thread : Thread;
+        import core.time : msecs;
+        auto server = spawnProcess([path ~ "/current/bin/other", "serve"]);
+        scope (exit) {
+            kill(server);
+            wait(server);
+        }
+        foreach (i; 0 .. 100) {
+            if (listening(server.processID).length) break;
+            Thread.sleep(100.msecs);
+        }
+        auto said_ = healthy(path, LAST, "/health", 200, 2);
+        check(said_ is null, "a health that is a path is asked of the port the tree's process listens on: " ~ said_);
     }
 
     // 「[Fable 5.2] A path mycelia may not write at.」
