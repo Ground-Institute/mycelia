@@ -249,6 +249,19 @@ int main(string[] args) {
         setTimes(stack ~ "/head", SysTime.fromUnixTime(1_700_000_200), SysTime.fromUnixTime(1_700_000_200));
         check(newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath) == "k-stack", "and when the other builds, it");
         check(newestOf(where, ORIGIN, ["gone", "dev"], branchPath) == "dev", "a branch with no release is passed over");
+        // "Mycelia just needs to be honest about why its not doing something (yet) and how long it takes and what is still in progrss"
+        // 「[Opus 5.5] A branch followed and never built is said, not passed over in silence.」
+        {
+            import std.string : indexOf;
+            string passed;
+            check(newestOf(where, ORIGIN, ["gone", "dev"], branchPath, passed) == "dev", "a branch with no release is passed over, and said");
+            check(passed.length > "gone ".length && passed[0 .. "gone ".length] == "gone " && passed.indexOf("dev") < 0,
+                "what was passed over names gone and why, and not dev: " ~ passed);
+            newestOf(where, ORIGIN, ["k-stack", "dev"], branchPath, passed);
+            check(passed.length == 0, "two that both build pass none over: " ~ passed);
+            newestOf(where, ORIGIN, ["gone"], branchPath, passed);
+            check(passed.length == 0, "one branch is asked nothing, so none is passed over: " ~ passed);
+        }
 
         o = putTree(where, ORIGIN, branchPath, 0, 0, "k-stack");
         check(o.came == Came.put && standing(branchPath) == HEAD, "a branch's tree is put from its release: " ~ treeLine(ORIGIN, branchPath, o, 0, "k-stack"));

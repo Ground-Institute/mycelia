@@ -554,7 +554,16 @@ Ended endBefore(string path, const(char)[] commit) {
 // 「[Opus 5.5] `head` file is written as a branch is built, and the far end says when. With one branch,」
 // 「[Opus 5.5] that one, asked nothing. Where no head answers, the first, so what is said of it is said.」
 string newestOf(const Where where, const(char)[] origin, const(string)[] follows, string scratch) {
+    string passed;
+    return newestOf(where, origin, follows, scratch, passed);
+}
+
+// "Mycelia just needs to be honest about why its not doing something (yet) and how long it takes and what is still in progrss"
+// 「[Opus 5.5] The same, and each branch it passed over, with why: a branch followed whose head」
+// 「[Opus 5.5] does not answer is never stood, and that is said rather than kept silent.」
+string newestOf(const Where where, const(char)[] origin, const(string)[] follows, string scratch, out string passed) {
     import http : httpGetToFile;
+    import std.conv : to;
     import std.file : exists, remove;
     import std.string : toStringz;
     if (follows.length == 0) return "main";
@@ -566,7 +575,10 @@ string newestOf(const Where where, const(char)[] origin, const(string)[] follows
         auto asked = httpGetToFile(headUrl(where, origin, 0, branch), null, file.toStringz, 20, where.protocols, true);
         if (asked.code == 0 && asked.status == 404)
             asked = httpGetToFile(headUrl(where, sealedOf(origin), 0, branch), null, file.toStringz, 20, where.protocols, true);
-        if (asked.code != 0 || (asked.status != 200 && asked.status != 0)) continue;
+        if (asked.code != 0 || (asked.status != 200 && asked.status != 0)) {
+            passed ~= (passed.length ? "; " : "") ~ branch ~ " (" ~ (asked.code != 0 ? asked.why() : "status " ~ asked.status.to!string) ~ ")";
+            continue;
+        }
         if (asked.filetime > when) {
             when = asked.filetime;
             newest = branch;
