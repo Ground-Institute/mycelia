@@ -91,6 +91,22 @@ extern (C) int main() {
         assert(!why.made, why.why);
         assert(all.length == 2 && same(all[1].ranBy, "layedev") && !all[1].health);
 
+        // "developed according to spec, faithful to how projec { .. } is defined."
+        // 「[Opus 5.5] The project as the goal writes it: quoted names, and follows with no colon.」
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n\n  service \"devkq\" {\n"
+            ~ "    path: \"/var/lib/devkq-tree\"\n    follows [\"dev-qpsk-stack\"]\n  }\n\n  service \"K\" {\n"
+            ~ "    path: \"/var/lib/qntx-tree\"\n    follows [\"k-stack\"]\n    requires {\n"
+            ~ "      service_ran_hash \"devkq\" {\n        health {\n          get: \"/health\"\n"
+            ~ "          status: 200\n          for: \"30s\"\n        }\n      }\n    }\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(all.length == 2, "devkq and K, as the goal writes them");
+        assert(same(all[0].origin, "o/thing") && same(all[0].name, "devkq"));
+        assert(same(all[0].path, "/var/lib/devkq-tree") && all[0].follows == ["dev-qpsk-stack"] && all[0].ranBy.length == 0);
+        assert(same(all[1].name, "K") && same(all[1].path, "/var/lib/qntx-tree") && all[1].follows == ["k-stack"]);
+        assert(same(all[1].ranBy, "devkq") && same(all[1].healthGet, "/health"));
+        assert(all[1].healthStatus == 200 && all[1].healthSeconds == 30 && all[1].health);
+
         // 「[Opus 5.5] A project that says serve and names no service is one that follows main.」
         put("s.pbt", "project {\n  origin: \"o/thing\"\n  path: \"/srv/thing\"\n  serve {\n  }\n}\n");
         all = entriesIn(dir.ptr, f, mine, why);
