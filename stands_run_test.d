@@ -366,6 +366,43 @@ int main(string[] args) {
         check(said_ is null, "a health that is a path is asked of the port the tree's process listens on: " ~ said_);
     }
 
+    // "we always want to let a healthy server run for 5m before it next decides to switch again"
+    // "It means i want both, the 10m from start and the 5m since healthy, so QNTX is given 5m at least to do things before it get's killed again."
+    // 「[Opus 5.5] Since when what stands answers /health is written as it is watched; a head is not put」
+    // 「[Opus 5.5] while that is shorter than the service's healthy_for, and is once it does not answer.」
+    {
+        import core.thread : Thread;
+        import core.time : msecs;
+        check(healthyRan(path, LAST) == -1, "what was never watched has not been healthy");
+        auto server = spawnProcess([path ~ "/current/bin/other", "serve"]);
+        scope (exit) {
+            if (!tryWait(server).terminated) {
+                kill(server);
+                wait(server);
+            }
+        }
+        foreach (i; 0 .. 100) {
+            if (listening(server.processID).length) break;
+            Thread.sleep(100.msecs);
+        }
+        noteHealth(path);
+        auto ran_ = healthyRan(path, LAST);
+        check(ran_ >= 0 && ran_ < 30, "answering /health, since when is written: " ~ ran_.to!string ~ " s");
+        noteHealth(path);
+        check(healthyRan(path, LAST) >= ran_, "and watched again, it is not written anew");
+        headIs(NEXT);
+        treeFor(NEXT, NEXT);
+        o = putTree(where, ORIGIN, path, 0, 0, "main", null, 300);
+        check(o.came == Came.held && standing(path) == LAST && !tryWait(server).terminated,
+            "a head is not put while what stands has been healthy for less than its healthy_for: " ~ treeLine(ORIGIN, path, o));
+        kill(server);
+        wait(server);
+        noteHealth(path);
+        check(healthyRan(path, LAST) == -1, "what no longer answers is not healthy, and its since is gone");
+        o = putTree(where, ORIGIN, path, 0, 0, "main", null, 300);
+        check(o.came == Came.put && standing(path) == NEXT, "and what is not healthy holds nothing: " ~ treeLine(ORIGIN, path, o));
+    }
+
     // 「[Fable 5.2] A path mycelia may not write at.」
     o = putTree(where, ORIGIN, "/proc/mycelia-stands-nowhere/other");
     check(o.came == Came.unwritten, "a path that cannot be written at is said: " ~ treeLine(ORIGIN, "/proc/mycelia-stands-nowhere/other", o));

@@ -28,6 +28,9 @@ struct Entry {
     string healthGet;
     int healthStatus;
     int healthSeconds;
+    // "we always want to let a healthy server run for 5m before it next decides to switch again"
+    // 「[Opus 5.5] How long what stands answers healthy before another commit is put; 0 where not said.」
+    int healthyFor;
 }
 
 // 「[Opus 5.5] The same reading, as an Entry for every service the pbt says runs here. mycelia's」
@@ -77,6 +80,7 @@ Entry[] entriesIn(const(char)* dir, ref Followed f, ref Entry mine, ref SacredEr
             e.path = sv.path.idup;
             foreach (b; sv.follows[0 .. sv.followed]) e.follows ~= b.idup;
             if (e.follows.length == 0) e.follows = ["main"];
+            e.healthyFor = sv.healthyFor;
             if (sv.requires.present) {
                 e.ranBy = sv.requires.ranBy.idup;
                 e.health = sv.requires.health.present;

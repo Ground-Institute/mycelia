@@ -68,7 +68,7 @@ extern (C) int main() {
         import serves : Entry, entriesIn;
         put("s.pbt", "project {\n  origin: \"o/thing\"\n\n  service devkq {\n    path: \"/var/lib/devkq-tree\"\n"
             ~ "    follows: [\"dev-qpsk-stack\"]\n  }\n\n  service K {\n    path: \"/var/lib/qntx-tree\"\n"
-            ~ "    follows: [\"k-stack\"]\n    requires {\n      service_ran_hash devkq {\n        health {\n"
+            ~ "    follows: [\"k-stack\"]\n    healthy_for: \"9m\"\n    requires {\n      service_ran_hash devkq {\n        health {\n"
             ~ "          get: \"/health\"\n          status: 200\n          for: \"30s\"\n        }\n      }\n    }\n  }\n}\n");
         put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  service mycelia {\n    follows: [\"dev\", \"main\"]\n  }\n}\n");
         Entry mine;
@@ -83,6 +83,8 @@ extern (C) int main() {
         assert(same(all[1].ranBy, "devkq") && same(all[1].healthGet, "/health"));
         assert(all[1].healthStatus == 200 && all[1].healthSeconds == 30);
         assert(all[1].health && !all[0].health);
+        // "i would want to have longer healthy time between deploys on k, namely not the 5m of healthy but like 9m."
+        assert(all[1].healthyFor == 540 && all[0].healthyFor == 0);
 
         // 「[Opus 5.5] A requirement that says no health: ran is what stayed running.」
         put("s.pbt", "project {\n  origin: \"o/thing\"\n  service layedev {\n    path: \"/a\"\n  }\n"

@@ -83,7 +83,7 @@ const(char)[] commitUnder(const(char)[] root, const(char)[] exe) {
 // 「[Fable 5.2] that stood before, where one did.」
 // 「[Opus 5.5] A commit is put only where `allowed` says so, when there is one: why it is not is said.」
 Outcome putTree(const Where where, const(char)[] origin, string path, long pull = 0, int letBe = 0,
-                const(char)[] branch = "main", string delegate(string commit) allowed = null) {
+                const(char)[] branch = "main", string delegate(string commit) allowed = null, int healthyFor = 0) {
     import http : httpGetToFile;
     import std.conv : to;
     import std.file : dirEntries, exists, isDir, mkdirRecurse, read, remove, rename, rmdirRecurse, SpanMode, symlink;
@@ -166,6 +166,17 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
             o.came = Came.held;
             o.why = "what runs from " ~ stood ~ " has run for " ~ young.to!string ~ " s, and is let be for its first "
                 ~ letBe.to!string ~ " s";
+            return o;
+        }
+    }
+    // "It means i want both, the 10m from start and the 5m since healthy, so QNTX is given 5m at least to do things before it get's killed again."
+    // 「[Opus 5.5] What answers healthy is let be until it has for healthyFor; what does not answer holds nothing.」
+    if (healthyFor > 0 && stood.length) {
+        auto since = healthyRan(path, stood);
+        if (since >= 0 && since < healthyFor) {
+            o.came = Came.held;
+            o.why = "what runs from " ~ stood ~ " has answered " ~ HEALTH ~ " 200 for " ~ since.to!string
+                ~ " s, and is let be until it has for " ~ healthyFor.to!string ~ " s";
             return o;
         }
     }
@@ -679,6 +690,92 @@ string healthy(string path, const(char)[] commit, const(char)[] get, int status,
         if (MonoTime.currTime - since >= seconds.seconds_) return null;
         Thread.sleep(1000.msecs);
     }
+}
+
+// "we always want to let a healthy server run for 5m before it next decides to switch again"
+// 「[Opus 5.5] Beside a service's trees: the commit that stands and since when it has answered HEALTH」
+// 「[Opus 5.5] 200, as it is watched every HEALTH_EVERY seconds between rounds.」
+enum HEALTHY = ".healthy";
+enum HEALTH = "/health";
+enum HEALTH_EVERY = 15;
+
+// 「[Opus 5.5] Asks what stands at `path` for HEALTH once: where it answers 200, since when is written」
+// 「[Opus 5.5] unless it is already, for that commit; where it does not, what was written goes.」
+void noteHealth(string path) {
+    import core.stdc.time : time;
+    import std.conv : to;
+    import std.file : exists, remove, write;
+    import std.path : buildPath;
+    import std.string : toStringz;
+    import http : httpGetToFile;
+
+    auto file = buildPath(path, HEALTHY);
+    void forget() {
+        try {
+            if (exists(file)) remove(file);
+        } catch (Exception) {
+        }
+    }
+    auto stood = standing(path);
+    if (stood.length == 0) return forget();
+    auto root = rootOf(path);
+    auto answer = buildPath(path, ".healthy.answer");
+    void dropAnswer() {
+        try {
+            if (exists(answer)) remove(answer);
+        } catch (Exception) {
+        }
+    }
+    scope (exit) dropAnswer();
+    bool answered;
+    foreach (r; runningUnder(path)) {
+        if (answered) break;
+        if (commitUnder(root, r.exe) != stood) continue;
+        foreach (port; listening(r.pid)) {
+            auto got = httpGetToFile("http://127.0.0.1:" ~ port.to!string ~ HEALTH, null, answer.toStringz, 5, "http", false);
+            if (got.code == 0 && got.status == 200) {
+                answered = true;
+                break;
+            }
+        }
+    }
+    if (!answered) return forget();
+    if (healthySince(path, stood) > 0) return;
+    try {
+        write(file, stood ~ " " ~ (cast(long) time(null)).to!string ~ "\n");
+    } catch (Exception) {
+    }
+}
+
+// 「[Opus 5.5] When what runs from `commit` at `path` began to answer HEALTH, as written; 0 where it is not.」
+long healthySince(string path, const(char)[] commit) {
+    import std.conv : to;
+    import std.file : exists, readText;
+    import std.path : buildPath;
+    import std.string : strip;
+    try {
+        auto file = buildPath(path, HEALTHY);
+        if (!exists(file)) return 0;
+        auto line = readText(file).strip;
+        if (line.length <= commit.length + 1 || line[0 .. commit.length] != commit || line[commit.length] != ' ') return 0;
+        return line[commit.length + 1 .. $].to!long;
+    } catch (Exception) {
+        return 0;
+    }
+}
+
+// 「[Opus 5.5] For how many seconds what runs from `commit` has answered HEALTH: since it was written,」
+// 「[Opus 5.5] and no longer than its youngest process has run, so a start again begins it anew. -1」
+// 「[Opus 5.5] where it is not written.」
+long healthyRan(string path, const(char)[] commit) {
+    import core.stdc.time : time;
+    auto since = healthySince(path, commit);
+    if (since <= 0) return -1;
+    long ran = cast(long) time(null) - since;
+    if (ran < 0) ran = 0;
+    auto young = youngest(path, commit);
+    if (young >= 0 && young < ran) ran = young;
+    return ran;
 }
 
 // 「[Opus 5.5] The TCP ports pid listens on, as the kernel says: its sockets, found among those listening.」
