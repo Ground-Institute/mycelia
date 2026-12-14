@@ -441,6 +441,8 @@ private long pullKeptAt(string path) {
     }
 }
 private shared bool now_;
+// 「[Opus 5.5] Where the services that say healthy_for stand, as the last round read them.」
+private __gshared string[] watched_;
 // 「[Fable 5.2] The projects a person asked for since the last asking (`mycelia pull`).」
 private __gshared string[] askedFor_;
 
@@ -517,8 +519,25 @@ private void asking() {
         // 「[Opus 5.5] left in .next. Where the system does not start it again, againNow says so and asking goes on.」
         while (atomicLoad(again_)) Thread.sleep(1.seconds);
         // 「[Fable 5.2] Until the next asking is due, or mycelia is asked for a pull request.」
-        foreach (second; 0 .. EVERY) {
+        // "we always want to let a healthy server run for 5m before it next decides to switch again"
+        // 「[Opus 5.5] Meanwhile what stands of each service that says healthy_for is watched.」
+        import core.stdc.time : time;
+        import stands : HEALTH_EVERY, noteHealth;
+        auto due = cast(long) time(null) + EVERY;
+        long watchedAt;
+        while (cast(long) time(null) < due) {
             if (atomicLoad(now_)) break;
+            if (cast(long) time(null) - watchedAt >= HEALTH_EVERY) {
+                watchedAt = cast(long) time(null);
+                string[] paths;
+                synchronized (held_) paths = watched_.dup;
+                foreach (path; paths) {
+                    try {
+                        noteHealth(path);
+                    } catch (Exception) {
+                    }
+                }
+            }
             Thread.sleep(1.seconds);
         }
         atomicStore(now_, false);
@@ -556,6 +575,10 @@ private void round() {
         // 「[Fable 5.2] again, and no tree is half put when it does. One put at a time on a machine.」
         // 「[Opus 5.5] In the order the pbt says them: a service another requires is put, and what it」
         // 「[Opus 5.5] ran written down, before the one that requires it is asked.」
+        string[] watching;
+        foreach (e; all)
+            if (e.healthyFor > 0 && e.path.length) watching ~= e.path;
+        synchronized (held_) watched_ = watching;
         foreach (e; all) {
             others ~= putOther(e, all);
             noteHealthy(e, all);
@@ -695,7 +718,8 @@ private Stood putOther(E)(const E e, const(E)[] all) {
         }
         string passed;
         auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", passed);
-        auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed);
+        auto healthyFor = asked ? 0 : e.healthyFor;
+        auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed, healthyFor);
         auto waited = s.pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFileAt(path)) : 0;
         if (s.pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
             // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
@@ -708,7 +732,7 @@ private Stood putOther(E)(const E e, const(E)[] all) {
                 cast(int) origin.length, origin.ptr, s.pull, cast(int) s.follows.length, s.follows.ptr);
             s.pull = 0;
             branch = newestOf(where, origin, e.follows, path ~ "/", passed);
-            o = putTree(where, origin, path, 0, letBe, branch, allowed);
+            o = putTree(where, origin, path, 0, letBe, branch, allowed, healthyFor);
         }
         if (s.pull > 0 && (o.came == Came.put || o.came == Came.same)) builtHere(pullFileAt(path));
         s.line = (e.name.length ? e.name ~ " of " : "") ~ treeLine(origin, path, o, s.pull, branch);
