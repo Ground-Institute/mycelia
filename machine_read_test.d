@@ -101,7 +101,8 @@ version (OSX) {
 
         // 「[Fable 5.2] How long work waited is Linux's kernel's to say; the Mac's gives none for the machine.」
         // 「[Opus 5.5] Nor what memory it could give without swapping, which Linux's MemAvailable says.」
-        check(machine_read(&before) == (Unread.waited | Unread.available), "every part but how long work waited and the memory available was read", 0, 0, 0);
+        // 「[Opus 5.5] Nor steal, which a hypervisor's guest kernel counts.」
+        check(machine_read(&before) == (Unread.waited | Unread.available | Unread.steal), "every part but how long work waited, the memory available and steal was read", 0, 0, 0);
 
         printed("/usr/sbin/sysctl -n vm.loadavg", out_[]);
         machine_read(&after);
@@ -150,7 +151,7 @@ version (OSX) {
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[1], sawOut[1]);
             usleep(1_000_000);
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[2], sawOut[2]);
-            check(machine_read(&after) == (Unread.waited | Unread.available), "the net was read", 0, 0, 0);
+            check(machine_read(&after) == (Unread.waited | Unread.available | Unread.steal), "the net was read", 0, 0, 0);
             netstatSaid(printed("/usr/sbin/netstat -ibn", out_[]), sawIn[3], sawOut[3]);
             enum rounding = 64 * 1024.0;
             check(sawIn[2] - sawIn[1] - rounding <= after.netIn - before.netIn && after.netIn - before.netIn <= sawIn[3] - sawIn[0] + rounding,
@@ -412,6 +413,52 @@ void processesAgainstPs() {
     }
 }
 
+// "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+// 「[Opus 5.5] What worked, against what this process did: a second of it working one core is」
+// 「[Opus 5.5] at least most of one core's share of the machine, and never more than all of it,」
+// 「[Opus 5.5] said for it, and on Linux for its unit. Steal, where the kernel keeps it, is a part.」
+// 「[Opus 5.5] Its beats come after weighed's, so they do not change what a reading there costs.」
+void workedAgainstWork(const(char)[] h) {
+    import core.sys.posix.unistd : getpid;
+    import core.stdc.stdio : snprintf;
+    __gshared char[8192] said = 0;
+    auto cores = sysconf(_SC_NPROCESSORS_ONLN);
+    auto share = 1.0 / cores;
+    beat(h, 1_800_001_000);
+    auto until = machine_seconds() + 1;
+    ulong spun = 0;
+    while (machine_seconds() < until) spun++;
+    beat(h, 1_800_001_000 + PROCESSES_EVERY);
+    auto n = workedNowInto(said[]);
+    said[n < said.length ? n : said.length - 1] = 0;
+    check(n > 4 && said[0 .. 4] == "200\n", "what worked is said", 0, 0, n);
+    printf("%s", said.ptr);
+    char[48] mine = 0;
+    snprintf(mine.ptr, mine.length, "\nprocess %d cpu ", cast(int) getpid());
+    auto part = numberAfter(said.ptr, mine.ptr);
+    check(part >= 0.8 * share && part <= 1, "this process worked", 0.8 * share, 1, part);
+    printf("     this process %.4f over a second of one of %ld cores working (%llu turns)\n", part, cast(long) cores, spun);
+    auto m = machineNow();
+    version (linux) {
+        check(!(m.unread & Unread.steal) && m.steal >= 0 && m.steal <= 1, "steal is a part", 0, 1, m.steal);
+        char[1024] text = 0;
+        auto told = saidInto(m, text[]);
+        check(strstr(text.ptr, "\nsteal ") !is null, "steal is said", 0, 0, told);
+        __gshared char[4096] cgroup = 0;
+        printed("cat /proc/self/cgroup", cgroup[]);
+        auto v2 = strstr(cgroup.ptr, "0::/");
+        if (v2 !is null && v2[4] != '\n') {
+            char[160] unit = 0;
+            size_t u = 0;
+            foreach (c; "\nunit ") unit[u++] = c;
+            for (auto q = v2 + 4; *q && *q != '\n' && u < unit.length - 6; q++) unit[u++] = *q;
+            foreach (c; " cpu ") unit[u++] = c;
+            auto unitPart = numberAfter(said.ptr, unit.ptr);
+            check(unitPart >= 0.8 * share && unitPart <= 1, "this process's unit worked", 0.8 * share, 1, unitPart);
+        }
+    } else check(cast(bool)(m.unread & Unread.steal) && m.steal == NO_RATE, "a Mac keeps no steal", 0, 0, m.steal);
+}
+
 // "is it possible to having something that is just ike minimal, doesnt really affect the system in a negative way"
 // 「[Fable 5.2] What a reading costs this process: its processor time, and the memory it holds」
 // 「[Fable 5.2] after many. Said, and held to a ceiling.」
@@ -500,7 +547,7 @@ extern (C) int main() {
     {
         // 「[Fable 5.2] Every part on a Mac; on Linux every part but the pressure, which its kernel gives no level of.」
         // 「[Opus 5.5] and whether the person is there, which Linux's kernel keeps nothing of.」
-        version (OSX) uint expected = Unread.waited | Unread.available;
+        version (OSX) uint expected = Unread.waited | Unread.available | Unread.steal;
         else uint expected = Unread.pressure | Unread.away | (waitedKept() ? 0 : Unread.waited);
         // 「[Opus 5.5] A machine with no battery and no charger to name, as CI's runners, has none」
         // 「[Opus 5.5] to read: that is the machine's, not a part its kernel did not give.」
@@ -609,6 +656,7 @@ extern (C) int main() {
     }
     processesAgainstPs();
     weighed(h);
+    workedAgainstWork(h);
     printf("machine: %d failed\n", failed);
     return failed == 0 ? 0 : 1;
 }

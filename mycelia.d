@@ -673,6 +673,10 @@ enum MACHINE_PATH = "machine";
 // 「[Opus 5.5] The largest processes, as the socket answers `processes` (machine.d processesSaidInto).」
 enum PROCESSES_PATH = "processes";
 
+// "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+// 「[Opus 5.5] What worked most, units and processes, as the socket answers `cpu` (machine.d workedSaidInto).」
+enum CPU_PATH = "cpu";
+
 // "what does it mean for anything to run on this machine"
 // "while i say Mycelia owns it"
 // 「[Fable 5.2] What runs on this machine as mycelia put it, as the socket answers `runs` (puts.d runsOf).」
@@ -1171,6 +1175,10 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             import machine : processesNowInto;
             __gshared char[4096] processesSaid = void;
             reply.put(processesSaid[0 .. processesNowInto(processesSaid[])]);
+        } else if (press.path == CPU_PATH) {
+            import machine : workedNowInto;
+            __gshared char[8192] workedSaid = void;
+            reply.put(workedSaid[0 .. workedNowInto(workedSaid[])]);
         } else if (press.path == RUNS_PATH) {
             import puts : runsNow;
             reply.put(runsNow());
