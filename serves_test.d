@@ -1,6 +1,6 @@
 // "like, mycelia woul define itself in pbt right?"
-// 「[Opus 5.5] mycelia reads what it follows from the pbt files of a folder, as ground's own」
-// 「[Opus 5.5] reader reads them (Ground-Code source/pbt, kept here at the commit pbt.rev names).」
+// 「[Opus 5.5] mycelia reads what it follows from the pbt files of a folder with libpbt, as」
+// 「[Opus 5.5] every program that reads pbt does.」
 
 import serves : Followed, followedIn;
 import sacred_error : SacredError;

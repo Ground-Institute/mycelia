@@ -3,7 +3,7 @@ module serves;
 // "like, mycelia woul define itself in pbt right?"
 // "i accept serve"
 // 「[Fable 5.2] Whether the machine's pbt says this machine serves mycelia: its project, by its origin, and the」
-// 「[Opus 5.5] serve block in it. The pbt is read by ground's own reader (pbt/, at pbt.rev).」
+// 「[Opus 5.5] serve block in it. The pbt is read by libpbt, at the commit of Ground-Code flake.lock pins.」
 
 import pbt.common : find, Project, Reader;
 import pbt.said : gather;
