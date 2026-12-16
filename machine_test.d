@@ -244,6 +244,48 @@ static assert(stealRead(Unread.steal) == NO_RATE, "a kernel that keeps no steal,
 static assert(stealRead(Unread.cpu) == NO_RATE, "no ticks is no steal");
 static assert(first.steal == NO_RATE, "the first reading has none before it");
 
+// "If steal is occurring, Mycelia prefers not to deploy."
+// 「[Opus 5.5] Steal lately is over the last STEAL_OVER seconds, as one reading is over a few and a」
+// 「[Opus 5.5] press makes it shorter still. Each case: seconds, and the part stolen in them.」
+import machine : StealReads, STEAL_OVER;
+
+static assert(STEAL_OVER == 60);
+
+enum lately = (double[2][] parts) {
+    StealReads r;
+    double at = 100;
+    ulong stolen = 1000, ticks = 100_000;
+    auto said = r.read(at, stolen, ticks);
+    assert(said == NO_RATE, "one reading says none");
+    foreach (p; parts) {
+        // 「[Opus 5.5] Read every five seconds, two cores of a hundred ticks a second.」
+        for (double left = p[0]; left > 0; left -= 5) {
+            at += left < 5 ? left : 5;
+            auto t = cast(ulong)((left < 5 ? left : 5) * 200);
+            ticks += t;
+            stolen += cast(ulong)(t * p[1]);
+            said = r.read(at, stolen, ticks);
+        }
+    }
+    return said;
+};
+static assert(lately([[5, 0.5]]) == 0.5, "what has been read is enough to say it");
+static assert(lately([[600.0, 0.0], [60, 0.5]]) == 0.5, "stolen for a minute, it is that whole");
+static assert(lately([[600.0, 0.0], [0.1, 1.0]]) < 0.01, "a moment of it is not");
+static assert(lately([[600, 0.5], [5.0, 0.0]]) > 0.4, "nor does a quiet moment end it");
+static assert(lately([[600, 0.5], [65.0, 0.0]]) == 0, "a quiet minute does");
+static assert(lately([[86_400, 0.25]]) == 0.25, "after a day it says the same");
+
+// 「[Opus 5.5] Ticks that started over are read from there.」
+static assert(() {
+    StealReads r;
+    r.read(100, 1000, 100_000);
+    r.read(105, 1500, 101_000);
+    auto over = r.read(110, 10, 500);
+    auto after = r.read(115, 20, 1500);
+    return over == NO_RATE && after == 0.01;
+}());
+
 import machine : workedOf, Ran, ranInto, ranOf, Worked, keepLargest, workedSaidInto, NO_PROCESS_CPU, WORKED_HELD;
 
 // 「[Opus 5.5] A part is the microseconds worked of every core's time: 30 s of work over 15 s」

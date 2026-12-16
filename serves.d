@@ -31,7 +31,14 @@ struct Entry {
     // "we always want to let a healthy server run for 5m before it next decides to switch again"
     // 「[Opus 5.5] How long what stands answers healthy before another commit is put; 0 where not said.」
     int healthyFor;
+    // "If steal is occurring, Mycelia prefers not to deploy."
+    // 「[Opus 5.5] The most of the machine's time, in percent, that may be stolen while a commit is put.」
+    // 「[Opus 5.5] mycelia's own service says it, for every one put on the machine.」
+    int maxSteal = MAX_STEAL;
 }
+
+// "It defaults to 5% when not set."
+enum MAX_STEAL = 5;
 
 // 「[Opus 5.5] The same reading, as an Entry for every service the pbt says runs here. mycelia's」
 // 「[Opus 5.5] own is the service of its project with no path, or the project's serve.」
@@ -88,10 +95,17 @@ Entry[] entriesIn(const(char)* dir, ref Followed f, ref Entry mine, ref SacredEr
                 e.healthStatus = sv.requires.health.status;
                 e.healthSeconds = sv.requires.health.seconds;
             }
+            if (sv.maxSteal >= 0) e.maxSteal = sv.maxSteal;
             if (ours && e.path.length == 0) {
                 f.serves = true;
                 mine = e;
-            } else found ~= e;
+            } else {
+                if (sv.maxSteal >= 0) {
+                    failed(why, "the machine's pbt was not read", "max_steal is said by mycelia's own service, for the machine", sv.name);
+                    return null;
+                }
+                found ~= e;
+            }
         }
     }
     f.found = find(projects[0 .. n], ORIGIN) !is null;

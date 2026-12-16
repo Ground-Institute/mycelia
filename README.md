@@ -135,6 +135,28 @@ project {
 「[Opus 5.5] waits on until then (`stands.d`). mycelia's own service is the one of its project that」
 「[Opus 5.5] names no path; a project that says `serve { }` is one service that follows main.」
 
+"If steal is occurring, Mycelia prefers not to deploy."
+
+"It defaults to 5% when not set."
+
+```
+project {
+  origin: "Ground-Institute/mycelia"
+
+  service mycelia {
+    follows: ["main"]
+    max_steal: "5%"
+  }
+}
+```
+
+「[Opus 5.5] While the hypervisor kept more than `max_steal` of the machine's time from it over the」
+「[Opus 5.5] last minute, as on q when it is out of its CPU credits, mycelia puts no commit in place of」
+「[Opus 5.5] one that stands, its own included, and says so in `mycelia runs`. It asks again every ten」
+「[Opus 5.5] minutes. A person who asks (`mycelia pull`, or a deploy asked in etcd) is not held, and」
+「[Opus 5.5] neither is a service of which nothing stands yet. mycelia's own service says it for the」
+「[Opus 5.5] whole machine. A Mac's kernel keeps no steal, so there it holds nothing.」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 

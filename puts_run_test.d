@@ -54,6 +54,25 @@ int main() {
     check(o.came == Came.same && o.head == OLD, "what runs at that commit is left as it is");
     check(!exists(place ~ ".next") && !exists(place ~ ".head"), "and nothing was fetched for it");
 
+    // "If steal is occurring, Mycelia prefers not to deploy."
+    // 「[Opus 5.5] Held, the build is not asked for: there is none here, and that is not what is said.」
+    headIs(HEAD);
+    o = putHead(where, ORIGIN, OLD, place, 0, "main", stolenOver(0.563, 5));
+    check(o.came == Came.held && o.head == HEAD && lineOf(ORIGIN, OLD, o)
+        == ORIGIN ~ ": " ~ HEAD ~ " is not put yet: steal is 56.3%, over max_steal, 5%; what runs stays",
+        "a build is not put while the machine's time is stolen: " ~ lineOf(ORIGIN, OLD, o));
+    check(runs() == "thing " ~ OLD ~ " (test)\n" && !exists(place ~ ".next") && !exists(place ~ ".head"), "and what runs stays, with nothing left beside it");
+    headIs(OLD);
+    o = putHead(where, ORIGIN, OLD, place, 0, "main", stolenOver(0.563, 5));
+    check(o.came == Came.same, "with nothing to put, nothing is held");
+
+    // "It defaults to 5% when not set."
+    check(stolenOver(0.002, 5) is null, "0.2% of it, as q has at rest, holds nothing");
+    check(stolenOver(0.05, 5) is null && stolenOver(0.0501, 5).length > 0, "5% is the most there may be, and what is over it holds");
+    check(stolenOver(0, 0) is null && stolenOver(0.001, 0).length > 0, "at 0% any of it holds");
+    check(stolenOver(1, 100) is null, "and at 100% none does");
+    check(stolenOver(-1, 0) is null && stolenOver(double.nan, 0) is null, "a kernel that keeps none, and one not read yet, hold nothing");
+
     // 「[Fable 5.2] main moved, and GitHub has not built it.」
     headIs(HEAD);
     o = putHead(where, ORIGIN, OLD, place);

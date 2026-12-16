@@ -150,6 +150,7 @@ enum Came {
     // 「[Fable 5.2] The build of it stands where what ran stood.」
     put,
     // 「[Fable 5.2] What runs from the tree that stands has run too short a while to be ended.」
+    // 「[Opus 5.5] Or the machine's time is stolen, over max_steal.」
     held,
     // 「[Fable 5.2] Its tree was put before, and what was started from it did not stay.」
     unstayed,
@@ -167,12 +168,21 @@ struct Outcome {
     bool gone;
 }
 
+// "If steal is occurring, Mycelia prefers not to deploy."
+// 「[Opus 5.5] Why nothing is put while `steal` of the machine's time is stolen, 0 to 1, where that is」
+// 「[Opus 5.5] over `most` percent. Null where it is not, and where no steal is known.」
+string stolenOver(double steal, int most) {
+    import std.format : format;
+    if (!(steal * 100 > most)) return null;
+    return format("steal is %.1f%%, over max_steal, %d%%", steal * 100, most);
+}
+
 // 「[Fable 5.2] One asking for `origin`, of which `runs` is the commit that runs now (empty or」
 // 「[Fable 5.2] anything else where none is known), at the file `place`. The build is written」
 // 「[Fable 5.2] beside `place` and renamed onto it, never written over it: what runs from it」
 // 「[Fable 5.2] keeps running until it is started again.」
 Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, string place, long pull = 0,
-                const(char)[] branch = "main") {
+                const(char)[] branch = "main", string stolen = null) {
     import http : httpGetToFile;
     import std.file : exists, remove, rename, setAttributes;
     import std.conv : octal, to;
@@ -211,6 +221,12 @@ Outcome putHead(const Where where, const(char)[] origin, const(char)[] runs, str
     }
     if (o.head == runs) {
         o.came = Came.same;
+        return o;
+    }
+    // "If steal is occurring, Mycelia prefers not to deploy."
+    if (stolen.length) {
+        o.came = Came.held;
+        o.why = stolen;
         return o;
     }
 
@@ -323,8 +339,10 @@ string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o, long pu
                 ~ "; it is not put, and what runs stays").idup;
         case Came.put:
             return (origin ~ ": " ~ o.head ~ " put in place of " ~ was ~ ", from " ~ releaseOf(pull, branch) ~ ": " ~ o.why).idup;
-        // 「[Fable 5.2] Said of trees (stands.d); mycelia's own build is neither held nor watched.」
+        // 「[Opus 5.5] mycelia's own build is held by steal alone.」
         case Came.held:
+            return (origin ~ ": " ~ o.head ~ " is not put yet: " ~ o.why ~ "; what runs stays").idup;
+        // 「[Fable 5.2] Said of trees (stands.d); mycelia's own build is not watched.」
         case Came.unstayed:
         case Came.waits:
             return (origin ~ ": " ~ o.head ~ " is not put: " ~ o.why ~ "; what runs stays").idup;
@@ -445,6 +463,21 @@ private shared bool now_;
 private __gshared string[] watched_;
 // 「[Fable 5.2] The projects a person asked for since the last asking (`mycelia pull`).」
 private __gshared string[] askedFor_;
+// 「[Opus 5.5] Whether a person asked it of mycelia itself since then.」
+private shared bool askedSelf_;
+
+// 「[Opus 5.5] The part of the machine's time stolen lately, as mycelia's loop read it last」
+// 「[Opus 5.5] (machine.d stealLately): no number until it can be said.」
+private shared double steal_;
+
+void stealSaid(double part) @nogc nothrow {
+    import core.atomic : atomicStore;
+    atomicStore(steal_, part);
+}
+
+// 「[Opus 5.5] How long the first asking waits for the machine to have been read twice: a mycelia」
+// 「[Opus 5.5] started on a machine whose time is stolen would put what it finds before it knew.」
+private enum STEAL_READ = 15;
 
 // 「[Fable 5.2] Seconds named in mycelia's environment, for a machine that wants another while.」
 private int secondsNamed(string name, int otherwise) {
@@ -504,6 +537,12 @@ void putsFrom() {
 private void asking() {
     import core.thread : Thread;
     import core.time : seconds;
+    foreach (second; 0 .. STEAL_READ) {
+        import core.atomic : atomicLoad;
+        import std.math : isNaN;
+        if (!isNaN(atomicLoad(steal_))) break;
+        Thread.sleep(1.seconds);
+    }
     while (true) {
         try {
             round();
@@ -545,7 +584,7 @@ private void asking() {
 }
 
 private void round() {
-    import core.atomic : atomicStore;
+    import core.atomic : atomicExchange, atomicLoad, atomicStore;
     import core.stdc.time : time;
     import released : RELEASED;
     import sacred_error : SacredError;
@@ -580,7 +619,7 @@ private void round() {
             if (e.healthyFor > 0 && e.path.length) watching ~= e.path;
         synchronized (held_) watched_ = watching;
         foreach (e; all) {
-            others ~= putOther(e, all);
+            others ~= putOther(e, all, mine.maxSteal);
             noteHealthy(e, all);
         }
         follows = mine.follows.length ? mine.follows.join(", ") : "main";
@@ -594,7 +633,9 @@ private void round() {
             pull = pullKept();
             string passed;
             auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_, passed);
-            auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch);
+            // 「[Opus 5.5] A person who asked for it is not made to wait, as for the others.」
+            auto stolen = atomicExchange(&askedSelf_, false) ? null : stolenOver(atomicLoad(steal_), mine.maxSteal);
+            auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch, stolen);
             auto waited = pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFile()) : 0;
             if (pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
                 // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
@@ -608,7 +649,7 @@ private void round() {
                     cast(int) ORIGIN.length, ORIGIN.ptr, pull, cast(int) follows.length, follows.ptr);
                 pull = 0;
                 branch = newestOf(where, ORIGIN, mine.follows, place_, passed);
-                o = putHead(where, ORIGIN, RELEASED, place_, 0, branch);
+                o = putHead(where, ORIGIN, RELEASED, place_, 0, branch, stolen);
             }
             if (pull > 0 && (o.came == Came.put || o.came == Came.same)) builtHere(pullFile());
             line = lineOf(ORIGIN, RELEASED, o, pull, branch);
@@ -673,7 +714,8 @@ private void noteHealthy(E)(const E e, const(E)[] all) {
 
 // 「[Fable 5.2] One asking for another project the machine serves, and what it came to, said」
 // 「[Fable 5.2] in the log where it is not what was said last.」
-private Stood putOther(E)(const E e, const(E)[] all) {
+private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
+    import core.atomic : atomicLoad;
     auto origin = e.origin;
     auto path = e.path;
     import core.stdc.time : time;
@@ -719,7 +761,8 @@ private Stood putOther(E)(const E e, const(E)[] all) {
         string passed;
         auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", passed);
         auto healthyFor = asked ? 0 : e.healthyFor;
-        auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed, healthyFor);
+        auto stolen = asked ? null : stolenOver(atomicLoad(steal_), maxSteal);
+        auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed, healthyFor, stolen);
         auto waited = s.pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFileAt(path)) : 0;
         if (s.pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
             // 「[Fable 5.2] The pull request closed: its release went with it. main is followed again.」
@@ -732,7 +775,7 @@ private Stood putOther(E)(const E e, const(E)[] all) {
                 cast(int) origin.length, origin.ptr, s.pull, cast(int) s.follows.length, s.follows.ptr);
             s.pull = 0;
             branch = newestOf(where, origin, e.follows, path ~ "/", passed);
-            o = putTree(where, origin, path, 0, letBe, branch, allowed, healthyFor);
+            o = putTree(where, origin, path, 0, letBe, branch, allowed, healthyFor, stolen);
         }
         if (s.pull > 0 && (o.came == Came.put || o.came == Came.same)) builtHere(pullFileAt(path));
         s.line = (e.name.length ? e.name ~ " of " : "") ~ treeLine(origin, path, o, s.pull, branch);
@@ -979,6 +1022,7 @@ private string pullSelf(const(char)[] asked) {
     import std.conv : to;
     auto what = main ? "what its pbt follows again (" ~ follows ~ ")" : "pull request " ~ pull.to!string;
     said("mycelia: asked to run %.*s of %.*s\n", cast(int) what.length, what.ptr, cast(int) ORIGIN.length, ORIGIN.ptr);
+    atomicStore(askedSelf_, true);
     atomicStore(now_, true);
     return ("200\n" ~ ORIGIN ~ " follows " ~ what ~ " on this machine; mycelia runs says what that came to\n").idup;
 }

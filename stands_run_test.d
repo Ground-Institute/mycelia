@@ -403,6 +403,22 @@ int main(string[] args) {
         check(o.came == Came.put && standing(path) == NEXT, "and what is not healthy holds nothing: " ~ treeLine(ORIGIN, path, o));
     }
 
+    // "If steal is occurring, Mycelia prefers not to deploy."
+    // 「[Opus 5.5] A tree is not fetched while the machine's time is stolen, and is put once it is not.」
+    // 「[Opus 5.5] Where nothing stands, nothing is spared by waiting, and it is put.」
+    {
+        import puts : stolenOver;
+        headIs(LAST);
+        treeFor(LAST, LAST);
+        o = putTree(where, ORIGIN, path, 0, 0, "main", null, 0, stolenOver(0.563, 5));
+        check(o.came == Came.held && o.why == "steal is 56.3%, over max_steal, 5%" && standing(path) == NEXT && !exists(path ~ "/.next.tar.gz"),
+            "a head is not put while the machine's time is stolen: " ~ treeLine(ORIGIN, path, o));
+        o = putTree(where, ORIGIN, root ~ "/fresh", 0, 0, "main", null, 0, stolenOver(0.563, 5));
+        check(o.came == Came.put && standing(root ~ "/fresh") == LAST, "where nothing stands it is put: " ~ treeLine(ORIGIN, root ~ "/fresh", o));
+        o = putTree(where, ORIGIN, path, 0, 0, "main", null, 0, stolenOver(0.002, 5));
+        check(o.came == Came.put && standing(path) == LAST, "and once it is not stolen, the head is put: " ~ treeLine(ORIGIN, path, o));
+    }
+
     // 「[Fable 5.2] A path mycelia may not write at.」
     o = putTree(where, ORIGIN, "/proc/mycelia-stands-nowhere/other");
     check(o.came == Came.unwritten, "a path that cannot be written at is said: " ~ treeLine(ORIGIN, "/proc/mycelia-stands-nowhere/other", o));
