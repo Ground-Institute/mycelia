@@ -40,9 +40,6 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] in `QNTX_ETCD_PASSWORD_FILE`.」
 
 "what does it mean for anything to run on this machine"
-
-"while i say Mycelia owns it"
-
 "and Mycelia simply wont run unobservable things"
 
 「[Fable 5.2] Where the machine's pbt says the machine serves mycelia (`project { origin:」
