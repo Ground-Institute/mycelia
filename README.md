@@ -92,7 +92,6 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] the machine's for it.」
 
 "and for Mycelia to be able to target a secondary branch for following besides main"
-
 "so the stacks wont actually die in a sense"
 
 「[Opus 5.5] A project names its services, each where it stands and the branches it follows:」
