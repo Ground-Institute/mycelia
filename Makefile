@@ -23,7 +23,7 @@ else
 # 「[Fable 5.2] D whole, with its runtime: the modules below and what they link.」
 # "project is more common for use availability than just ground"
 # 「[Opus 5.5] The pbt reader is libpbt, in Ground-Code, at the commit flake.lock pins; the dev shell names it.」
-LIBPBT ?= $(error LIBPBT names no libpbt: make runs in the dev shell, which names it)
+LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
 SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
           http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d released.d $(PBT)

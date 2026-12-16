@@ -54,6 +54,7 @@
           # 「[Opus 5.5] library linked into mycelia. sqlite3, curl and zlib are every Mac's own.」
           macos = pkgs.mkShell {
             buildInputs = [ pkgs.ldc ];
+            LIBPBT = "${ground-code}/libpbt";
             SODIUM = "${pkgs.libsodium.overrideAttrs { dontDisableStatic = true; }}/lib/libsodium.a";
           };
         });

@@ -13,7 +13,20 @@ tag=${1:?release/linux <tag>}
 apk add --no-cache make gcc musl-dev binutils pkgconf ldc \
   curl-dev curl-static openssl-libs-static nghttp2-static zlib-static zstd-static brotli-static \
   libpsl-static libidn2-static libunistring-static \
-  libsodium-dev libsodium-static sqlite-dev sqlite-static >/dev/null
+  libsodium-dev libsodium-static sqlite-dev sqlite-static jq >/dev/null
+# "project is more common for use availability than just ground"
+# 「[Opus 5.5] Alpine has no nix: libpbt is fetched from GitHub at the commit flake.lock pins for ground-code,」
+# 「[Opus 5.5] the same one the flake reads, so flake.lock stays the one place it is named.」
+if [ -z "${LIBPBT:-}" ]; then
+  at=$(jq -r '.nodes["ground-code"].locked | "\(.owner)/\(.repo)/\(.rev)"' flake.lock)
+  rev=${at##*/}
+  repo=${at%/*}
+  mkdir -p /tmp/ground-code
+  wget -q -O- "https://codeload.github.com/$repo/tar.gz/$rev" | tar -xz -C /tmp/ground-code
+  LIBPBT=/tmp/ground-code/${repo#*/}-$rev/libpbt
+  test -f "$LIBPBT/pbt/read.d" || { echo "libpbt of $repo at $rev was not fetched to $LIBPBT" >&2; exit 1; }
+fi
+export LIBPBT
 cat > released.d <<D
 module released;
 enum RELEASED = "$tag";
