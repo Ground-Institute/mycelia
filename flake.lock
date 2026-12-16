@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "ground-code": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797455062,
+        "narHash": "sha256-DtDN4kRv0AX0pks0d/EpijNtOu4DT99r7Zl6+rjiC/c=",
+        "owner": "Ground-Institute",
+        "repo": "Ground-Code",
+        "rev": "beb81f196ce31d2b757e7c37e9d994cc05da7bdd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Ground-Institute",
+        "repo": "Ground-Code",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1792773339,
@@ -18,6 +34,7 @@
     },
     "root": {
       "inputs": {
+        "ground-code": "ground-code",
         "nixpkgs": "nixpkgs"
       }
     }

@@ -3,9 +3,15 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # "project is more common for use availability than just ground"
+    # 「[Opus 5.5] Ground-Code, for libpbt alone: mycelia takes a change of it with nix flake update ground-code.」
+    ground-code = {
+      url = "github:Ground-Institute/Ground-Code";
+      flake = false;
+    };
   };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, ground-code }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [
         "x86_64-linux"
@@ -26,6 +32,7 @@
             src = ./.;
             nativeBuildInputs = [ pkgs.ldc ];
             buildInputs = libs pkgs;
+            LIBPBT = "${ground-code}/libpbt";
             buildPhase = "make mycelia";
             installPhase = "install -D -m 0755 mycelia $out/bin/mycelia";
           };
@@ -36,6 +43,7 @@
         let pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
+            LIBPBT = "${ground-code}/libpbt";
             # 「[Fable 5.2] The Linux reading is tested against uptime, free and vmstat (machine_read_test.d).」
             # 「[Fable 5.2] The backlog's pickup is tested against an etcd of the test's own (backlog_run_test).」
             buildInputs = [ pkgs.ldc pkgs.etcd ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
