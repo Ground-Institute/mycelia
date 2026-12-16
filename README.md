@@ -132,8 +132,6 @@ project {
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 
-"yeah, I guess this is the clean way"
-
 "i want both incomign and outgoing"
 
 `ground collected` reads what mycelia kept for the session it runs in, by the
@@ -199,7 +197,6 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 "mycelia should know about this, if a user is actually active, it should not let another user start services. so mycelia get's a marker meaning, 'in use' and another marker 'use requested'"
 
 "the compter is in use because i am using it now."
-
 "a simple signal could be that the screen is unlocked"
 
 「[Opus 5.5] Each pass mycelia reads whether the screen of the user it runs as is unlocked,」
