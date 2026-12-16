@@ -218,5 +218,5 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 history is its own and that of the modules it is built with: `tmux.d`,
 `qntx.d`, `statusline.d`, `sql.d`, `named.d`, `probe.d`, `json.d`, `http.d`,
 `zbuf.d`, `token.d` and `signed.d` are copies of Ground-Code's, which ug,
-ground_tmux, ag and `ground collected` there still read what mycelia keeps
+ground_tmux, [[ag]] and `ground collected` there still read what mycelia keeps
 with.
