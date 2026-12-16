@@ -475,9 +475,21 @@ void stealSaid(double part) @nogc nothrow {
     atomicStore(steal_, part);
 }
 
-// 「[Opus 5.5] How long the first asking waits for the machine to have been read twice: a mycelia」
-// 「[Opus 5.5] started on a machine whose time is stolen would put what it finds before it knew.」
+// 「[Opus 5.5] How long a mycelia that just started waits, before it puts anything, for the machine」
+// 「[Opus 5.5] to have been read twice: on one whose time is stolen it would put before it knew.」
 private enum STEAL_READ = 15;
+
+private double stealNow() {
+    import core.atomic : atomicLoad;
+    import core.thread : Thread;
+    import core.time : seconds;
+    import std.math : isNaN;
+    foreach (second; 0 .. STEAL_READ) {
+        if (!isNaN(atomicLoad(steal_))) break;
+        Thread.sleep(1.seconds);
+    }
+    return atomicLoad(steal_);
+}
 
 // 「[Fable 5.2] Seconds named in mycelia's environment, for a machine that wants another while.」
 private int secondsNamed(string name, int otherwise) {
@@ -537,12 +549,6 @@ void putsFrom() {
 private void asking() {
     import core.thread : Thread;
     import core.time : seconds;
-    foreach (second; 0 .. STEAL_READ) {
-        import core.atomic : atomicLoad;
-        import std.math : isNaN;
-        if (!isNaN(atomicLoad(steal_))) break;
-        Thread.sleep(1.seconds);
-    }
     while (true) {
         try {
             round();
@@ -584,7 +590,7 @@ private void asking() {
 }
 
 private void round() {
-    import core.atomic : atomicExchange, atomicLoad, atomicStore;
+    import core.atomic : atomicExchange, atomicStore;
     import core.stdc.time : time;
     import released : RELEASED;
     import sacred_error : SacredError;
@@ -634,7 +640,7 @@ private void round() {
             string passed;
             auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_, passed);
             // 「[Opus 5.5] A person who asked for it is not made to wait, as for the others.」
-            auto stolen = atomicExchange(&askedSelf_, false) ? null : stolenOver(atomicLoad(steal_), mine.maxSteal);
+            auto stolen = atomicExchange(&askedSelf_, false) ? null : stolenOver(stealNow(), mine.maxSteal);
             auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch, stolen);
             auto waited = pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFile()) : 0;
             if (pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
@@ -715,7 +721,6 @@ private void noteHealthy(E)(const E e, const(E)[] all) {
 // 「[Fable 5.2] One asking for another project the machine serves, and what it came to, said」
 // 「[Fable 5.2] in the log where it is not what was said last.」
 private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
-    import core.atomic : atomicLoad;
     auto origin = e.origin;
     auto path = e.path;
     import core.stdc.time : time;
@@ -761,7 +766,7 @@ private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
         string passed;
         auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", passed);
         auto healthyFor = asked ? 0 : e.healthyFor;
-        auto stolen = asked ? null : stolenOver(atomicLoad(steal_), maxSteal);
+        auto stolen = asked ? null : stolenOver(stealNow(), maxSteal);
         auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed, healthyFor, stolen);
         auto waited = s.pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFileAt(path)) : 0;
         if (s.pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
