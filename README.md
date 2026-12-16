@@ -83,7 +83,6 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] program answers is not asked; it stays by running.」
 
 "and Agents cannot go around Mycelia's production workload, unless they do it via it."
-"and then, when Mycelia truly owns it, the stacks can die"
 
 「[Fable 5.2] What is not on main runs on a machine as a pull request: `mycelia pull 81` asks the」
 「[Fable 5.2] mycelia running there to run pull request 81, and it puts the build of that pull」
