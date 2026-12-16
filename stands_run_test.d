@@ -411,7 +411,7 @@ int main(string[] args) {
         headIs(LAST);
         treeFor(LAST, LAST);
         o = putTree(where, ORIGIN, path, 0, 0, "main", null, 0, stolenOver(0.563, 5));
-        check(o.came == Came.held && o.why == "steal is 56.3%, over max_steal, 5%" && standing(path) == NEXT && !exists(path ~ "/.next.tar.gz"),
+        check(o.came == Came.held && o.why == "steal over the last minute is 56.3%, over max_steal, 5%" && standing(path) == NEXT && !exists(path ~ "/.next.tar.gz"),
             "a head is not put while the machine's time is stolen: " ~ treeLine(ORIGIN, path, o));
         o = putTree(where, ORIGIN, root ~ "/fresh", 0, 0, "main", null, 0, stolenOver(0.563, 5));
         check(o.came == Came.put && standing(root ~ "/fresh") == LAST, "where nothing stands it is put: " ~ treeLine(ORIGIN, root ~ "/fresh", o));

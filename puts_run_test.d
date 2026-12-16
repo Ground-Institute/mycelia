@@ -59,7 +59,7 @@ int main() {
     headIs(HEAD);
     o = putHead(where, ORIGIN, OLD, place, 0, "main", stolenOver(0.563, 5));
     check(o.came == Came.held && o.head == HEAD && lineOf(ORIGIN, OLD, o)
-        == ORIGIN ~ ": " ~ HEAD ~ " is not put yet: steal is 56.3%, over max_steal, 5%; what runs stays",
+        == ORIGIN ~ ": " ~ HEAD ~ " is not put yet: steal over the last minute is 56.3%, over max_steal, 5%; what runs stays",
         "a build is not put while the machine's time is stolen: " ~ lineOf(ORIGIN, OLD, o));
     check(runs() == "thing " ~ OLD ~ " (test)\n" && !exists(place ~ ".next") && !exists(place ~ ".head"), "and what runs stays, with nothing left beside it");
     headIs(OLD);

@@ -286,6 +286,25 @@ static assert(() {
     return over == NO_RATE && after == 0.01;
 }());
 
+// 「[Opus 5.5] A reading whose ticks were not read throws away none of the minute: what was」
+// 「[Opus 5.5] said stays said, and the next reading says the minute with the one it missed.」
+import machine : stealAfter;
+
+static assert(() {
+    StealReads r;
+    double said = double.nan;
+    ulong stolen = 1000, ticks = 100_000;
+    foreach (i; 0 .. 13) {
+        said = stealAfter(r, said, 0, 100 + 5 * i, stolen, ticks);
+        stolen += 500;
+        ticks += 1000;
+    }
+    auto missed = stealAfter(r, said, Unread.cpu | Unread.steal, 165, 0, 0);
+    auto after = stealAfter(r, missed, 0, 170, stolen + 500, ticks + 1000);
+    return said == 0.5 && missed == 0.5 && after == 0.5;
+}(), "a reading the kernel did not give keeps what was said");
+static assert(stealAfter(*new StealReads, 0.5, Unread.steal, 100, 0, 0) == NO_RATE, "a kernel that keeps no steal, as a Mac's, says none");
+
 import machine : workedOf, Ran, ranInto, ranOf, Worked, keepLargest, workedSaidInto, NO_PROCESS_CPU, WORKED_HELD;
 
 // 「[Opus 5.5] A part is the microseconds worked of every core's time: 30 s of work over 15 s」

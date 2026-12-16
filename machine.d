@@ -301,6 +301,20 @@ double stealLately() {
     return stealLast;
 }
 
+// 「[Opus 5.5] Steal lately after one reading, from what it was. A kernel that keeps no steal says」
+// 「[Opus 5.5] NO_RATE. A reading in which the kernel's ticks were not read leaves the readings」
+// 「[Opus 5.5] before it, and what they said, as they were: the counters count on since boot, so」
+// 「[Opus 5.5] the next reading says the minute it missed with them.」
+double stealAfter(ref StealReads reads, double was, uint unread, double at, ulong stolen, ulong ticks) {
+    if (unread & Unread.cpu) return was;
+    if (unread & Unread.steal) {
+        reads = StealReads.init;
+        return NO_RATE;
+    }
+    auto part = reads.read(at, stolen, ticks);
+    return part == NO_RATE ? double.nan : part;
+}
+
 // 「[Fable 5.2] What the machine had at the last beat. `at` is 0 before the first.」
 Machine machineNow() {
     return held;
@@ -351,13 +365,7 @@ void beat(const(char)[] home, long now) {
             next.unread |= Unread.diskFree;
         }
     }
-    if (unread & (Unread.cpu | Unread.steal)) {
-        stealReads = StealReads.init;
-        stealLast = NO_RATE;
-    } else {
-        auto part = stealReads.read(seconds, got.cpuStolen, got.cpuBusy + got.cpuIdle);
-        stealLast = part == NO_RATE ? double.nan : part;
-    }
+    stealLast = stealAfter(stealReads, stealLast, unread, seconds, got.cpuStolen, got.cpuBusy + got.cpuIdle);
     processesBeat(now);
     held = next;
     last = got;

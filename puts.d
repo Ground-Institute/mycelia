@@ -174,7 +174,7 @@ struct Outcome {
 string stolenOver(double steal, int most) {
     import std.format : format;
     if (!(steal * 100 > most)) return null;
-    return format("steal is %.1f%%, over max_steal, %d%%", steal * 100, most);
+    return format("steal over the last minute is %.1f%%, over max_steal, %d%%", steal * 100, most);
 }
 
 // 「[Fable 5.2] One asking for `origin`, of which `runs` is the commit that runs now (empty or」
