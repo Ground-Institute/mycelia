@@ -21,8 +21,12 @@ else
 # "so, why would the part that asks the node, not be able to be its own tiny binary"
 # "its not even like it needs to be -betterC"
 # 「[Fable 5.2] D whole, with its runtime: the modules below and what they link.」
+# "project is more common for use availability than just ground"
+# 「[Opus 5.5] The pbt reader is libpbt, in Ground-Code, at the commit flake.lock pins; the dev shell names it.」
+LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
+PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
 SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
-          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d released.d pbt/read.d pbt/common.d pbt/said.d
+          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d released.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
 # "mycelia connect needs to also be a thing"
@@ -61,7 +65,7 @@ sources:
 	@echo $(SOURCES)
 
 mycelia: $(SOURCES) $(OWN)
-	ldc2 -of=$@ -I=. $(SOURCES) $(OWN) $(LIBS) $(OWN_LIBS)
+	ldc2 -of=$@ -I=. -I=$(LIBPBT) $(SOURCES) $(OWN) $(LIBS) $(OWN_LIBS)
 
 # "kept. kept bro, i want to put my finger on, and then not have to thing about it anymore"
 # The person's session lives in a Keychain group only a binary signed with the
@@ -95,48 +99,48 @@ Mycelia.app: mycelia
 TEST_OUT = build
 test: $(MACHINE) machine_weight.o
 	mkdir -p $(TEST_OUT)
-	ldc2 -c -od=$(TEST_OUT) -I=. json.d json_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. lasts.d json.d lasts_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. sql.d sql_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. qntx.d json.d qntx_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. probe.d qntx.d json.d http.d zbuf.d probe_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. tmux.d statusline.d json.d tmux_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d mycelia_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. etcd.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d etcd_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. backlog.d backlog_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. deploys.d etcd.d deploys_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. pushed.d lasts.d probe.d qntx.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d pushed_test.d
-	ldc2 -of=$(TEST_OUT)/named-test -I=. named.d named_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) json.d json_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) lasts.d json.d lasts_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) sql.d sql_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) qntx.d json.d qntx_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) probe.d qntx.d json.d http.d zbuf.d probe_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) tmux.d statusline.d json.d tmux_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d mycelia_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) etcd.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d etcd_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) backlog.d backlog_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) deploys.d etcd.d deploys_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) pushed.d lasts.d probe.d qntx.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d pushed_test.d
+	ldc2 -of=$(TEST_OUT)/named-test -I=. -I=$(LIBPBT) named.d named_test.d
 	$(TEST_OUT)/named-test
-	ldc2 -of=$(TEST_OUT)/refused-test -I=. refused.d sacred_error.d zbuf.d refused_test.d
+	ldc2 -of=$(TEST_OUT)/refused-test -I=. -I=$(LIBPBT) refused.d sacred_error.d zbuf.d refused_test.d
 	$(TEST_OUT)/refused-test
-	ldc2 -unittest -main -of=$(TEST_OUT)/signed-test -I=. signed.d dq/sign.d sacred_error.d signed_test.d zbuf.d token.d -L-lsodium
+	ldc2 -unittest -main -of=$(TEST_OUT)/signed-test -I=. -I=$(LIBPBT) signed.d dq/sign.d sacred_error.d signed_test.d zbuf.d token.d -L-lsodium
 	$(TEST_OUT)/signed-test
-	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. unbroken.d unbroken_test.d
+	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test
-	ldc2 -of=$(TEST_OUT)/asks-test -I=. asks.d asks_test.d said.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
+	ldc2 -of=$(TEST_OUT)/asks-test -I=. -I=$(LIBPBT) asks.d asks_test.d said.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
 	$(TEST_OUT)/asks-test
-	ldc2 -c -od=$(TEST_OUT) -I=. machine.d machine_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. inuse.d inuse_test.d
-	ldc2 -of=$(TEST_OUT)/serves-test -I=. serves_test.d serves.d pbt/read.d pbt/common.d pbt/said.d sacred_error.d refused.d zbuf.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) machine.d machine_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) inuse.d inuse_test.d
+	ldc2 -of=$(TEST_OUT)/serves-test -I=. -I=$(LIBPBT) serves_test.d serves.d $(PBT) sacred_error.d refused.d zbuf.d
 	$(TEST_OUT)/serves-test
-	ldc2 -of=$(TEST_OUT)/machine-read-test -I=. machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)
+	ldc2 -of=$(TEST_OUT)/machine-read-test -I=. -I=$(LIBPBT) machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)
 	$(TEST_OUT)/machine-read-test
-	ldc2 -c -od=$(TEST_OUT) -I=. puts.d app.d puts_test.d
-	ldc2 -c -od=$(TEST_OUT) -I=. app.d app_test.d
-	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. puts.d app.d stands.d seal.d tree.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) puts.d app.d puts_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) app.d app_test.d
+	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. -I=$(LIBPBT) puts.d app.d stands.d seal.d tree.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-run-test
-	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. puts.d app.d stands.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. -I=$(LIBPBT) puts.d app.d stands.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-deploy-test
-	ldc2 -of=$(TEST_OUT)/tree-run-test -I=. tree.d tree_run_test.d -L-lz
+	ldc2 -of=$(TEST_OUT)/tree-run-test -I=. -I=$(LIBPBT) tree.d tree_run_test.d -L-lz
 	$(TEST_OUT)/tree-run-test
-	ldc2 -of=$(TEST_OUT)/seal-run-test -I=. seal.d seal_run_test.d -L-lsodium
+	ldc2 -of=$(TEST_OUT)/seal-run-test -I=. -I=$(LIBPBT) seal.d seal_run_test.d -L-lsodium
 	$(TEST_OUT)/seal-run-test
-	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. stands_run_test.d puts.d app.d stands.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d pbt/read.d pbt/common.d pbt/said.d refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. -I=$(LIBPBT) stands_run_test.d puts.d app.d stands.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/stands-run-test
-	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh backlog_run_test.sh $(TEST_OUT)/backlog-run-test
-	ldc2 -of=$(TEST_OUT)/deploys-run-test -I=. $(filter-out bin/mycelia.d,$(SOURCES)) deploys_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	ldc2 -of=$(TEST_OUT)/deploys-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) deploys_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh deploys_run_test.sh $(TEST_OUT)/deploys-run-test
 
 # The app lives under PREFIX/lib, and ~/.local/bin/mycelia points into it,
