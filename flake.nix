@@ -13,7 +13,7 @@
         "x86_64-darwin"
         "aarch64-darwin"
       ];
-      libs = pkgs: [ pkgs.sqlite pkgs.curl pkgs.libsodium ];
+      libs = pkgs: [ pkgs.sqlite pkgs.curl pkgs.libsodium pkgs.zlib ];
     in {
       # The binary alone. On a Mac the Keychain is a signed Mycelia.app's,
       # which `make install` builds with ~/.config/mycelia/signing.mk.
@@ -39,6 +39,14 @@
             # 「[Fable 5.2] The Linux reading is tested against uptime, free and vmstat (machine_read_test.d).」
             # 「[Fable 5.2] The backlog's pickup is tested against an etcd of the test's own (backlog_run_test).」
             buildInputs = [ pkgs.ldc pkgs.etcd ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
+          };
+        } // pkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
+          # "the general tendency or move, is to go from homebrew to homemanager"
+          # 「[Opus 5.5] What release/macos builds with: this flake's ldc, and libsodium as a static」
+          # 「[Opus 5.5] library linked into mycelia. sqlite3, curl and zlib are every Mac's own.」
+          macos = pkgs.mkShell {
+            buildInputs = [ pkgs.ldc ];
+            SODIUM = "${pkgs.libsodium.overrideAttrs { dontDisableStatic = true; }}/lib/libsodium.a";
           };
         });
     };

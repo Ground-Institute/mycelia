@@ -47,6 +47,78 @@ extern (C) int main() {
     assert(followedIn(dir.ptr, f, why), why.why);
     assert(f.found && f.serves);
 
+    // "while Mycelia could own all of it, while being agnostic."
+    // 「[Fable 5.2] Every project the folder says is served, mycelia's or not; one only named is not.」
+    {
+        import serves : Served, servedIn;
+        Served all;
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n  serve {\n  }\n}\n");
+        assert(servedIn(dir.ptr, f, all, why), why.why);
+        assert(f.found && f.serves);
+        assert(all.count == 2, "mycelia and o/thing are served; teranos/QNTX is only named");
+        assert(same(all.origin(0), "Ground-Institute/mycelia") || same(all.origin(1), "Ground-Institute/mycelia"));
+        assert(same(all.origin(0), "o/thing") || same(all.origin(1), "o/thing"));
+        drop("s.pbt");
+    }
+
+    // "and for Mycelia to be able to target a secondary branch for following besides main"
+    // 「[Opus 5.5] A project of services, as K's: each service where its tree stands, what it」
+    // 「[Opus 5.5] follows, and the one whose run it requires. mycelia's own follows dev.」
+    {
+        import serves : Entry, entriesIn;
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n\n  service devkq {\n    path: \"/var/lib/devkq-tree\"\n"
+            ~ "    follows: [\"dev-qpsk-stack\"]\n  }\n\n  service K {\n    path: \"/var/lib/qntx-tree\"\n"
+            ~ "    follows: [\"k-stack\"]\n    healthy_for: \"9m\"\n    requires {\n      service_ran_hash devkq {\n        health {\n"
+            ~ "          get: \"/health\"\n          status: 200\n          for: \"30s\"\n        }\n      }\n    }\n  }\n}\n");
+        put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  service mycelia {\n    follows: [\"dev\", \"main\"]\n  }\n}\n");
+        Entry mine;
+        auto all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(f.found && f.serves);
+        assert(same(mine.name, "mycelia") && mine.follows == ["dev", "main"], "mycelia follows dev, then main");
+        assert(all.length == 2, "devkq and K; teranos/QNTX is only named");
+        assert(same(all[0].name, "devkq") && same(all[0].path, "/var/lib/devkq-tree") && all[0].follows == ["dev-qpsk-stack"]);
+        assert(all[0].ranBy.length == 0);
+        assert(same(all[1].name, "K") && same(all[1].path, "/var/lib/qntx-tree") && all[1].follows == ["k-stack"]);
+        assert(same(all[1].ranBy, "devkq") && same(all[1].healthGet, "/health"));
+        assert(all[1].healthStatus == 200 && all[1].healthSeconds == 30);
+        assert(all[1].health && !all[0].health);
+        // "i would want to have longer healthy time between deploys on k, namely not the 5m of healthy but like 9m."
+        assert(all[1].healthyFor == 540 && all[0].healthyFor == 0);
+
+        // 「[Opus 5.5] A requirement that says no health: ran is what stayed running.」
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n  service layedev {\n    path: \"/a\"\n  }\n"
+            ~ "  service T {\n    path: \"/b\"\n    requires {\n      service_ran_hash layedev {\n      }\n    }\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(all.length == 2 && same(all[1].ranBy, "layedev") && !all[1].health);
+
+        // "developed according to spec, faithful to how projec { .. } is defined."
+        // 「[Opus 5.5] The project as the goal writes it: quoted names, and follows with no colon.」
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n\n  service \"devkq\" {\n"
+            ~ "    path: \"/var/lib/devkq-tree\"\n    follows [\"dev-qpsk-stack\"]\n  }\n\n  service \"K\" {\n"
+            ~ "    path: \"/var/lib/qntx-tree\"\n    follows [\"k-stack\"]\n    requires {\n"
+            ~ "      service_ran_hash \"devkq\" {\n        health {\n          get: \"/health\"\n"
+            ~ "          status: 200\n          for: \"30s\"\n        }\n      }\n    }\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(all.length == 2, "devkq and K, as the goal writes them");
+        assert(same(all[0].origin, "o/thing") && same(all[0].name, "devkq"));
+        assert(same(all[0].path, "/var/lib/devkq-tree") && all[0].follows == ["dev-qpsk-stack"] && all[0].ranBy.length == 0);
+        assert(same(all[1].name, "K") && same(all[1].path, "/var/lib/qntx-tree") && all[1].follows == ["k-stack"]);
+        assert(same(all[1].ranBy, "devkq") && same(all[1].healthGet, "/health"));
+        assert(all[1].healthStatus == 200 && all[1].healthSeconds == 30 && all[1].health);
+
+        // 「[Opus 5.5] A project that says serve and names no service is one that follows main.」
+        put("s.pbt", "project {\n  origin: \"o/thing\"\n  path: \"/srv/thing\"\n  serve {\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(all.length == 1 && same(all[0].origin, "o/thing") && all[0].name.length == 0);
+        assert(all[0].follows == ["main"] && same(all[0].path, "/srv/thing"));
+        drop("s.pbt");
+        put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  serve {\n  }\n}\n");
+    }
+
     // 「[Fable 5.2] Found, and not served.」
     drop("c.pbt");
     assert(followedIn(dir.ptr, f, why) && f.found && !f.serves);

@@ -21,6 +21,7 @@ private MachineRead read(ulong swapOuts, ulong diskRead, ulong diskWritten, ulon
     MachineRead r;
     r.load = 3.5;
     r.memFree = 64 << 20;
+    r.memAvailable = 300 << 20;
     r.memPressure = 2;
     r.swapUsed = 9UL << 30;
     r.swapOuts = swapOuts;
@@ -40,6 +41,7 @@ enum first = () {
 }();
 static assert(first.at == 1_800_000_000);
 static assert(first.load == 3.5 && first.memFree == 64 << 20 && first.memPressure == 2 && first.swapUsed == 9UL << 30);
+static assert(first.memAvailable == 300 << 20, "the memory available is held as it was read");
 static assert(first.swapOutRate == NO_RATE && first.diskReadRate == NO_RATE && first.netInRate == NO_RATE);
 
 // 「[Fable 5.2] The second, five seconds on, says each rate from the two.」
@@ -217,3 +219,101 @@ enum waitedUnread = () {
     return readingOf(was, true, before, 0, got, Unread.waited, 5, 1_800_000_005);
 }();
 static assert(waitedUnread.waitingMemory == NO_RATE, "a kernel that keeps none is not said to have waited none");
+
+// "the reason why, is because this would be a special Mycelia just for interopping with how AWS thinks of resource utl"
+// "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+import machine : stolenOf;
+
+// 「[Opus 5.5] Steal is the part of the ticks between two readings the hypervisor kept: q's」
+// 「[Opus 5.5] 56.3% at 11:13 on 2026-12-14 is 563 of a thousand.」
+static assert(stolenOf(100, 10_000, 663, 11_000) == 0.563);
+static assert(stolenOf(100, 10_000, 100, 11_000) == 0, "none stolen is said, and is none");
+static assert(stolenOf(100, 10_000, 663, 10_000) == NO_RATE, "no tick passed is no part");
+static assert(stolenOf(663, 10_000, 100, 11_000) == NO_RATE, "ticks that started over say nothing of what they counted");
+
+// 「[Opus 5.5] A reading says steal only from two that both gave the ticks and the steal.」
+enum stealRead = (uint beforeUnread) {
+    MachineRead before, got;
+    before.cpuBusy = 2000; before.cpuIdle = 8000; before.cpuStolen = 100;
+    got.cpuBusy = 2800; got.cpuIdle = 8200; got.cpuStolen = 663;
+    Machine was = first;
+    return readingOf(was, true, before, beforeUnread, got, 0, 5, 1_800_000_005).steal;
+};
+static assert(stealRead(0) == 0.563);
+static assert(stealRead(Unread.steal) == NO_RATE, "a kernel that keeps no steal, as a Mac's, says none");
+static assert(stealRead(Unread.cpu) == NO_RATE, "no ticks is no steal");
+static assert(first.steal == NO_RATE, "the first reading has none before it");
+
+import machine : workedOf, Ran, ranInto, ranOf, Worked, keepLargest, workedSaidInto, NO_PROCESS_CPU, WORKED_HELD;
+
+// 「[Opus 5.5] A part is the microseconds worked of every core's time: 30 s of work over 15 s」
+// 「[Opus 5.5] on q's 2 cores is all of it; 3 s of it a tenth.」
+static assert(workedOf(1_000_000, 31_000_000, 15, 2) == 1);
+static assert(workedOf(1_000_000, 4_000_000, 15, 2) == 0.1);
+static assert(workedOf(5, 4, 15, 2) == NO_RATE, "a counter that stands lower says nothing");
+static assert(workedOf(5, 9, 0, 2) == NO_RATE, "no time passed is no part");
+
+// 「[Opus 5.5] What was read, by pid; a process whose cpu did not read is not kept to count from.」
+enum ran = () {
+    Process[4] read;
+    read[0].pid = 901_543; read[0].started = 70; read[0].cpu = 730_000_000;
+    read[1].pid = 2760; read[1].started = 9; read[1].cpu = 322_000_000;
+    read[2].pid = 12; read[2].started = 1; read[2].cpu = NO_PROCESS_CPU;
+    read[3].pid = 928_205; read[3].started = 80; read[3].cpu = 5_000_000;
+    Ran[8] into;
+    auto n = ranInto(read[], into[]);
+    return into[0 .. n].dup;
+}();
+static assert(ran.length == 3);
+static assert(ran[0].pid == 2760 && ran[1].pid == 901_543 && ran[2].pid == 928_205, "ordered by pid");
+static assert(ranOf(ran, 901_543, 70) !is null && ranOf(ran, 901_543, 70).cpu == 730_000_000);
+static assert(ranOf(ran, 901_543, 71) is null, "a pid used again, started later, is not the process before");
+static assert(ranOf(ran, 12, 1) is null, "one whose cpu did not read is not there to count from");
+static assert(ranOf(ran, 5, 1) is null && ranOf(ran, 999_999, 1) is null);
+
+// 「[Opus 5.5] The largest are held, largest first, to the room there is.」
+enum largest = () {
+    Worked[2] into;
+    size_t held = 0;
+    foreach (i, part; [0.1, 0.4, 0.2]) {
+        Worked w;
+        w.part = part;
+        w.pid = cast(long) i;
+        held = keepLargest(w, into[], held);
+    }
+    return [cast(double) held, into[0].part, into[1].part];
+}();
+static assert(largest == [2, 0.4, 0.2], "0.4 before 0.2; no room for 0.1");
+
+// 「[Opus 5.5] As the socket answers `cpu`: "200", when, over how many seconds, the units, then」
+// 「[Opus 5.5] the processes, each to four places.」
+private Worked worked(double part, long pid, string unit, string name) {
+    Worked w;
+    w.part = part;
+    w.pid = pid;
+    foreach (i, c; unit) w.unit[i] = c;
+    foreach (i, c; name) w.name[i] = c;
+    return w;
+}
+enum cpuSaid = () {
+    Worked[1] units = [worked(0.41205, 0, "system.slice/qntx-herdr-core.service", "")];
+    Worked[2] processes = [
+        worked(0.3, 901_543, "system.slice/qntx-herdr-core.service", "claude --model claude-opus-5-5"),
+        worked(0.00004, 7, "", "init"),
+    ];
+    char[512] dest = 0;
+    auto n = workedSaidInto(1_800_000_015, 15.004, units[], processes[], dest[]);
+    return dest[0 .. n].idup;
+}();
+static assert(cpuSaid == "200\nat 1800000015\nover 15.0040\n"
+    ~ "unit system.slice/qntx-herdr-core.service cpu 0.4121\n"
+    ~ "process 901543 cpu 0.3000 unit system.slice/qntx-herdr-core.service claude --model claude-opus-5-5\n"
+    ~ "process 7 cpu 0.0000 unit - init\n", cpuSaid);
+
+enum cpuNotYet = () {
+    char[128] dest = 0;
+    auto n = workedSaidInto(1_800_000_000, 0, null, null, dest[]);
+    return dest[0 .. n].idup;
+}();
+static assert(cpuNotYet == "0\nmycelia has not read the processes twice yet");
+static assert(WORKED_HELD == 12);

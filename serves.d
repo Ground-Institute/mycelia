@@ -9,6 +9,95 @@ import pbt.common : find, Project, Reader;
 import pbt.said : gather;
 import sacred_error : SacredError;
 
+// "and for Mycelia to be able to target a secondary branch for following besides main"
+// "so the stacks wont actually die in a sense"
+// 「[Opus 5.5] What runs on this machine from a project's trees: one service of it, as the pbt says」
+// 「[Opus 5.5] it. A project that says serve and names no service is one service that follows main.」
+struct Entry {
+    string origin;
+    // 「[Opus 5.5] The service's name; empty for a project that names none.」
+    string name;
+    // 「[Opus 5.5] Where its tree stands; empty for mycelia's own, which stands where it runs.」
+    string path;
+    // 「[Opus 5.5] The branches it follows, as written: main where none is.」
+    string[] follows;
+    // 「[Opus 5.5] The service whose having run a commit is required before it is put here.」
+    string ranBy;
+    // 「[Opus 5.5] Whether the requirement says a health; without one, ran is what stayed running.」
+    bool health;
+    string healthGet;
+    int healthStatus;
+    int healthSeconds;
+    // "we always want to let a healthy server run for 5m before it next decides to switch again"
+    // 「[Opus 5.5] How long what stands answers healthy before another commit is put; 0 where not said.」
+    int healthyFor;
+}
+
+// 「[Opus 5.5] The same reading, as an Entry for every service the pbt says runs here. mycelia's」
+// 「[Opus 5.5] own is the service of its project with no path, or the project's serve.」
+Entry[] entriesIn(const(char)* dir, ref Followed f, ref Entry mine, ref SacredError why) nothrow {
+    import core.stdc.stdlib : free;
+    import refused : here;
+
+    f = Followed.init;
+    mine = Entry.init;
+    why.release();
+    why = SacredError.init;
+    Entry[] found;
+
+    enum MAX_FILES = 64;
+    char[256][MAX_FILES] names = void;
+    size_t count;
+    if (!listed(dir, names, count, why)) return null;
+    char[][MAX_FILES] texts;
+    scope (exit) foreach (t; texts[0 .. count]) free(t.ptr);
+    Project[64] projects;
+    size_t n;
+    char[1280] path = 0;
+    foreach (i; 0 .. count) {
+        const p = pathOf(path, dir, names[i]);
+        if (!readAll(path.ptr, texts[i], why)) return null;
+        auto r = Reader(texts[i]);
+        if (!gather(r, projects[], n, p, here, why)) return null;
+    }
+
+    foreach (ref p; projects[0 .. n]) {
+        if (p.origin.length == 0) continue;
+        const ours = p.origin == ORIGIN;
+        if (p.services.count == 0) {
+            if (!p.serve.present) continue;
+            auto e = Entry(p.origin.idup, null, p.path.idup, ["main"]);
+            if (ours) {
+                f.serves = true;
+                mine = e;
+            } else found ~= e;
+            continue;
+        }
+        foreach (ref sv; p.services.list) {
+            Entry e;
+            e.origin = p.origin.idup;
+            e.name = sv.name.idup;
+            e.path = sv.path.idup;
+            foreach (b; sv.follows[0 .. sv.followed]) e.follows ~= b.idup;
+            if (e.follows.length == 0) e.follows = ["main"];
+            e.healthyFor = sv.healthyFor;
+            if (sv.requires.present) {
+                e.ranBy = sv.requires.ranBy.idup;
+                e.health = sv.requires.health.present;
+                e.healthGet = sv.requires.health.get.idup;
+                e.healthStatus = sv.requires.health.status;
+                e.healthSeconds = sv.requires.health.seconds;
+            }
+            if (ours && e.path.length == 0) {
+                f.serves = true;
+                mine = e;
+            } else found ~= e;
+        }
+    }
+    f.found = find(projects[0 .. n], ORIGIN) !is null;
+    return found;
+}
+
 @nogc nothrow:
 
 // 「[Opus 5.5] mycelia's own repository, as a project names it.」
@@ -34,14 +123,37 @@ const(char)* pbtFolder() {
     return folder.ptr;
 }
 
+// "while Mycelia could own all of it, while being agnostic."
+// 「[Fable 5.2] Every project the machine's pbt says this machine serves, by its origin, as」
+// 「[Fable 5.2] the pbt says them: mycelia knows none of them but its own.」
+struct Served {
+    enum MOST = 32;
+    char[128][MOST] origins = 0;
+    size_t[MOST] lengths;
+    size_t count;
+    const(char)[] origin(size_t i) const return { return origins[i][0 .. lengths[i]]; }
+    // 「[Fable 5.2] Where the pbt says the project stands on this machine: its path. Empty where」
+    // 「[Fable 5.2] it says none.」
+    char[512][MOST] paths = 0;
+    size_t[MOST] pathLengths;
+    const(char)[] path(size_t i) const return { return paths[i][0 .. pathLengths[i]]; }
+}
+
 // 「[Opus 5.5] Reads every .pbt in dir, in name order, as one. False, with why, where a file」
 // 「[Opus 5.5] could not be read or says something wrong; a folder that says nothing of mycelia」
 // 「[Opus 5.5] is true, and not found.」
 bool followedIn(const(char)* dir, ref Followed f, ref SacredError why) {
+    Served all;
+    return servedIn(dir, f, all, why);
+}
+
+// 「[Fable 5.2] The same reading, with every project it says is served.」
+bool servedIn(const(char)* dir, ref Followed f, ref Served all, ref SacredError why) {
     import core.stdc.stdlib : free;
     import refused : here;
 
     f = Followed.init;
+    all = Served.init;
     why.release();
     why = SacredError.init;
 
@@ -63,6 +175,15 @@ bool followedIn(const(char)* dir, ref Followed f, ref SacredError why) {
         if (!gather(r, projects[], n, p, here, why)) return false;
     }
 
+    foreach (ref p; projects[0 .. n]) {
+        if (!p.serve.present || p.origin.length == 0 || p.origin.length > all.origins[0].length) continue;
+        if (all.count >= Served.MOST) return failed(why, "the machine's pbt was not read", "it serves more projects than mycelia keeps");
+        if (p.path.length > all.paths[0].length) return failed(why, "the machine's pbt was not read", "a project's path is longer than mycelia keeps", p.path);
+        foreach (i, c; p.origin) all.origins[all.count][i] = c;
+        foreach (i, c; p.path) all.paths[all.count][i] = c;
+        all.pathLengths[all.count] = p.path.length;
+        all.lengths[all.count++] = p.origin.length;
+    }
     auto mine = find(projects[0 .. n], ORIGIN);
     if (mine is null) return true;
     f.found = true;

@@ -17,13 +17,23 @@ enum PREFIX_END = "/collected0";
 
 // QNTX_ETCD_ENDPOINT names the etcd, as it does for QNTX's own tests
 // (scripts/with-etcd.sh). Null when it names none.
+// 「[Opus 5.5] It may name more than one member, separated by commas: the first is the one asked」
+// 「[Opus 5.5] here, and deploys.d asks the next where one does not answer.」
 const(char)[] endpoint() {
+    auto all = endpointsNamed();
+    size_t n = 0;
+    while (n < all.length && all[n] != ',') n++;
+    return n > 0 ? all[0 .. n] : null;
+}
+
+// 「[Opus 5.5] Everything QNTX_ETCD_ENDPOINT names, as it is written.」
+const(char)[] endpointsNamed() {
     import core.stdc.stdlib : getenv;
     auto e = getenv("QNTX_ETCD_ENDPOINT\0".ptr);
     if (e is null) return null;
     size_t n = 0;
     while (e[n] != 0) n++;
-    return n > 0 ? e[0 .. n] : null;
+    return e[0 .. n];
 }
 
 private enum ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

@@ -147,7 +147,10 @@ private extern (C) void* pushedMain(void*) {
     __gshared ZBuf url, auth;
     while (true) {
         auto held = session_();
-        if (held.length == 0) {
+        // 「[Opus 5.5] A session past its end is not shown to laye; the passes say it is over (lasts.d).」
+        import lasts : until, over;
+        import core.stdc.time : time;
+        if (held.length == 0 || over(until(held), cast(long) time(null))) {
             sleep(AGAIN_SECONDS);
             continue;
         }

@@ -30,6 +30,8 @@ extern (C) struct MachineRead {
     ulong waitedMemoryAll;
     ulong waitedDisk;
     ulong waitedDiskAll;
+    ulong memAvailable;
+    ulong cpuStolen;
 }
 
 extern (C) @nogc nothrow {
@@ -57,7 +59,9 @@ enum Unread : uint {
     charger = 1024,
     battery = 2048,
     waited = 4096,
-    idle = 8192,
+    available = 8192,
+    steal = 16384,
+    idle = 32768,
 }
 
 // "right, so disk we can lock on on 5m, somehow on this machine i dont expect it to change drastically within 5m, but i could be wrong about it."
@@ -77,6 +81,10 @@ struct Machine {
     // 「[Fable 5.2] memory is, as it says it.」
     ulong memFree;
     long memPressure;
+    // "2 isn’t based on anything when we upgrade the node"
+    // 「[Opus 5.5] Bytes the kernel can give without swapping: what is free and the cache it can」
+    // 「[Opus 5.5] take back. What fits on the machine is said by this, as free counts the cache used.」
+    ulong memAvailable;
     // 「[Fable 5.2] Bytes of swap in use, and pages swapped out a second.」
     ulong swapUsed;
     double swapOutRate = NO_RATE;
@@ -91,6 +99,12 @@ struct Machine {
     // "i see, but then we can add busy to it"
     // 「[Opus 5.5] How much of every core's time went to work since the reading before, 0 to 1.」
     double busy = NO_RATE;
+    // "the reason why, is because this would be a special Mycelia just for interopping with how AWS thinks of resource utl"
+    // "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+    // 「[Opus 5.5] How much of every core's time the hypervisor gave to no one of this machine since」
+    // 「[Opus 5.5] the reading before, 0 to 1. Busy counts it as worked. On q on 2026-12-14 at 11:13,」
+    // 「[Opus 5.5] out of its CPU credits, the kernel counted 56.3% of it stolen; at 11:50, 0.2%.」
+    double steal = NO_RATE;
     // "something where i dont need to be perfectly right each time guessing parameters."
     // "something where the systems knows about itself and adaps and distributes load correctly"
     // 「[Fable 5.2] The part of the time since the reading before in which work waited, 0 to 1,」
@@ -134,6 +148,13 @@ double busyOf(ulong busyBefore, ulong idleBefore, ulong busyAfter, ulong idleAft
     return cast(double) worked / ticks;
 }
 
+// 「[Opus 5.5] The part of the ticks between two readings that were stolen. No part when no」
+// 「[Opus 5.5] tick passed, or the ticks stand lower than they did.」
+double stolenOf(ulong stolenBefore, ulong ticksBefore, ulong stolenAfter, ulong ticksAfter) {
+    if (stolenAfter < stolenBefore || ticksAfter <= ticksBefore) return NO_RATE;
+    return cast(double)(stolenAfter - stolenBefore) / (ticksAfter - ticksBefore);
+}
+
 // 「[Fable 5.2] The part of `seconds` a counter of microseconds waited moved over. No part when」
 // 「[Fable 5.2] no time passed, or the counter stands lower than it did.」
 double waitingOf(ulong before, ulong after, double seconds) {
@@ -158,6 +179,7 @@ Machine readingOf(ref const Machine was, bool hadBefore, ref const MachineRead b
     m.load = got.load;
     m.memFree = got.memFree;
     m.memPressure = got.memPressure;
+    m.memAvailable = got.memAvailable;
     m.swapUsed = got.swapUsed;
     if (!hadBefore) return m;
     bool both(uint part) { return !(unread & part) && !(beforeUnread & part); }
@@ -171,6 +193,8 @@ Machine readingOf(ref const Machine was, bool hadBefore, ref const MachineRead b
         m.netOutRate = rateOf(before.netOut, got.netOut, seconds);
     }
     if (both(Unread.cpu)) m.busy = busyOf(before.cpuBusy, before.cpuIdle, got.cpuBusy, got.cpuIdle);
+    if (both(Unread.cpu) && both(Unread.steal))
+        m.steal = stolenOf(before.cpuStolen, before.cpuBusy + before.cpuIdle, got.cpuStolen, got.cpuBusy + got.cpuIdle);
     if (both(Unread.waited)) {
         m.waitingCpu = waitingOf(before.waitedCpu, got.waitedCpu, seconds);
         m.waitingMemory = waitingOf(before.waitedMemory, got.waitedMemory, seconds);
@@ -207,12 +231,14 @@ size_t saidInto(ref const Machine m, char[] dest) @nogc nothrow {
     bool given(uint part) { return !(m.unread & part); }
     if (given(Unread.load)) put("load %.2f\n", m.load);
     if (m.busy != NO_RATE) put("busy %.4f\n", m.busy);
+    if (m.steal != NO_RATE) put("steal %.4f\n", m.steal);
     if (m.waitingCpu != NO_RATE) put("waiting_cpu %.4f\n", m.waitingCpu);
     if (m.waitingMemory != NO_RATE) put("waiting_memory %.4f\n", m.waitingMemory);
     if (m.waitingMemoryAll != NO_RATE) put("waiting_memory_all %.4f\n", m.waitingMemoryAll);
     if (m.waitingDisk != NO_RATE) put("waiting_disk %.4f\n", m.waitingDisk);
     if (m.waitingDiskAll != NO_RATE) put("waiting_disk_all %.4f\n", m.waitingDiskAll);
     if (given(Unread.memory)) putLong("mem_free %lld\n", m.memFree);
+    if (given(Unread.available)) putLong("mem_available %lld\n", m.memAvailable);
     if (given(Unread.pressure)) putLong("mem_pressure %lld\n", m.memPressure);
     if (given(Unread.swap)) putLong("swap_used %lld\n", m.swapUsed);
     if (m.swapOutRate != NO_RATE) put("swap_out_rate %.1f\n", m.swapOutRate);
@@ -312,9 +338,16 @@ extern (C) struct Process {
     ulong swapped;
     char[96] unit = 0;
     char[128] name = 0;
+    // 「[Opus 5.5] The microseconds it worked since it started, or NO_PROCESS_CPU; and when it」
+    // 「[Opus 5.5] started, as its kernel counts it, so a pid used again is not taken for the one before.」
+    ulong cpu;
+    ulong started;
 }
 
+enum ulong NO_PROCESS_CPU = ulong.max;
+
 extern (C) @nogc nothrow int machine_processes(Process* into, int room, int* count);
+extern (C) @nogc nothrow int machine_unit_cpu(const(char)* unit, ulong* usec);
 
 enum PROCESSES_EVERY = 15;
 enum PROCESSES_HELD = 12;
@@ -395,6 +428,7 @@ private __gshared Process[PROCESSES_HELD] processesHeld;
 private __gshared size_t processesCount;
 private __gshared long processesAt;
 private __gshared uint processesUnread;
+private __gshared double processesSeconds = 0;
 
 // 「[Opus 5.5] What the socket answers for `processes`, from what is held.」
 size_t processesNowInto(char[] dest) {
@@ -410,5 +444,230 @@ void processesBeat(long now) {
     if (count > processesRead.length) count = cast(int) processesRead.length;
     processesCount = largestInto(processesRead[0 .. count], processesHeld[]);
     processesUnread = unread;
+    auto seconds = machine_seconds();
+    workedBeat(processesRead[0 .. count], processesAt > 0 ? seconds - processesSeconds : 0, now);
+    processesSeconds = seconds;
     processesAt = now;
+}
+
+// "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+//
+// 「[Opus 5.5] What worked on the machine between the last two readings of the processes, as」
+// 「[Opus 5.5] mycelia's socket answers `cpu`: each unit, from the time its cgroup counts for all」
+// 「[Opus 5.5] its processes, the ones that ended included; and each process, from the time its」
+// 「[Opus 5.5] kernel counts for it. A part is of every core's time over those seconds, as busy」
+// 「[Opus 5.5] is, 0 to 1. A process or a unit read once only has no part. The largest」
+// 「[Opus 5.5] WORKED_HELD of each are held, largest first; as the rest of the machine, nothing」
+// 「[Opus 5.5] is written: not a file, not the node, not etcd.」
+enum WORKED_HELD = 12;
+enum UNITS_READ = 256;
+
+// 「[Opus 5.5] A process as it was read, to find it by at the next reading.」
+struct Ran {
+    long pid;
+    ulong started;
+    ulong cpu;
+}
+
+// 「[Opus 5.5] A unit as it was read.」
+struct UnitRan {
+    char[96] unit = 0;
+    ulong cpu;
+}
+
+// 「[Opus 5.5] What one unit or process worked: its part, and what it is.」
+struct Worked {
+    double part = 0;
+    long pid;
+    char[96] unit = 0;
+    char[128] name = 0;
+}
+
+// 「[Opus 5.5] The part of every core's time `cores` had over `seconds` that the microseconds a」
+// 「[Opus 5.5] counter moved are. No part when no time passed, or the counter stands lower.」
+double workedOf(ulong before, ulong after, double seconds, long cores) {
+    if (seconds <= 0 || cores <= 0 || after < before) return NO_RATE;
+    return cast(double)(after - before) / (seconds * 1e6 * cores);
+}
+
+// 「[Opus 5.5] The processes of `read` whose cpu was read, into `into` ordered by pid. How many.」
+size_t ranInto(const(Process)[] read, Ran[] into) {
+    size_t n = 0;
+    foreach (ref p; read) {
+        if (p.cpu == NO_PROCESS_CPU || n >= into.length) continue;
+        into[n++] = Ran(p.pid, p.started, p.cpu);
+    }
+    // 「[Opus 5.5] A heap by pid, then taken apart largest last.」
+    void sift(size_t at, size_t end) {
+        while (2 * at + 1 < end) {
+            auto child = 2 * at + 1;
+            if (child + 1 < end && into[child].pid < into[child + 1].pid) child++;
+            if (into[at].pid >= into[child].pid) return;
+            auto swap = into[at];
+            into[at] = into[child];
+            into[child] = swap;
+            at = child;
+        }
+    }
+    for (size_t at = n / 2; at-- > 0;) sift(at, n);
+    for (size_t end = n; end-- > 1;) {
+        auto swap = into[0];
+        into[0] = into[end];
+        into[end] = swap;
+        sift(0, end);
+    }
+    return n;
+}
+
+// 「[Opus 5.5] The process of `ran` with that pid that started when it did, or null.」
+const(Ran)* ranOf(const(Ran)[] ran, long pid, ulong started) {
+    size_t low = 0, high = ran.length;
+    while (low < high) {
+        auto mid = (low + high) / 2;
+        if (ran[mid].pid < pid) low = mid + 1;
+        else high = mid;
+    }
+    if (low < ran.length && ran[low].pid == pid && ran[low].started == started) return &ran[low];
+    return null;
+}
+
+// 「[Opus 5.5] `w` into `into`, largest first, held to its length. How many are held after.」
+size_t keepLargest(ref const Worked w, Worked[] into, size_t held) {
+    size_t at = held;
+    while (at > 0 && into[at - 1].part < w.part) at--;
+    if (at >= into.length) return held;
+    auto last = held < into.length ? held : into.length - 1;
+    for (size_t i = last; i > at; i--) into[i] = into[i - 1];
+    into[at] = w;
+    return held < into.length ? held + 1 : held;
+}
+
+// 「[Opus 5.5] As the socket answers `cpu`: "200", when, over how many seconds, then a line a」
+// 「[Opus 5.5] unit and a line a process, largest first. Nothing is said before two readings.」
+size_t workedSaidInto(long at, double seconds, const(Worked)[] units, const(Worked)[] processes, char[] dest) {
+    size_t o = 0;
+    void put(const(char)[] s) {
+        foreach (c; s) if (o < dest.length) dest[o++] = c;
+    }
+    void putNumber(ulong v) {
+        char[24] digits;
+        size_t n = 0;
+        do {
+            digits[n++] = cast(char)('0' + v % 10);
+            v /= 10;
+        } while (v > 0);
+        while (n > 0) put(digits[--n .. n + 1]);
+    }
+    // 「[Opus 5.5] To four places, as busy is said.」
+    void putPart(double part) {
+        auto tenThousandths = cast(ulong)(part * 10_000 + 0.5);
+        putNumber(tenThousandths / 10_000);
+        put(".");
+        auto rest = tenThousandths % 10_000;
+        static immutable ulong[4] places = [1000, 100, 10, 1];
+        foreach (place; places) {
+            char[1] digit = [cast(char)('0' + rest / place % 10)];
+            put(digit[]);
+        }
+    }
+    if (at == 0 || seconds <= 0) {
+        put("0\nmycelia has not read the processes twice yet");
+        return o;
+    }
+    put("200\nat ");
+    putNumber(at);
+    put("\nover ");
+    putPart(seconds);
+    put("\n");
+    foreach (ref u; units) {
+        put("unit ");
+        put(zString(u.unit[]));
+        put(" cpu ");
+        putPart(u.part);
+        put("\n");
+    }
+    foreach (ref p; processes) {
+        put("process ");
+        putNumber(p.pid);
+        put(" cpu ");
+        putPart(p.part);
+        put(" unit ");
+        auto unit = zString(p.unit[]);
+        put(unit.length ? unit : "-");
+        put(" ");
+        put(zString(p.name[]));
+        put("\n");
+    }
+    return o;
+}
+
+private __gshared Ran[PROCESSES_READ] ranBefore, ranNow;
+private __gshared size_t ranBeforeCount;
+private __gshared UnitRan[UNITS_READ] unitsBefore, unitsNow;
+private __gshared size_t unitsBeforeCount;
+private __gshared Worked[WORKED_HELD] unitsWorked, processesWorked;
+private __gshared size_t unitsWorkedCount, processesWorkedCount;
+private __gshared long workedAt;
+private __gshared double workedSeconds = 0;
+
+// 「[Opus 5.5] What the socket answers for `cpu`, from what is held.」
+size_t workedNowInto(char[] dest) {
+    return workedSaidInto(workedAt, workedSeconds, unitsWorked[0 .. unitsWorkedCount], processesWorked[0 .. processesWorkedCount], dest);
+}
+
+// 「[Opus 5.5] The parts of what worked since the processes were read before, `seconds` ago,」
+// 「[Opus 5.5] held in place of the ones before. What was read is kept for the next reading.」
+void workedBeat(const(Process)[] read, double seconds, long now) {
+    import core.sys.posix.unistd : sysconf, _SC_NPROCESSORS_ONLN;
+    auto cores = sysconf(_SC_NPROCESSORS_ONLN);
+    auto ran = ranInto(read, ranNow[]);
+    size_t units = 0;
+    foreach (ref p; read) {
+        auto unit = zString(p.unit[]);
+        if (unit.length == 0) continue;
+        bool seen = false;
+        foreach (ref u; unitsNow[0 .. units]) if (zString(u.unit[]) == unit) { seen = true; break; }
+        if (seen || units >= unitsNow.length) continue;
+        UnitRan u;
+        u.unit[0 .. unit.length] = unit[];
+        if (machine_unit_cpu(u.unit.ptr, &u.cpu) != 0) continue;
+        unitsNow[units++] = u;
+    }
+    size_t heldProcesses = 0, heldUnits = 0;
+    if (seconds > 0) {
+        foreach (ref p; read) {
+            if (p.cpu == NO_PROCESS_CPU) continue;
+            auto before = ranOf(ranBefore[0 .. ranBeforeCount], p.pid, p.started);
+            if (before is null) continue;
+            auto part = workedOf(before.cpu, p.cpu, seconds, cores);
+            if (part == NO_RATE) continue;
+            Worked w;
+            w.part = part;
+            w.pid = p.pid;
+            w.unit = p.unit;
+            w.name = p.name;
+            heldProcesses = keepLargest(w, processesWorked[], heldProcesses);
+        }
+        foreach (ref u; unitsNow[0 .. units]) {
+            foreach (ref b; unitsBefore[0 .. unitsBeforeCount]) {
+                if (zString(b.unit[]) != zString(u.unit[])) continue;
+                auto part = workedOf(b.cpu, u.cpu, seconds, cores);
+                if (part != NO_RATE) {
+                    Worked w;
+                    w.part = part;
+                    w.unit = u.unit;
+                    heldUnits = keepLargest(w, unitsWorked[], heldUnits);
+                }
+                break;
+            }
+        }
+    }
+    processesWorkedCount = heldProcesses;
+    unitsWorkedCount = heldUnits;
+    workedSeconds = seconds;
+    workedAt = now;
+    ranBefore[0 .. ran] = ranNow[0 .. ran];
+    ranBeforeCount = ran;
+    unitsBefore[0 .. units] = unitsNow[0 .. units];
+    unitsBeforeCount = units;
 }

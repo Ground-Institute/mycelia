@@ -99,6 +99,19 @@ bool askLaye(bool post, const(char)[] url, const(char)[] body_, bool asThePerson
         failed = ownError(named, "the person's session was not taken out of the Keychain", why.slice());
         return false;
     }
+    // "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
+    // 「[Opus 5.5] A session past its end is not shown to laye: mycelia says it is over, until」
+    // 「[Opus 5.5] when, and what to run, where laye's 401 said it in words ag never drew.」
+    if (asThePerson) {
+        import lasts : until, over;
+        import refused : sessionOver;
+        import core.stdc.time : time;
+        auto ends = until(session[0 .. sessionLen]);
+        if (over(ends, cast(long) time(null))) {
+            failed = sessionOver(named, ends);
+            return false;
+        }
+    }
     const(char)[] token = asThePerson ? session[0 .. sessionLen] : null;
     if (askAs(url, post, body_, token, false, ToNode(), dest, seconds, done, who)) return true;
     failed = ownError(named, "laye was not asked", "mycelia has as many asks out as it holds");
@@ -1059,6 +1072,102 @@ int servesMain() {
     return 0;
 }
 
+// "what does it mean for anything to run on this machine"
+// 「[Fable 5.2] What runs on this machine, asked of the mycelia that runs for this user, and said.」
+// "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+// 「[Fable 5.2] With a pull request's number, or main: asked of the mycelia that runs, to run that.」
+int runsMain(const(char)[] home, const(char)[] pull = null) {
+    import core.stdc.stdio : fputs, fwrite, stderr, stdout;
+    import core.sys.posix.sys.socket : shutdown, SHUT_WR;
+    import core.sys.posix.unistd : close, read, write;
+    import mycelia : PULL_PATH, RUNS_PATH;
+    auto fd = running(home);
+    if (fd < 0) {
+        fputs("mycelia: no mycelia runs for this user on this machine\n", stderr);
+        return 1;
+    }
+    if (pull.length) {
+        enum path = PULL_PATH ~ "\n";
+        write(fd, path.ptr, path.length);
+        write(fd, pull.ptr, pull.length);
+    } else {
+        enum asked = RUNS_PATH ~ "\n";
+        write(fd, asked.ptr, asked.length);
+    }
+    shutdown(fd, SHUT_WR);
+    char[16 * 1024] answer = void;
+    size_t n = 0;
+    while (n < answer.length) {
+        auto got = read(fd, &answer[n], answer.length - n);
+        if (got <= 0) break;
+        n += got;
+    }
+    close(fd);
+    enum ok = "200\n";
+    if (n >= ok.length && answer[0 .. ok.length] == ok) {
+        fwrite(&answer[ok.length], 1, n - ok.length, stdout);
+        return 0;
+    }
+    size_t at = 0;
+    while (at < n && answer[at] != '\n') at++;
+    fputs("mycelia: the mycelia that runs did not do that: ", stderr);
+    if (at < n) fwrite(&answer[at + 1], 1, n - at - 1, stderr);
+    fputs("\n", stderr);
+    return 1;
+}
+
+// "Sealed in a public release"
+// 「[Opus 5.5] This machine's public key, as hex: the one a private project's trees are sealed for」
+// 「[Opus 5.5] (seal.d). Made once where mycelia keeps it.」
+int sealKeyMain() {
+    import seal : hexOf, Keys, machineKeys;
+    import std.stdio : stderr, writeln;
+    Keys keys;
+    auto why = machineKeys(keys);
+    if (why !is null) {
+        stderr.writeln("mycelia seal-key: ", why);
+        return 1;
+    }
+    writeln(hexOf(keys.public_[]));
+    return 0;
+}
+
+// 「[Opus 5.5] A tree sealed for every machine's key the file keys names, one a line; what a」
+// 「[Opus 5.5] private project's release does with its trees before they stand where anyone reads.」
+int sealMain(int argc, char** argv) {
+    import seal : PUBLIC, sealFor, unhex;
+    import std.file : readText;
+    import std.stdio : stderr, writeln;
+    import std.string : fromStringz, lineSplitter, strip;
+    if (argc != 5) {
+        stderr.writeln("usage: mycelia seal <keys> <tree> <sealed>");
+        return 2;
+    }
+    ubyte[PUBLIC][] machines;
+    try {
+        foreach (line; readText(argv[2].fromStringz).lineSplitter) {
+            auto k = line.strip;
+            if (k.length == 0 || k[0] == '#') continue;
+            ubyte[PUBLIC] one;
+            if (!unhex(k, one)) {
+                stderr.writeln("mycelia seal: ", argv[2].fromStringz, " names a key that is not 64 hex digits: ", k);
+                return 1;
+            }
+            machines ~= one;
+        }
+    } catch (Exception e) {
+        stderr.writeln("mycelia seal: ", e.msg);
+        return 1;
+    }
+    auto why = sealFor(machines, argv[3].fromStringz.idup, argv[4].fromStringz.idup);
+    if (why !is null) {
+        stderr.writeln("mycelia seal: ", why);
+        return 1;
+    }
+    writeln("mycelia seal: ", argv[4].fromStringz, " is sealed for ", machines.length, " machines");
+    return 0;
+}
+
 extern (C) int main(int argc, char** argv) {
     import core.stdc.stdlib : getenv;
     import core.stdc.stdio : fputs, stderr;
@@ -1094,6 +1203,31 @@ extern (C) int main(int argc, char** argv) {
             printf("mycelia %.*s (%.*s)\n", cast(int) RELEASED.length, RELEASED.ptr, cast(int) BUILT.length, BUILT.ptr);
             return 0;
         }
+        case Verb.runs:
+            return runsMain(h[0 .. hl]);
+        case Verb.sealKey:
+            return sealKeyMain();
+        case Verb.seal:
+            return sealMain(argc, argv);
+        case Verb.pull: {
+            const(char)[] which;
+            if (argc >= 3 && argv[2] !is null) {
+                size_t wl = 0;
+                while (argv[2][wl] != 0) wl++;
+                which = argv[2][0 .. wl];
+            }
+            if (which.length == 0) {
+                fputs(USAGE.ptr, stderr);
+                return 2;
+            }
+            // 「[Fable 5.2] A project after it is the project asked for: mycelia pull 7 o/other.」
+            if (argc >= 4 && argv[3] !is null) {
+                size_t pl = 0;
+                while (argv[3][pl] != 0) pl++;
+                which = (which ~ " " ~ argv[3][0 .. pl]).idup;
+            }
+            return runsMain(h[0 .. hl], which);
+        }
         case Verb.unknown:
             fputs(USAGE.ptr, stderr);
             return 2;
@@ -1102,6 +1236,10 @@ extern (C) int main(int argc, char** argv) {
             // system opening the door's url, and hands it over.
             auto fd = running(h[0 .. hl]);
             if (fd >= 0) return handOver(fd);
+            {
+                import puts : startedWith;
+                startedWith(argv);
+            }
             // "say it wants to request a grant, like k does"
             // "why would i not be able to see q grant requests here on the ag on this machine from q?"
             // 「[Fable 5.2] mycelia asks the node as a key of its own (signed.d), and only read one:」
@@ -1183,5 +1321,10 @@ extern (C) int main(int argc, char** argv) {
 enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
        mycelia version   which release this is
+       mycelia runs      what runs on this machine as mycelia put it: the project, its commit, since when, from where
+       mycelia pull <n>  run pull request <n> of mycelia on this machine, its head, while it is open; mycelia pull main follows main again
+       mycelia pull <n> <owner/project>  the same for another project this machine serves
+       mycelia seal-key  this machine's public key, which a private project seals its trees for
+       mycelia seal <keys> <tree> <sealed>  the tree sealed for each machine's key in the file keys, one a line
        mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)
 ` ~ "\0";

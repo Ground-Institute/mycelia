@@ -878,6 +878,35 @@ test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($,
   await ui.unmount()
 })
 
+// "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
+// 「[Opus 5.5] laye's 401 for a session past its end was drawn as laye not answering with an」
+// 「[Opus 5.5] Error, and its words never were (2026-12-12). mycelia now says it is over itself,」
+// 「[Opus 5.5] as refused_test.d asserts it, and ag draws it white on red, the run in it.」
+test('the person\'s session being over is drawn white on red, bold, with what to run', async ($, on) => {
+  const over = from('mycelia').make({ severity: 'error', context: { surface: 'https://laye.ground.institute/laye/collected' }, title: 'the session mycelia holds for you is over', why: 'it lasted until 2026-11-28T19:07:11Z; run mycelia connect to sign in again', code: { domain: 'mycelia', reason: 'session-over' } })
+  engine(on, [], JSON.stringify(over))
+  const ui = await mounted($)
+
+  const loud = await ui.find({ type: 'Text', text: 'the session mycelia holds for you is over' })
+  expect(loud?.text).toBe(' the session mycelia holds for you is over: it lasted until 2026-11-28T19:07:11Z; run mycelia connect to sign in again ')
+  expect([loud?.props.backgroundColor, loud?.props.color, loud?.props.bold]).toEqual(['red', 'white', true])
+  const hop = await ui.find({ type: 'Text', text: 'ag read what mycelia kept' })
+  expect(hop?.props.color).toBe('red')
+  expect(hop?.props.backgroundColor).toBeUndefined()
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] Only mycelia's own says the session is over: the same code from laye is drawn as any Error is.」
+test('a collect not done for any other reason is not drawn white on red', async ($, on) => {
+  const laye = from('laye').make({ severity: 'error', context: { surface: 'laye' }, title: 'no person is signed in at this laye', why: 'the session mycelia carried has ended', code: { domain: 'mycelia', reason: 'session-over' } })
+  engine(on, [], JSON.stringify(laye))
+  const ui = await mounted($)
+
+  const why = await ui.find({ type: 'Text', text: 'no person is signed in at this laye' })
+  expect([why?.props.backgroundColor, why?.props.color]).toEqual([undefined, 'red'])
+  await ui.unmount()
+})
+
 // 「[Opus 5.5] A refusal an older ag kept, a page answered for laye, stood whole above the」
 // 「[Opus 5.5] prompt after every reload: Cumulus's, from 10:42:32 UTC, at 19:06.」
 test('a refusal kept by the ag before this one is not drawn after a reload', async ($, on) => {

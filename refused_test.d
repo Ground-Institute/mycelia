@@ -112,6 +112,22 @@ extern (C) int main() {
     }
     passed++;
 
+    // "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
+    // 「[Opus 5.5] A session that is over: mycelia's own, by its code, saying until when and what to run.」
+    {
+        auto e = sessionOver("https://laye.ground.institute/laye/collected", 1_795_892_831);
+        assert(e.source == "mycelia");
+        assert(e.code.domain == "mycelia" && e.code.reason == "session-over");
+        assert(e.title == "the session mycelia holds for you is over", e.title);
+        assert(e.why == "it lasted until 2026-11-28T19:07:11Z; run mycelia connect to sign in again", e.why);
+        auto keptText = kept(e);
+        auto back = readBack(keptText);
+        assert(back.code.reason == "session-over");
+        back.release();
+        free(keptText.ptr);
+    }
+    passed++;
+
     // 「[Opus 5.5] An answer of 64 KiB is held whole in a reply.」
     {
         import core.stdc.string : memset;
