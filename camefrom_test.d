@@ -2,7 +2,7 @@ module camefrom_test;
 
 // "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
 
-import camefrom : cameFromInto;
+import camefrom : cameFromInto, runs, sessionOf;
 import signed : keptKey, putDID;
 import sacred_error : SacredError;
 import zbuf : ZBuf;
@@ -46,6 +46,28 @@ unittest {
     said.reset();
     cameFromInto(said, root, "cc");
     assert(said.slice() == CUMULUS, said.slice());
+
+    // The session a DID is, named or not; and none here for another's.
+    char[64] found = void;
+    assert(found[0 .. sessionOf(root, CUMULUS[0 .. $ - "=Cumulus ".length], found[])] == "aa");
+    ZBuf did;
+    SacredError why;
+    putDID(did, keptKey(under("/.qntx/sessions/cc/key"), why).public_);
+    assert(found[0 .. sessionOf(root, did.slice(), found[])] == "cc", "a fork has no name, and is found by its key");
+    assert(sessionOf(root, "did:key:z6MkAnothers", found[]) == 0);
+
+    // It runs while Claude Code's file for it names a process that is there.
+    import core.sys.posix.unistd : getpid;
+    import std.conv : text;
+    assert(!runs(root, "cc"), "nothing runs where Claude Code never did");
+    mkdir(under("/.claude"), 448);
+    mkdir(under("/.claude/sessions"), 448);
+    write("/.claude/sessions/1.json", text(`{"pid":`, getpid(), `,"sessionId":"cc"}`));
+    write("/.claude/sessions/2.json", `{"pid":2147483646,"sessionId":"bb"}`);
+    write("/.claude/sessions/3.json", `{"pid":`);
+    assert(runs(root, "cc"));
+    assert(!runs(root, "bb"), "its process ended");
+    assert(!runs(root, "aa"));
 
     // What came round to itself ends.
     write("/.qntx/sessions/aa/from", "cc\n");

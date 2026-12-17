@@ -72,3 +72,65 @@ void cameFromInto(ref ZBuf out_, const(char)[] home, const(char)[] session) {
         out_.put(" ");
     }
 }
+
+// "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+// 「[Fable 5.2] The session on this machine whose key is `did`, into dest: its length, 0 when none is.」
+// 「[Fable 5.2] A fork has a key from its start and a name only when it is given one.」
+size_t sessionOf(const(char)[] home, const(char)[] did, char[] dest) {
+    import core.sys.posix.dirent : opendir, readdir, closedir;
+    import sacred_error : SacredError;
+    import signed : keptKey, putDID;
+    if (did.length == 0) return 0;
+    ZBuf dir;
+    dir.put(home);
+    dir.put("/.qntx/sessions");
+    auto open = opendir(dir.ptr());
+    if (open is null) return 0;
+    scope (exit) closedir(open);
+    for (auto entry = readdir(open); entry !is null; entry = readdir(open)) {
+        size_t n = 0;
+        while (n < entry.d_name.length && entry.d_name[n] != 0) n++;
+        auto id = entry.d_name[0 .. n];
+        if (!anId(id) || id.length > dest.length) continue;
+        ZBuf at, its;
+        pathInto(at, home, id, "key");
+        SacredError why;
+        scope (exit) why.release();
+        auto key = keptKey(at.ptr(), why);
+        if (!key.held) continue;
+        putDID(its, key.public_);
+        if (its.slice() != did) continue;
+        dest[0 .. n] = id[];
+        return n;
+    }
+    return 0;
+}
+
+// "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
+// 「[Fable 5.2] Whether a session runs on this machine: Claude Code keeps a file for each that does」
+// 「[Fable 5.2] under ~/.claude/sessions, and its pid answers (ground reads the same, lineage.d).」
+bool runs(const(char)[] home, const(char)[] session) {
+    import core.stdc.errno : errno, EPERM;
+    import core.sys.posix.signal : kill;
+    import std.file : dirEntries, exists, readText, SpanMode;
+    import std.json : JSONType, parseJSON;
+    auto under = home.idup ~ "/.claude/sessions";
+    try {
+        if (!under.exists) return false;
+        foreach (string file; dirEntries(under, SpanMode.shallow)) {
+            if (file.length < 5 || file[$ - 5 .. $] != ".json") continue;
+            try {
+                auto said = parseJSON(readText(file));
+                auto id = "sessionId" in said;
+                auto pid = "pid" in said;
+                if (id is null || pid is null || id.type != JSONType.string || pid.type != JSONType.integer) continue;
+                if (id.str != session) continue;
+                if (kill(cast(int) pid.integer, 0) == 0 || errno == EPERM) return true;
+            } catch (Exception gone) {
+                // 「[Fable 5.2] Ended, or written to, as it was read: the next pass reads it again.」
+                continue;
+            }
+        }
+    } catch (Exception unread) return false;
+    return false;
+}

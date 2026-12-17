@@ -263,6 +263,8 @@ private void newsAnswered(Answer answer) {
 private __gshared JSONValue[] rowItems;
 private __gshared size_t rowAt;
 private __gshared size_t rowAsked;
+// 「[Fable 5.2] The items that stay on the row, each with the session here it was said to.」
+private __gshared string[string] stays;
 
 // 「[Fable 5.2] What an object says under a key, when that is text; else nothing.」
 private const(char)[] textOf(ref JSONValue v, string key) {
@@ -285,6 +287,9 @@ private void nextItem() {
         auto index = rowAt++;
         auto id = textOf(rowItems[index], "id");
         if (id.length == 0) continue;
+        // 「[Fable 5.2] Said to a session here that does not run: not asked for whole again until it does.」
+        import camefrom : runs;
+        if (auto session = id in stays) if (!runs(home, *session)) continue;
         const(char)[] unread;
         if (newsSeen(home, id, unread)) {
             if (unread.length > 0) lose(unread);
@@ -379,10 +384,22 @@ private void leaveItem(const(char)[] whole) {
     auto to = textOf(said, "to");
     __gshared char[128] keeper = void;
     if (session.length == 0 && to.length > 0) {
+        import camefrom : runs, sessionOf;
         import named : sessionKeeping;
-        auto kept = sessionKeeping(home, to, keeper[]);
+        // 「[Fable 5.2] By its key first: a fork has one, and may have no name.」
+        auto kept = sessionOf(home, textOf(said, "did"), keeper[]);
+        if (kept == 0) kept = sessionKeeping(home, to, keeper[]);
         if (kept == 0) return;
         session = keeper[0 .. kept];
+        // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
+        // 「[Fable 5.2] In ground's store it would be handed over as the session starts, with nobody」
+        // 「[Fable 5.2] asked. It stays on the row while the session does not run, and laye has it」
+        // 「[Fable 5.2] wait again.」
+        if (!runs(home, session)) {
+            stays[id.idup] = session.idup;
+            return;
+        }
+        stays.remove(id.idup);
     }
 
     // 「[Fable 5.2] What sky speaks: the conclusion, where, and the run to open.」
