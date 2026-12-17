@@ -148,7 +148,7 @@ async function ask($: EngineInterface, sessionId: string) {
   } catch (err) {
     // 「[Fable 5.2] The branches not being read is said under the pills, where ag is where it broke.」
     branched = { name: '', here: true, forks: [] }
-    const why = asText(here.make({ severity: 'warn', context: { surface: 'forks' }, title: 'the branches of this session were not read', why: String(err) }))
+    const why = asText(here.make({ severity: 'warn', context: { surface: 'forks' }, title: 'ground was not asked which sessions were forked from this one', why: String(err) }))
     await update($, unread, () => why)
   }
   await update($, forks, () => branched)

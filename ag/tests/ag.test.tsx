@@ -236,10 +236,10 @@ test('why the branches were not read is drawn until they are', async ($, on) => 
     if (gone && argv[1] === 'forks') throw new Error('ground failed to start: ENOENT')
   })
   const ui = await mounted($)
-  expect(await ui.find({ type: 'Text', text: 'the branches of this session were not read' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'ground was not asked which sessions were forked from this one' })).toBeDefined()
   gone = false
   await clock.advance(5000)
-  expect(await ui.find({ type: 'Text', text: 'the branches of this session were not read' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'ground was not asked which sessions were forked from this one' })).toBeUndefined()
   await ui.unmount()
 })
 
