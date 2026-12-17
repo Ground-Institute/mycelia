@@ -38,7 +38,7 @@ unittest {
     cameFromInto(said, root, "aa");
     assert(said.len == 0, "a session of its own came from nobody");
 
-    // A fork, and a fork of that one, whose key is gone: Cumulus still is up the line.
+    // 「[Fable 5.2] A fork, and a fork of that one, whose key is gone: Cumulus still is up the line.」
     enum CUMULUS = "did:key:z6MkiTBz1ymuepAQ4HEHYSF1H8quG5GLVVQR3djdX3mDooWp=Cumulus ";
     said.reset();
     cameFromInto(said, root, "bb");
@@ -47,7 +47,7 @@ unittest {
     cameFromInto(said, root, "cc");
     assert(said.slice() == CUMULUS, said.slice());
 
-    // The session a DID is, named or not; and none here for another's.
+    // 「[Fable 5.2] The session a DID is, named or not; and none here for another's.」
     char[64] found = void;
     assert(found[0 .. sessionOf(root, CUMULUS[0 .. $ - "=Cumulus ".length], found[])] == "aa");
     ZBuf did;
@@ -56,7 +56,7 @@ unittest {
     assert(found[0 .. sessionOf(root, did.slice(), found[])] == "cc", "a fork has no name, and is found by its key");
     assert(sessionOf(root, "did:key:z6MkAnothers", found[]) == 0);
 
-    // It runs while Claude Code's file for it names a process that is there.
+    // 「[Fable 5.2] It runs while Claude Code's file for it names a process that is there.」
     import core.sys.posix.unistd : getpid;
     import std.conv : text;
     assert(!runs(root, "cc"), "nothing runs where Claude Code never did");
@@ -69,7 +69,7 @@ unittest {
     assert(!runs(root, "bb"), "its process ended");
     assert(!runs(root, "aa"));
 
-    // What came round to itself ends.
+    // 「[Fable 5.2] What came round to itself ends.」
     write("/.qntx/sessions/aa/from", "cc\n");
     said.reset();
     cameFromInto(said, root, "cc");
