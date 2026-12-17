@@ -81,6 +81,6 @@ export type Lined = { rows: LineRow[]; why?: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
+    ag: { said: Said | null; refused: string | null; unread: string | null; sent: string[] | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
   }
 }

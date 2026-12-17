@@ -25,6 +25,13 @@ const said = atom({ plugin: 'ag', key: 'said' } as const, null)
 // What the last press came to when the node did not do it: drawn red under
 // the lines until the next press.
 const refused = atom({ plugin: 'ag', key: 'refused' } as const, null)
+// 「[Fable 5.2] Why the branches were last not read; null once they are.」
+const unread = atom({ plugin: 'ag', key: 'unread' } as const, null)
+// "the point of ag was always that a message like that ends up as an approvable pill for me"
+// 「[Fable 5.2] laye's tasks of what this session said through the person's connector. It is said」
+// 「[Fable 5.2] under the connector's key, which every session shares, so the session's own DID is」
+// 「[Fable 5.2] not on it: the answer to the call, which names the task, says whose it is.」
+const sent = atom({ plugin: 'ag', key: 'sent' } as const, null)
 // "maybe i want that session to inherit the name and not you"
 // The sessions that branched from this one, as ground recorded them at the
 // fork: each stands as a row, and a click on it gives it this session's name.
@@ -47,6 +54,17 @@ const PRESSES = '/Users/s.b.vanhouten/.local/state/ug/ag-presses'
 
 const EVERY_MS = 5000
 
+// 「[Fable 5.2] Every program ag starts, started in a folder that is always there. By default it」
+// 「[Fable 5.2] is the session's, and a worktree removed under a session kept all of them from」
+// 「[Fable 5.2] starting (2026-12-17 12:36Z). None of them reads the folder it is in.」
+const ran = ($: EngineInterface, argv: readonly string[], init: { env?: Record<string, string>; timeoutMs?: number }) =>
+  $.process.run(argv, { ...init, cwd: '/' })
+
+// 「[Fable 5.2] The tasks an answer names, as QNTX says them (a2a_connector.go): "(laye task <id>:".」
+export function tasksIn(answer: string): string[] {
+  return answer.split('(laye task ').slice(1).map(rest => rest.split(':')[0] ?? '').filter(id => id.length === 36)
+}
+
 // One collection as laye keeps it, and mycelia keeps laye's answer whole.
 // A collection is what one agent (from) said to one other (to), with its own id and time.
 type Kept = {
@@ -56,7 +74,7 @@ type Kept = {
   to: string
   did: string
   due: string
-  waiting: { id: string; from: string; says: string; at: string; from_did: string; reach?: object; admit?: object; a2ui?: unknown[] }[]
+  waiting: { id: string; from: string; says: string; at: string; from_did: string; task?: string; reach?: object; admit?: object; a2ui?: unknown[] }[]
 }
 
 // A time laye keeps, in RFC3339, as this clock reads it: HH:MM.
@@ -73,7 +91,7 @@ function clockOf(at: string): string {
 // A key a node holds nothing for, to admit, is an approval as a reach line is.
 // "a way to schedule something into the future for itself."
 // What a session says to itself comes in, and is drawn once, as that.
-export function linesOf(did: string, all: Kept[]): Line[] {
+export function linesOf(did: string, all: Kept[], tasks: readonly string[] = []): Line[] {
   const approval = (w: Kept['waiting'][number]) => !!(w.reach || w.admit)
   const lines: Line[] = []
   for (const one of all)
@@ -82,7 +100,7 @@ export function linesOf(did: string, all: Kept[]): Line[] {
         if (!approval(w)) lines.push({ way: 'in', to: one.did, collection: one.id, due: clockOf(one.due), at: one.due, who: one.from || w.from, says: w.says, id: w.id, a2ui: w.a2ui })
   for (const one of all)
     for (const w of one.waiting)
-      if (w.from_did === did && one.did !== did && !approval(w))
+      if ((w.from_did === did || (w.task && tasks.includes(w.task))) && one.did !== did && !approval(w))
         lines.push({ way: 'out', to: one.did, collection: one.id, due: clockOf(one.due), at: one.due, who: one.to, says: w.says, id: w.id, a2ui: w.a2ui })
   for (const one of all)
     for (const w of one.waiting)
@@ -92,7 +110,7 @@ export function linesOf(did: string, all: Kept[]): Line[] {
 
 // mycelia's answer: "200", the session's DID, and the kept file (its stamp,
 // then laye's answer), a line each; else why not.
-export function saidOf(answer: string): Said {
+export function saidOf(answer: string, tasks: readonly string[] = []): Said {
   const [status, did, , ...rest] = answer.split('\n')
   if (status !== '200') return { ok: false, text: [did, ...rest].filter(Boolean).join('\n') || answer, lines: [] }
   const body = rest.join('\n').trim()
@@ -109,7 +127,7 @@ export function saidOf(answer: string): Said {
   } catch (notJson) {
     return failed(`ag read what mycelia kept, which is no JSON: ${String(notJson)}`)
   }
-  if (laye.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', laye.collected) }
+  if (laye.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', laye.collected, tasks) }
   if (typeof laye.error === 'string') return { ok: false, text: laye.error, lines: [] }
   return failed('ag read what mycelia kept')
 }
@@ -117,20 +135,21 @@ export function saidOf(answer: string): Said {
 // What mycelia holds for the session now, kept for the band.
 async function ask($: EngineInterface, sessionId: string) {
   const r = await asked($, '/collected', { session: sessionId })
-  const now: Said = 'failure' in r ? { ok: false, text: asText(r.failure), lines: [] } : saidOf(r.answered)
+  const now: Said = 'failure' in r ? { ok: false, text: asText(r.failure), lines: [] } : saidOf(r.answered, (await read($, sent)) ?? [])
   await update($, said, () => now)
   let branched: Forks = { name: '', here: true, forks: [] }
   try {
-    const r = await $.process.run(['ground', 'forks', 'json'], { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 10000 })
+    const r = await ran($, ['ground', 'forks', 'json'], { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 10000 })
     if (r.exitCode === 0) {
       const f = JSON.parse(r.stdout || '{}') as Partial<Forks>
       branched = { name: f.name ?? '', here: f.here ?? true, forks: f.forks ?? [] }
     }
+    await update($, unread, () => null)
   } catch (err) {
     // 「[Fable 5.2] The branches not being read is said under the pills, where ag is where it broke.」
     branched = { name: '', here: true, forks: [] }
-    const unread = asText(here.make({ severity: 'warn', context: { surface: 'forks' }, title: 'the branches of this session were not read', why: String(err) }))
-    await update($, refused, () => unread)
+    const why = asText(here.make({ severity: 'warn', context: { surface: 'forks' }, title: 'the branches of this session were not read', why: String(err) }))
+    await update($, unread, () => why)
   }
   await update($, forks, () => branched)
 }
@@ -251,7 +270,7 @@ export function asText(failure: SacredError): string {
 // 「[Opus 5.5] The one way something the person did is shown as having errored: shown」
 // 「[Opus 5.5] whole, and handed to ground whole (`ground errored`).」
 async function errored($: EngineInterface, why: string, sessionId: string, answered = ''): Promise<string> {
-  const told = await $.process.run(['ground', 'errored', 'ag', answered && answered !== why ? `${why}\n${answered}` : why], {
+  const told = await ran($, ['ground', 'errored', 'ag', answered && answered !== why ? `${why}\n${answered}` : why], {
     env: { CLAUDE_CODE_SESSION_ID: sessionId },
     timeoutMs: 10000,
   })
@@ -298,7 +317,7 @@ async function press($: EngineInterface, d: Press, sessionId: string) {
     return why === null
   }
   const argv = argvOf(d)
-  const r = await $.process.run(argv, { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 60000 })
+  const r = await ran($, argv, { env: { CLAUDE_CODE_SESSION_ID: sessionId }, timeoutMs: 60000 })
   const why = r.exitCode === 0 ? null : (r.stderr || r.stdout).trim() || `${argv.join(' ')} exited ${r.exitCode}`
   await kept($, JSON.stringify({ at: await $.clock.now(), argv, exitCode: r.exitCode, stderr: r.stderr }))
   const shown = why === null ? null : await errored($, why, sessionId)
@@ -376,7 +395,7 @@ async function askLines($: EngineInterface, sessionId: string) {
 }
 
 async function askPulls($: EngineInterface, sessionId: string) {
-  const r = await $.process.run(pullsArgv(), { timeoutMs: 30000 })
+  const r = await ran($, pullsArgv(), { timeoutMs: 30000 })
   if (r.exitCode !== 0) {
     const shown = await errored($, `gh did not say the open pull requests: ${(r.stderr || r.stdout).trim()}`, sessionId)
     await update($, refused, () => shown)
@@ -444,7 +463,7 @@ async function withLanded($: EngineInterface, open: Pull[]): Promise<Pull[]> {
 async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull, sessionId: string) {
   if ((what === 'merge' || what === 'force') && !(await restacked($, p, sessionId))) return askPulls($, sessionId)
   const argv = what === 'cancel' ? cancelArgv(p) : what === 'ready' ? readyArgv(p) : mergeArgv(p, what === 'force')
-  const r = await $.process.run(argv, { timeoutMs: 60000 })
+  const r = await ran($, argv, { timeoutMs: 60000 })
   const shown = r.exitCode === 0 ? null : await errored($, `${argv.join(' ')}: ${(r.stderr || r.stdout).trim()}`, sessionId)
   await update($, refused, () => shown)
   if (r.exitCode === 0 && (what === 'force' || what === 'cancel')) {
@@ -458,14 +477,14 @@ async function onPull($: EngineInterface, what: 'ready' | 'merge' | 'force' | 'c
 // 「[Opus 5.5] The pull requests on p's branch moved onto its base first; false, and said,」
 // 「[Opus 5.5] when one was not, and then nothing is merged.」
 async function restacked($: EngineInterface, p: Pull, sessionId: string): Promise<boolean> {
-  const on = await $.process.run(onItArgv(p), { timeoutMs: 30000 })
+  const on = await ran($, onItArgv(p), { timeoutMs: 30000 })
   if (on.exitCode !== 0) {
     const shown = await errored($, `${onItArgv(p).join(' ')}: ${(on.stderr || on.stdout).trim()}`, sessionId)
     await update($, refused, () => shown)
     return false
   }
   for (const n of on.stdout.split('\n').map(l => l.trim()).filter(Boolean)) {
-    const r = await $.process.run(moveArgv(p, n), { timeoutMs: 30000 })
+    const r = await ran($, moveArgv(p, n), { timeoutMs: 30000 })
     if (r.exitCode !== 0) {
       const shown = await errored($, `#${n} stands on ${p.head} and was not moved onto ${p.base}, so #${p.number} is not merged: ${(r.stderr || r.stdout).trim()}`, sessionId)
       await update($, refused, () => shown)
@@ -477,7 +496,7 @@ async function restacked($: EngineInterface, p: Pull, sessionId: string): Promis
 
 // 「[Opus 5.5] Open: the pull request on GitHub, to inspect it, choosing nothing.」
 async function openPull($: EngineInterface, p: Pull, sessionId: string) {
-  const r = await $.process.run(['open', p.url], { timeoutMs: 10000 })
+  const r = await ran($, ['open', p.url], { timeoutMs: 10000 })
   if (r.exitCode === 0) return
   const shown = await errored($, `open ${p.url}: ${(r.stderr || r.stdout).trim()}`, sessionId)
   await update($, refused, () => shown)
@@ -558,6 +577,17 @@ export const register: Register = on => {
     return started
   })
 
+  // 「[Fable 5.2] What a tool of the person's connectors answered: what waits by it is this session's.」
+  on('tool.call', async ($, e, next) => {
+    const answered = await next(e)
+    const tasks = e.tool.startsWith('mcp__') ? tasksIn(answered.text ?? '') : []
+    if (tasks.length > 0) {
+      await update($, sent, was => [...new Set([...(was ?? []), ...tasks])].slice(-500))
+      await ask($, sessionId)
+    }
+    return answered
+  })
+
   // A press in the band: the mouse went down on a piece that is one.
   on('ui.message', async ($, e, next) => {
     const key = (e.data as { press?: string }).press
@@ -598,7 +628,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
     const now = await read($, said)
-    const why = await read($, refused)
+    const why = [await read($, refused), await read($, unread)].filter(Boolean).join('\n') || null
     // 「[Opus 5.5] ⏚ is always drawn, so the band is, whatever else waits or went wrong.」
     const { Box, Text, Client, Input, Button } = $.ui.resolve(e)
     bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
