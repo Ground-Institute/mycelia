@@ -25,9 +25,24 @@ else
 # 「[Opus 5.5] The pbt reader is libpbt, in Ground-Code, at the commit flake.lock pins; the dev shell names it.」
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
-SOURCES = bin/mycelia.d mycelia.d camefrom.d running.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
+SOURCES = bin/mycelia.d mycelia.d camefrom.d running.d carried.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
           http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d released.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
+
+# "Just use NATS"
+# 「[Fable 5.2] NATS's own C client, from the sources flake.lock pins; the dev shells name them, and」
+# 「[Fable 5.2] release/linux fetches them. It is built without TLS: mycelia asks this machine's own.」
+NATSC ?= $(error NATSC names no nats.c: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
+NATSC_FLAGS ?= $(if $(filter Linux,$(shell uname -s)),-D_GNU_SOURCE)
+libnats.a:
+	mkdir -p nats-o
+	for f in $(NATSC)/src/*.c $(NATSC)/src/unix/*.c $(NATSC)/src/glib/*.c; do \
+	  $(CC) -c -O2 -D_REENTRANT $(NATSC_FLAGS) -I$(NATSC)/src -o nats-o/$$(basename $$(dirname $$f))-$$(basename $$f .c).o $$f || exit 1; done
+	ar rcs $@ nats-o/*.o
+carry.o: carry.c
+	$(CC) -c -O2 $(NATSC_FLAGS) -I$(NATSC)/src -o $@ carry.c
+carry_test.o: carry_test.c
+	$(CC) -c -O2 $(NATSC_FLAGS) -I$(NATSC)/src -o $@ carry_test.c
 
 # "mycelia connect needs to also be a thing"
 # The Keychain (touch.c), and the door the browser comes back to (door.m).
@@ -52,12 +67,12 @@ machine_weight.o: machine_weight.c
 ifeq ($(shell uname -s),Darwin)
 MACHINE = machine_mac.o
 MACHINE_LIBS = -L-framework -LIOKit -L-framework -LCoreFoundation -L-framework -LCoreGraphics
-OWN = touch.o door.o $(MACHINE)
+OWN = touch.o door.o $(MACHINE) carry.o libnats.a
 OWN_LIBS = -L-framework -LSecurity -L-framework -LCoreFoundation -L-framework -LAppKit -L-framework -LFoundation -L-framework -LLocalAuthentication -L-framework -LIOKit -L-framework -LCoreGraphics
 else
 MACHINE = machine_linux.o
 MACHINE_LIBS =
-OWN = touch_none.o $(MACHINE)
+OWN = touch_none.o $(MACHINE) carry.o libnats.a
 OWN_LIBS =
 endif
 # 「[Opus 5.5] The modules, for release/linux, which builds them without make's pinned shell.」
@@ -97,7 +112,7 @@ Mycelia.app: mycelia
 
 # CTFE tests compile or fail to; named's and signed's run.
 TEST_OUT = build
-test: $(MACHINE) machine_weight.o
+test: $(MACHINE) machine_weight.o carry.o carry_test.o libnats.a
 	mkdir -p $(TEST_OUT)
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) json.d json_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) lasts.d json.d lasts_test.d
@@ -118,6 +133,8 @@ test: $(MACHINE) machine_weight.o
 	$(TEST_OUT)/signed-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/camefrom-test -I=. -I=$(LIBPBT) camefrom.d camefrom_test.d signed.d dq/sign.d sacred_error.d zbuf.d token.d -L-lsodium
 	$(TEST_OUT)/camefrom-test
+	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry.o carry_test.o libnats.a -L-lsodium -L-lsqlite3
+	$(TEST_OUT)/carried-run-test
 	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test
 	ldc2 -of=$(TEST_OUT)/asks-test -I=. -I=$(LIBPBT) asks.d asks_test.d said.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
@@ -140,11 +157,11 @@ test: $(MACHINE) machine_weight.o
 	$(TEST_OUT)/seal-run-test
 	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. -I=$(LIBPBT) stands_run_test.d puts.d app.d stands.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/stands-run-test
-	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh backlog_run_test.sh $(TEST_OUT)/backlog-run-test
-	ldc2 -of=$(TEST_OUT)/deploys-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) deploys_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	ldc2 -of=$(TEST_OUT)/deploys-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) deploys_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh deploys_run_test.sh $(TEST_OUT)/deploys-run-test
-	ldc2 -of=$(TEST_OUT)/running-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) running_run_test.d $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	ldc2 -of=$(TEST_OUT)/running-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) running_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh deploys_run_test.sh $(TEST_OUT)/running-run-test
 
 # The app lives under PREFIX/lib, and ~/.local/bin/mycelia points into it,

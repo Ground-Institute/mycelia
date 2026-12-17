@@ -9,9 +9,15 @@
       url = "github:Ground-Institute/Ground-Code";
       flake = false;
     };
+    # "Just use NATS"
+    # 「[Fable 5.2] NATS's own C client, built from its sources into mycelia (Makefile, libnats.a).」
+    nats-c = {
+      url = "github:nats-io/nats.c/v3.15.0";
+      flake = false;
+    };
   };
 
-  outputs = { self, nixpkgs, ground-code }:
+  outputs = { self, nixpkgs, ground-code, nats-c }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [
         "x86_64-linux"
@@ -33,6 +39,7 @@
             nativeBuildInputs = [ pkgs.ldc ];
             buildInputs = libs pkgs;
             LIBPBT = "${ground-code}/libpbt";
+            NATSC = "${nats-c}";
             buildPhase = "make mycelia";
             installPhase = "install -D -m 0755 mycelia $out/bin/mycelia";
           };
@@ -44,9 +51,10 @@
         in {
           default = pkgs.mkShell {
             LIBPBT = "${ground-code}/libpbt";
+            NATSC = "${nats-c}";
             # 「[Fable 5.2] The Linux reading is tested against uptime, free and vmstat (machine_read_test.d).」
             # 「[Fable 5.2] The backlog's pickup is tested against an etcd of the test's own (backlog_run_test).」
-            buildInputs = [ pkgs.ldc pkgs.etcd ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
+            buildInputs = [ pkgs.ldc pkgs.etcd pkgs.nats-server ] ++ libs pkgs ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.procps ];
           };
         } // pkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
           # "the general tendency or move, is to go from homebrew to homemanager"
@@ -55,6 +63,7 @@
           macos = pkgs.mkShell {
             buildInputs = [ pkgs.ldc ];
             LIBPBT = "${ground-code}/libpbt";
+            NATSC = "${nats-c}";
             SODIUM = "${pkgs.libsodium.overrideAttrs { dontDisableStatic = true; }}/lib/libsodium.a";
           };
         });

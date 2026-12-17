@@ -1268,6 +1268,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import running : runningFrom;
         runningFrom(home);
     }
+    // "Just use NATS"
+    {
+        import carried : carriedFrom;
+        carriedFrom(home);
+    }
     // "while i say Mycelia owns it"
     // 「[Fable 5.2] What runs here as mycelia is mycelia's to put (puts.d): asked in a thread of its own.」
     {
@@ -1310,6 +1315,10 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         {
             import running : runningPass = pass;
             runningPass(now);
+        }
+        {
+            import carried : carriedPass = pass;
+            carriedPass();
         }
         // "but only one user is allowed to be truly active at a time"
         // 「[Opus 5.5] Who holds the machine, read once a pass (inuse.d).」
