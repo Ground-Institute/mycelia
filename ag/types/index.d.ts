@@ -13,6 +13,9 @@ export type Line = {
   who: string
   says: string
   id: string
+  // "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+  // 「[Fable 5.2] This session's DID, where it waits for one this session came from: released, it is this one's.」
+  into?: string
   // 「[Opus 5.5] The A2UI messages said beside it, as laye keeps them: drawn under it open.」
   a2ui?: unknown[]
 }

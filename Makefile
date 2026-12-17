@@ -25,7 +25,7 @@ else
 # 「[Opus 5.5] The pbt reader is libpbt, in Ground-Code, at the commit flake.lock pins; the dev shell names it.」
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
-SOURCES = bin/mycelia.d mycelia.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
+SOURCES = bin/mycelia.d mycelia.d camefrom.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
           http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d released.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
@@ -116,6 +116,8 @@ test: $(MACHINE) machine_weight.o
 	$(TEST_OUT)/refused-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/signed-test -I=. -I=$(LIBPBT) signed.d dq/sign.d sacred_error.d signed_test.d zbuf.d token.d -L-lsodium
 	$(TEST_OUT)/signed-test
+	ldc2 -unittest -main -of=$(TEST_OUT)/camefrom-test -I=. -I=$(LIBPBT) camefrom.d camefrom_test.d signed.d dq/sign.d sacred_error.d zbuf.d token.d -L-lsodium
+	$(TEST_OUT)/camefrom-test
 	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test
 	ldc2 -of=$(TEST_OUT)/asks-test -I=. -I=$(LIBPBT) asks.d asks_test.d said.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium

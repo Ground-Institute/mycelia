@@ -698,7 +698,7 @@ Press pressOf(const(char)[] asked) {
 }
 
 bool pressAllowed(const(char)[] path) {
-    foreach (sigil; ["release", "hold", "later", "cancel", "edit"]) {
+    foreach (sigil; ["release", "into", "hold", "later", "cancel", "edit"]) {
         enum prefix = "/api/collected/";
         if (path.length == prefix.length + sigil.length && path[0 .. prefix.length] == prefix
             && path[prefix.length .. $] == sigil) return true;
@@ -993,8 +993,8 @@ bool aSession(const(char)[] id) {
     return true;
 }
 
-// The whole answer to ag: "200", the session's DID, and the kept file, a
-// line each; or "0" and why not.
+// The whole answer to ag: "200", the session's DID, the sessions it came from
+// before the kept file's stamp, and the kept file, a line each; or "0" and why not.
 private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] dest) {
     import core.sys.posix.fcntl : open, O_RDONLY;
     import core.sys.posix.unistd : read, close;
@@ -1026,6 +1026,11 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
     put("200\n");
     put(did.slice());
     put("\n");
+    // 「[Fable 5.2] Before the stamp of what is kept, on its line: the sessions this one came from.」
+    import camefrom : cameFromInto;
+    ZBuf before;
+    cameFromInto(before, home, session);
+    put(before.slice());
     if (cp == 0) return o;
     auto fd = open(kept.ptr, O_RDONLY);
     if (fd < 0) return o;
