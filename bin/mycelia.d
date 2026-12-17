@@ -179,6 +179,11 @@ private __gshared PressOut[8] pressOut;
 // 「[Opus 5.5] laye's or mycelia's (refused.d).」
 bool press(const(char)[] path, const(char)[] body_, int client, ref Reply reply) {
     import core.stdc.stdio : snprintf;
+    {
+        import camefrom : whereItGoes;
+        import std.process : environment;
+        whereItGoes(environment.get("HOME", ""), path, body_);
+    }
     import core.stdc.stdlib : malloc, free;
     import probe : host, laye;
     import refused : answer, ownError;

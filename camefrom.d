@@ -159,3 +159,97 @@ private string[] runningIds(const(char)[] home) {
     } catch (Exception unread) return ids;
     return ids;
 }
+
+// "i released it, nothing happened"
+// 「[Fable 5.2] How much of a transcript's end is read for what it ends with.」
+private enum ENDS = 1 << 18;
+
+// 「[Fable 5.2] The session that went on from this one, nearest first to last: Claude Code writes」
+// 「[Fable 5.2] `continued-in` in the transcript of the one it left. One spoken in since did not end.」
+// 「[Fable 5.2] Null when it went on in none.」
+string wentOnIn(const(char)[] home, const(char)[] session) {
+    string last;
+    auto now = session.idup;
+    foreach (n; 0 .. FAR) {
+        auto next = nextOf(home, now);
+        if (next.length == 0 || next == session) return last;
+        last = next;
+        now = next;
+    }
+    return last;
+}
+
+private string nextOf(const(char)[] home, string session) {
+    import std.algorithm : canFind, min;
+    import std.file : dirEntries, exists, SpanMode;
+    import std.json : JSONType, parseJSON;
+    import std.path : buildPath;
+    import std.stdio : File;
+    import std.string : splitLines;
+    if (!anId(session)) return null;
+    auto projects = buildPath(home.idup, ".claude/projects");
+    try {
+        if (!projects.exists) return null;
+        foreach (string project; dirEntries(projects, SpanMode.shallow)) {
+            auto at = buildPath(project, session ~ ".jsonl");
+            if (!at.exists) continue;
+            auto file = File(at, "rb");
+            auto whole = file.size;
+            auto from = whole - min(whole, cast(ulong) ENDS);
+            file.seek(from);
+            auto tail = cast(string) file.rawRead(new char[cast(size_t)(whole - from)]).idup;
+            auto lines = tail.splitLines;
+            if (from > 0 && lines.length > 0) lines = lines[1 .. $];
+            foreach_reverse (line; lines) {
+                if (!line.canFind(`"continued-in"`) && !line.canFind(`"user"`) && !line.canFind(`"assistant"`)) continue;
+                try {
+                    auto said = parseJSON(line);
+                    auto type = "type" in said;
+                    if (type is null || type.type != JSONType.string) continue;
+                    if (type.str == "user" || type.str == "assistant") return null;
+                    if (type.str != "continued-in") continue;
+                    auto next = "continuedInSessionId" in said;
+                    if (next is null || next.type != JSONType.string || !anId(next.str)) return null;
+                    return next.str;
+                } catch (Exception cut) {
+                    // 「[Fable 5.2] Written to as it was read, or no entry: the one before it says.」
+                    continue;
+                }
+            }
+            return null;
+        }
+    } catch (Exception unread) return null;
+    return null;
+}
+
+// "i guess i want an earlier fork, which has now become leading, to also be potential receipient when it gets a name"
+// 「[Fable 5.2] A press that releases what waits for a session that went on in another goes into that」
+// 「[Fable 5.2] one: the name is still held by the one that was left, and nobody reads there. The path」
+// 「[Fable 5.2] and body to press instead; as they were for any other press.」
+void whereItGoes(const(char)[] home, ref const(char)[] path, ref const(char)[] body_) {
+    import sacred_error : SacredError;
+    import signed : keptKey, putDID;
+    import std.json : JSONType, JSONValue, parseJSON;
+    if (path != "/api/collected/release") return;
+    try {
+        auto asked = parseJSON(body_);
+        if (asked.type != JSONType.object) return;
+        auto to = "to" in asked;
+        if (to is null || to.type != JSONType.string || "into" in asked) return;
+        char[128] held = void;
+        auto n = sessionOf(home, to.str, held[]);
+        if (n == 0) return;
+        auto on = wentOnIn(home, held[0 .. n]);
+        if (on.length == 0) return;
+        ZBuf at, did;
+        pathInto(at, home, on, "key");
+        SacredError why;
+        scope (exit) why.release();
+        auto key = keptKey(at.ptr(), why);
+        if (!key.held) return;
+        putDID(did, key.public_);
+        asked["into"] = JSONValue(did.slice().idup);
+        body_ = asked.toString();
+        path = "/api/collected/into";
+    } catch (Exception unread) return;
+}
