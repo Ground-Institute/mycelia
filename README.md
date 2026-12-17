@@ -140,14 +140,14 @@ project {
 "It defaults to 5% when not set."
 
 ```
-project {
-  origin: "Ground-Institute/mycelia"
+「[Opus 5.5] project {」
+  「[Opus 5.5] origin: "Ground-Institute/mycelia"」
 
-  service mycelia {
+  「[Opus 5.5] service mycelia {」
     follows: ["main"]
     max_steal: "5%"
-  }
-}
+  「[Opus 5.5] }」
+「[Opus 5.5] }」
 ```
 
 「[Opus 5.5] While the hypervisor kept more than `max_steal` of the machine's time from it over the」
