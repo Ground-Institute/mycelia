@@ -40,9 +40,6 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] in `QNTX_ETCD_PASSWORD_FILE`.」
 
 "what does it mean for anything to run on this machine"
-
-"while i say Mycelia owns it"
-
 "and Mycelia simply wont run unobservable things"
 
 「[Fable 5.2] Where the machine's pbt says the machine serves mycelia (`project { origin:」
@@ -87,8 +84,6 @@ five minutes, is read again whole. What etcd did not answer is kept in
 
 "and Agents cannot go around Mycelia's production workload, unless they do it via it."
 
-"and then, when Mycelia truly owns it, the stacks can die"
-
 「[Fable 5.2] What is not on main runs on a machine as a pull request: `mycelia pull 81` asks the」
 「[Fable 5.2] mycelia running there to run pull request 81, and it puts the build of that pull」
 「[Fable 5.2] request's head, from the release `built-pull-81` the pull request has while it is」
@@ -97,7 +92,6 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Fable 5.2] the machine's for it.」
 
 "and for Mycelia to be able to target a secondary branch for following besides main"
-
 "so the stacks wont actually die in a sense"
 
 「[Opus 5.5] A project names its services, each where it stands and the branches it follows:」
@@ -137,8 +131,6 @@ project {
 
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
-
-"yeah, I guess this is the clean way"
 
 "i want both incomign and outgoing"
 
@@ -204,8 +196,7 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 
 "mycelia should know about this, if a user is actually active, it should not let another user start services. so mycelia get's a marker meaning, 'in use' and another marker 'use requested'"
 
-"the compter is in use because i am using it now."
-
+"the computer is in use because i am using it now."
 "a simple signal could be that the screen is unlocked"
 
 「[Opus 5.5] Each pass mycelia reads whether the screen of the user it runs as is unlocked,」
@@ -227,5 +218,5 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 history is its own and that of the modules it is built with: `tmux.d`,
 `qntx.d`, `statusline.d`, `sql.d`, `named.d`, `probe.d`, `json.d`, `http.d`,
 `zbuf.d`, `token.d` and `signed.d` are copies of Ground-Code's, which ug,
-ground_tmux, ag and `ground collected` there still read what mycelia keeps
+ground_tmux, [[ag]] and `ground collected` there still read what mycelia keeps
 with.
