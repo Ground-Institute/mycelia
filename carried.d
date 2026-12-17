@@ -20,8 +20,6 @@ extern (C) nothrow @nogc {
     private void carry_why(char* out_, size_t size);
 }
 
-// 「[Fable 5.2] NATS's own, on this machine. MYCELIA_NATS names another.」
-enum AT = "nats://127.0.0.1:4222";
 enum KEY = "did:key:";
 
 // 「[Fable 5.2] An ed25519 key as NATS writes one of a user: base32 of its kind, the key and its crc16.」
@@ -113,13 +111,16 @@ private extern (C) int signed(const(char)* nonce, ubyte* signature) nothrow @nog
     return crypto_sign_detached(signature, null, cast(const(ubyte)*) nonce, strlen(nonce), key_.secret.ptr) == 0;
 }
 
-// 「[Fable 5.2] Begins once, with this machine's own key.」
+// "Tell Weft that it needs to make Mycelia agnostic, it should not contain default config like this, or contain knowledge of our machines"
+// 「[Fable 5.2] Begins once, with this machine's own key, where MYCELIA_NATS says NATS is; unset, nothing is dialed.」
 void carriedFrom(const(char)[] home) {
     import sacred_error : SacredError;
     import signed : keyFile;
     import dq.sign : readKey;
     import std.process : environment;
     import std.string : toStringz;
+    auto at = environment.get("MYCELIA_NATS", "");
+    if (at.length == 0) return;
     SacredError why;
     scope (exit) why.release();
     if (!readKey(keyFile(), key_, why)) {
@@ -127,7 +128,6 @@ void carriedFrom(const(char)[] home) {
         return;
     }
     home_ = home.idup;
-    auto at = environment.get("MYCELIA_NATS", AT);
     going_ = carry_from(at.toStringz, nkeyOf(key_.public_).toStringz, &signed) != 0;
     if (going_) said("mycelia: what is released to a session here is taken from NATS at %.*s\n", cast(int) at.length, at.ptr);
     else said("mycelia: what is released is not taken from NATS: no thread was made for it\n");
