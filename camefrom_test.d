@@ -87,7 +87,7 @@ unittest {
         pressed(RELEASE, PRESSED, null);
         mkdir(under("/.claude/projects"), 448);
         mkdir(under("/.claude/projects/-x"), 448);
-        enum SPOKEN = `{"type":"user","message":{"content":"a \\"continued-in\\" in words"}}` ~ "\n";
+        enum SPOKEN = `{"type":"user","message":{"content":"a \"continued-in\" in words"}}` ~ "\n";
         enum ON = `{"type":"continued-in","sessionId":"aa","continuedInSessionId":"cc"}` ~ "\n";
         write("/.claude/projects/-x/aa.jsonl", SPOKEN);
         assert(wentOnIn(root, "aa") is null);
