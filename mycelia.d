@@ -1010,8 +1010,8 @@ bool aSession(const(char)[] id) {
     return true;
 }
 
-// The whole answer to ag: "200", the session's DID, the sessions it came from
-// before the kept file's stamp, and the kept file, a line each; or "0" and why not.
+// 「[Fable 5.2] The whole answer to ag: "200", the session's DID, the sessions it came from」
+// 「[Fable 5.2] before the kept file's stamp, and the kept file, a line each; or "0" and why not.」
 private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] dest) {
     import core.sys.posix.fcntl : open, O_RDONLY;
     import core.sys.posix.unistd : read, close;
