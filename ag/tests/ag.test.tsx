@@ -58,7 +58,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
     const headers = (e.init?.headers ?? {}) as Record<string, string>
     asked.push([path, headers['X-Ag-Secret'] ?? '', String(e.init?.body ?? '')])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
-      : path === '/collected' ? `200\n${ME}\n1000\n${kept}`
+      : path === '/collected' ? `200\n${ME}\n${kept.startsWith('did:key:') ? '' : '1000\n'}${kept}`
       : path === '/pulls' ? '200\n{"repositories":[]}'
       : path === '/lines' ? `200\n${LINES}`
       : refuses ? `409\n${refuses}` : '200\n{}'
@@ -215,6 +215,43 @@ test('what this session said through a connector stands as its pill, and now rel
   await press(ui, 'pill:c-connector')
   expect(await has(ui, 'are you there?')).toBe(true)
   expect(await has(ui, 'said by another session')).toBe(false)
+  await ui.unmount()
+})
+
+// "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+// "so i can release each one, one by one, depending on how i feel about it"
+const CUMULUS = 'did:key:z6MkCumulus'
+const FOR_CUMULUS = JSON.stringify({ collected: [
+  { id: 'c-cumulus', from: 'Weft', from_did: 'did:key:z6MkWeft', to: 'Cumulus', did: CUMULUS, due: '2026-11-12T16:25:00Z', waiting: [
+    { id: 'w1', from: 'Weft', says: 'the first', at: '2026-11-12T10:25:00Z', from_did: 'did:key:z6MkWeft' },
+    { id: 'w2', from: 'Weft', says: 'the second', at: '2026-11-12T10:26:00Z', from_did: 'did:key:z6MkWeft' },
+  ] },
+] })
+test('a fork sees what waits for the session it came from, and takes each by itself', async ($, on) => {
+  const asked: Asked[] = []
+  // 「[Fable 5.2] The sessions it came from stand before the stamp, as mycelia says them (camefrom.d).」
+  engine(on, [], `${CUMULUS}=Cumulus 1000\n${FOR_CUMULUS}`, asked)
+  const ui = await mounted($)
+
+  const row = (await pieces(ui)).map(t => t.text).join('')
+  expect(row).toContain('<-[Weft to Cumulus] ')
+  expect(row).toContain('11-12.')
+  await press(ui, 'pill:c-cumulus')
+  expect(await has(ui, 'the first')).toBe(true)
+  expect(await has(ui, 'the second')).toBe(true)
+
+  await press(ui, 'one:w1')
+  expect(asked.filter(([path]) => path.startsWith('/api/'))).toEqual([])
+  await press(ui, 'one:w1')
+  const pressed = asked.filter(([path]) => path.startsWith('/api/')).map(([path, , body]) => [path, JSON.parse(body)])
+  expect(pressed).toEqual([['/api/collected/into', { to: CUMULUS, collection: 'c-cumulus', id: 'w1', into: ME }]])
+  await ui.unmount()
+})
+
+test('what waits for a session nobody here came from is not drawn', async ($, on) => {
+  engine(on, [], FOR_CUMULUS)
+  const ui = await mounted($)
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('')
   await ui.unmount()
 })
 

@@ -162,6 +162,7 @@ static assert(pressOf("/api/collected/release\n{\"says\":\"one\\ntwo\"}").body_ 
 static assert(pressOf("no line").path.length == 0, "a request with no line is no press");
 
 static assert(pressAllowed("/api/collected/release"));
+static assert(pressAllowed("/api/collected/into"));
 static assert(pressAllowed("/api/collected/hold"));
 static assert(pressAllowed("/api/collected/later"));
 static assert(pressAllowed("/api/collected/cancel"));

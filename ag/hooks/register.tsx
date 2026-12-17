@@ -91,16 +91,27 @@ function clockOf(at: string): string {
 // A key a node holds nothing for, to admit, is an approval as a reach line is.
 // "a way to schedule something into the future for itself."
 // What a session says to itself comes in, and is drawn once, as that.
-export function linesOf(did: string, all: Kept[], tasks: readonly string[] = []): Line[] {
+// "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+// 「[Fable 5.2] What waits for a session this one came from comes in here too, saying for whom.」
+export type Came = { did: string; name: string }
+export function cameOf(line: string): Came[] {
+  return line.split(' ').filter(w => w.startsWith('did:key:') && w.includes('=')).map(w => ({ did: w.slice(0, w.indexOf('=')), name: w.slice(w.indexOf('=') + 1) }))
+}
+export function linesOf(did: string, all: Kept[], tasks: readonly string[] = [], came: readonly Came[] = []): Line[] {
   const approval = (w: Kept['waiting'][number]) => !!(w.reach || w.admit)
   const lines: Line[] = []
   for (const one of all)
     if (one.did === did)
       for (const w of one.waiting)
         if (!approval(w)) lines.push({ way: 'in', to: one.did, collection: one.id, due: clockOf(one.due), at: one.due, who: one.from || w.from, says: w.says, id: w.id, a2ui: w.a2ui })
+  for (const from of came)
+    for (const one of all)
+      if (one.did === from.did && one.did !== did)
+        for (const w of one.waiting)
+          if (!approval(w)) lines.push({ way: 'in', to: one.did, into: did, collection: one.id, due: clockOf(one.due), at: one.due, who: `${one.from || w.from} to ${from.name || one.to}`, says: w.says, id: w.id, a2ui: w.a2ui })
   for (const one of all)
     for (const w of one.waiting)
-      if ((w.from_did === did || (w.task && tasks.includes(w.task))) && one.did !== did && !approval(w))
+      if (!came.some(c => c.did === one.did) && (w.from_did === did || (w.task && tasks.includes(w.task))) && one.did !== did && !approval(w))
         lines.push({ way: 'out', to: one.did, collection: one.id, due: clockOf(one.due), at: one.due, who: one.to, says: w.says, id: w.id, a2ui: w.a2ui })
   for (const one of all)
     for (const w of one.waiting)
@@ -111,7 +122,7 @@ export function linesOf(did: string, all: Kept[], tasks: readonly string[] = [])
 // mycelia's answer: "200", the session's DID, and the kept file (its stamp,
 // then laye's answer), a line each; else why not.
 export function saidOf(answer: string, tasks: readonly string[] = []): Said {
-  const [status, did, , ...rest] = answer.split('\n')
+  const [status, did, stamp, ...rest] = answer.split('\n')
   if (status !== '200') return { ok: false, text: [did, ...rest].filter(Boolean).join('\n') || answer, lines: [] }
   const body = rest.join('\n').trim()
   if (!body) return { ok: true, text: '', lines: [] }
@@ -127,7 +138,7 @@ export function saidOf(answer: string, tasks: readonly string[] = []): Said {
   } catch (notJson) {
     return failed(`ag read what mycelia kept, which is no JSON: ${String(notJson)}`)
   }
-  if (laye.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', laye.collected, tasks) }
+  if (laye.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', laye.collected, tasks, cameOf(stamp ?? '')) }
   if (typeof laye.error === 'string') return { ok: false, text: laye.error, lines: [] }
   return failed('ag read what mycelia kept')
 }
@@ -240,6 +251,8 @@ function askOf(d: Press): [string, Record<string, string | string[]>] {
   // A time a pill moved is the whole time; HH:MM is the next time this clock reads it.
   if (d.act === 'hold' && d.until) body.until = d.until.includes('T') ? d.until : untilOf(d.until)
   if ((d.act === 'release' || d.act === 'edit') && d.says !== undefined) body.says = d.says
+  // 「[Fable 5.2] Released here, what waits for the one this session came from is this session's: an act of its own.」
+  if (d.act === 'release' && d.into) return ['/api/collected/into', { ...body, into: d.into }]
   return [`/api/collected/${d.act}`, body]
 }
 
