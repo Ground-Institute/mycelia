@@ -85,8 +85,9 @@ static void ended(natsConnection *c, natsSubscription *s, natsStatus st, void *a
 // 「[Fable 5.2] What an agent's session said it has is kept by NATS under the agent's key, and laye」
 // 「[Fable 5.2] reads there that a message was received. Unsubscribe deletes that from NATS (nats.c」
 // 「[Fable 5.2] js.c, sub.c: the library made it, so an explicit unsubscribe takes it away), and」
-// 「[Fable 5.2] Destroy alone does not. Until 2026-12-18 each was deleted when its ask ended, every」
-// 「[Fable 5.2] five minutes: at 08:56 one said it had 1, and from 09:01 it said 0.」
+// 「[Fable 5.2] Destroy alone does not. Until 2026-12-18 one this mycelia made was deleted when its」
+// 「[Fable 5.2] ask ended other than by its time, and when its session ended: at 08:56 one said it」
+// 「[Fable 5.2] had 1, and at 09:01 it was made anew and said 0.」
 static void drop(Agent *a, bool gone) {
     natsSubscription *s = a->sub;
     if (s != NULL) natsSubscription_Destroy(s);
