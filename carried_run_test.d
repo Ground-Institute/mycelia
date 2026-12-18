@@ -12,6 +12,7 @@ import carried : carriedFrom, nkeyOf, pass, toldOf, wantedOf;
 extern (C) {
     alias Signs = int function(const(char)*, ubyte*) nothrow @nogc;
     long test_says(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* id, const(char)* what);
+    long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
 }
 
 private __gshared {
@@ -130,4 +131,18 @@ void main() {
     starts("bb");
     until(() => kept("lb") !is null, "what waited never came to the session that started");
     until(() => holds() == 0, "what came is still on NATS");
+
+    // "we need to move on to completely using NATS"
+    // 「[Fable 5.2] NATS keeps what a session said it has, and laye reads there that a message was」
+    // 「[Fable 5.2] received: it is kept when the session ends, and when it runs again.」
+    long has(string did) { return test_has(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
+    auto had = has(a);
+    assert(had >= 1, "NATS does not say the session has what came to it");
+    remove(home ~ "/.claude/sessions/aa.json");
+    foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
+    assert(has(a) == had, "what a session said it has was taken from NATS as it ended");
+    starts("aa");
+    assert(say("lc", a) >= 1);
+    until(() => kept("lc") !is null, "what was said to a session that runs again never came");
+    until(() => has(a) > had, "NATS does not say the session has what came once it ran again");
 }

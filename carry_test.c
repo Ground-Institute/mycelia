@@ -14,6 +14,27 @@ static natsStatus signature(char **e, unsigned char **out, int *n, const char *n
     return by(nonce, *out) ? NATS_OK : NATS_ERR;
 }
 
+// 「[Fable 5.2] Up to where in the stream the agent's session said it has what was said to it, as」
+// 「[Fable 5.2] NATS keeps that under the agent's key; -1 when NATS keeps nothing under it.」
+long test_has(const char *url, const char *nkey, signs s, const char *key) {
+    by = s;
+    natsOptions *o = NULL;
+    natsConnection *c = NULL;
+    jsCtx *js = NULL;
+    jsConsumerInfo *ci = NULL;
+    long has = -1;
+    natsOptions_Create(&o);
+    natsOptions_SetURL(o, url);
+    natsOptions_SetNKey(o, nkey, signature, NULL);
+    if (natsConnection_Connect(&c, o) == NATS_OK && natsConnection_JetStream(&js, c, NULL) == NATS_OK
+        && js_GetConsumerInfo(&ci, js, "SAID", key, NULL, NULL) == NATS_OK) has = (long) ci->AckFloor.Stream;
+    jsConsumerInfo_Destroy(ci);
+    jsCtx_Destroy(js);
+    natsConnection_Destroy(c);
+    natsOptions_Destroy(o);
+    return has;
+}
+
 // 「[Fable 5.2] How many the stream holds afterwards; -1 when NATS did not take it.」
 long test_says(const char *url, const char *nkey, signs s, const char *under, const char *id, const char *what) {
     by = s;
