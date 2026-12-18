@@ -5,7 +5,7 @@ module running_run_test;
 // 「[Fable 5.2] whose first member answers nobody, with a home of its own.」
 
 import core.stdc.stdio : printf;
-import running : asking, changes, leaseOf, pass, PREFIX, runningFrom, stands;
+import running : asking, changes, leaseOf, pass, PREFIX, READING, readingJson, runningFrom, stands;
 import std.conv : text, to;
 
 __gshared int failed;
@@ -51,6 +51,18 @@ string[3][] held() {
     return all;
 }
 
+// 「[Opus 5.5] What stands at /machine/T: the reading and its lease. Both empty where nothing does.」
+string[2] reading() {
+    import deploys : b64;
+    import std.base64 : Base64;
+    import std.json : parseJSON;
+    auto said = parseJSON(asked("/v3/kv/range", `{"key":"` ~ b64(READING ~ "T") ~ `"}`));
+    if (auto kvs = "kvs" in said)
+        foreach (kv; kvs.array)
+            return [cast(string) Base64.decode(kv["value"].str).idup, "lease" in kv ? kv["lease"].str : ""];
+    return ["", ""];
+}
+
 void rounds(int n = 4) {
     import asks : turn, waitAsks;
     foreach (_; 0 .. n) {
@@ -84,9 +96,41 @@ int main() {
     enum DID = "did:key:z6MkiTBz1ymuepAQ4HEHYSF1H8quG5GLVVQR3djdX3mDooWp";
     auto file = home ~ "/.claude/sessions/1.json";
 
+    check(readingJson("200\nat 7\nwaiting_disk 0.6709\n") == `{"at":7,"waiting_disk":0.6709}`, "a reading is said as JSON");
+    check(readingJson("200\nat 7\n", "i am not ready for work", "K is ill") == `{"says":"i am not ready for work","why":"K is ill","at":7}`,
+        "and what the machine says of itself comes first");
+    check(readingJson("0\nmycelia has not read the machine yet") is null, "and before the first, none is");
+
     runningFrom(home);
     rounds();
     check(held().length == 0, "where none runs none is said");
+    check(reading()[0].length == 0, "nothing is said of a machine not read yet");
+
+    // "Mycelia owns readings / it puts them in etcd"
+    {
+        import core.stdc.time : time;
+        import machine : beat, machineNow;
+        import std.json : parseJSON;
+        auto was = cast(long) time(null);
+        beat(home, was);
+        rounds();
+        auto first = reading();
+        check(first[0].length && parseJSON(first[0])["at"].integer == was, "what the machine has is said, with when it was read");
+        check(first[0].length && ("load" in parseJSON(first[0])) !is null, "and its load");
+        check(first[1].length > 0, "under a lease");
+        {
+            import ready : NOT_READY, READY, WORKING;
+            auto says = parseJSON(first[0])["says"].str;
+            check(says == READY || says == WORKING || says == NOT_READY, "and the machine says one of the three: " ~ says);
+        }
+        beat(home, was + 15);
+        rounds();
+        check(parseJSON(reading()[0])["at"].integer == was + 15, "and the next reading stands in its place");
+        asked("/v3/lease/revoke", `{"ID":"` ~ reading()[1] ~ `"}`);
+        check(reading()[0].length == 0, "with the lease gone the machine says nothing");
+        rounds();
+        check(reading()[0].length > 0, "and says it again when it is back");
+    }
 
     write(file, text(`{"pid":`, getpid(), `,"sessionId":"aa"}`));
     rounds();

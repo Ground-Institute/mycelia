@@ -26,7 +26,7 @@ else
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
 SOURCES = bin/mycelia.d mycelia.d camefrom.d running.d carried.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
-          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d $(PBT)
+          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
 # "Just use NATS"
@@ -142,6 +142,7 @@ test: $(MACHINE) machine_weight.o carry.o carry_test.o libnats.a
 	$(TEST_OUT)/asks-test
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) machine.d machine_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) inuse.d inuse_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) ready.d ready_test.d
 	ldc2 -of=$(TEST_OUT)/serves-test -I=. -I=$(LIBPBT) serves_test.d serves.d $(PBT) sacred_error.d refused.d zbuf.d
 	$(TEST_OUT)/serves-test
 	ldc2 -of=$(TEST_OUT)/machine-read-test -I=. -I=$(LIBPBT) machine.d machine_read_test.d $(MACHINE) machine_weight.o $(MACHINE_LIBS)

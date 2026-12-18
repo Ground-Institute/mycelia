@@ -8,7 +8,10 @@ module machine;
 //
 // 「[Fable 5.2] mycelia reads the machine it runs on, once each pass, from the kernel」
 // 「[Fable 5.2] (machine_mac.c on a Mac, machine_linux.c on Linux), and holds the last」
-// 「[Fable 5.2] reading here. Nothing else is written: not a file, not the node, not etcd.」
+// 「[Opus 5.5] reading here.」
+//
+// "Mycelia owns readings / it puts them in etcd"
+// 「[Opus 5.5] running.d puts it there, at /machine/<machine>.」
 
 // 「[Fable 5.2] What the kernel said in one reading, as the C side fills it: levels as they」
 // 「[Fable 5.2] are now, and counters that only go up: since boot, and the net's since this」
@@ -330,8 +333,7 @@ void beat(const(char)[] home, long now) {
 //
 // 「[Opus 5.5] Every process the kernel lets mycelia read, once PROCESSES_EVERY: what it holds」
 // 「[Opus 5.5] resident and swapped out, the systemd unit it runs in, and what started it. The」
-// 「[Opus 5.5] largest PROCESSES_HELD are held here, in place of the ones before; as the rest of」
-// 「[Opus 5.5] the machine, nothing is written: not a file, not the node, not etcd.」
+// 「[Opus 5.5] largest PROCESSES_HELD are held here, in place of the ones before.」
 extern (C) struct Process {
     long pid;
     ulong resident;
@@ -457,8 +459,7 @@ void processesBeat(long now) {
 // 「[Opus 5.5] its processes, the ones that ended included; and each process, from the time its」
 // 「[Opus 5.5] kernel counts for it. A part is of every core's time over those seconds, as busy」
 // 「[Opus 5.5] is, 0 to 1. A process or a unit read once only has no part. The largest」
-// 「[Opus 5.5] WORKED_HELD of each are held, largest first; as the rest of the machine, nothing」
-// 「[Opus 5.5] is written: not a file, not the node, not etcd.」
+// 「[Opus 5.5] WORKED_HELD of each are held, largest first.」
 enum WORKED_HELD = 12;
 enum UNITS_READ = 256;
 

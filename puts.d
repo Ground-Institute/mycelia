@@ -454,17 +454,40 @@ private __gshared Watched[] watchedAs_;
 // "Mycelia could just say, I am going to deploy this soon, but not now, because of reason xyz"
 // 「[Fable 5.2] What mycelia holds of its machine's room, written where MYCELIA_ROOM names (room.d).」
 private void sayRoom(bool asking) {
+    import core.atomic : atomicStore;
     import core.stdc.time : time;
     import core.sys.posix.unistd : getpid;
-    import room : Held, saidOf, write;
-    import stands : healthyRan, standing;
+    import room : saidOf, write;
     import std.process : environment;
+    atomicStore(puttingNow_, asking);
     string path;
     try {
         path = environment.get("MYCELIA_ROOM", "");
     } catch (Exception) {
     }
     if (path.length == 0) return;
+    write(path, saidOf(cast(long) time(null), getpid(), asking, healthOf()));
+}
+
+// 「[Opus 5.5] Whether a round is under way, in which mycelia asks what to put, and puts it.」
+private shared bool puttingNow_;
+bool puttingNow() {
+    import core.atomic : atomicLoad;
+    return atomicLoad(puttingNow_);
+}
+
+// 「[Opus 5.5] Why this machine's services hold work back, in mycelia's words; null where none does.」
+string servicesHold() {
+    import room : heldBy, saidOf;
+    return heldBy(saidOf(0, 0, false, healthOf()), false);
+}
+
+// 「[Opus 5.5] Each service that says healthy_for, and for how long it has been healthy.」
+private auto healthOf() {
+    import room : Held;
+    import stands : healthyRan, standing;
+    // 「[Opus 5.5] A mycelia that puts nothing watches no service, and has nothing to lock.」
+    if (held_ is null) return (Held[]).init;
     Watched[] all;
     synchronized (held_) all = watchedAs_.dup;
     Held[] held;
@@ -477,7 +500,7 @@ private void sayRoom(bool asking) {
         }
         held ~= Held(w.name, healthy, w.healthyFor);
     }
-    write(path, saidOf(cast(long) time(null), getpid(), asking, held));
+    return held;
 }
 // 「[Fable 5.2] The projects a person asked for since the last asking (`mycelia pull`).」
 private __gshared string[] askedFor_;
