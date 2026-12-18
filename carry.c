@@ -122,7 +122,14 @@ static void take(jsCtx *js, Agent *a) {
         a->sub = NULL;
         // 「[Fable 5.2] Nothing was ever said to an agent: laye makes the stream at the first release.」
         if (code == JSStreamNotFoundErr) say("", "", "");
-        else say("what is said to agents here is not asked for", a->key, natsStatus_GetText(s));
+        else {
+            // 「[Fable 5.2] With what NATS itself said: on 2026-12-18 at 03:37 this read "Error" and no more.」
+            const char *last = nats_GetLastError(NULL);
+            char reason[384];
+            snprintf(reason, sizeof reason, "%s, JetStream's %d%s%s", natsStatus_GetText(s), (int) code,
+                     last != NULL && last[0] ? ": " : "", last != NULL ? last : "");
+            say("what is said to agents here is not asked for", a->key, reason);
+        }
     }
 }
 
