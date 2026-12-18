@@ -107,6 +107,7 @@ private __gshared {
     char[1 << 14] answer = void;
     string refusal;
     bool readingOwed;    // whether this round has yet to say the reading
+    bool saidOverloaded; // what the last round said of it
 }
 
 // 「[Opus 5.5] What the machine has now, as the socket answers it.」
@@ -159,7 +160,14 @@ bool asking() { return going; }
 // 「[Fable 5.2] Once a pass: a round every EVERY seconds, while none is out.」
 void pass(long now) {
     import camefrom : runningHere;
-    if (endpoints_.length == 0 || going || now - last < EVERY) return;
+    import machine : machineNow;
+    if (endpoints_.length == 0 || going) return;
+    // "i am overloaded"
+    // 「[Opus 5.5] That does not wait for its turn: k stopped answering 35 s after gaze's model was」
+    // 「[Opus 5.5] started on it (2026-12-19 00:34:58).」
+    auto overloaded = machineNow().tight.overloaded;
+    if (now - last < EVERY && overloaded == saidOverloaded) return;
+    saidOverloaded = overloaded;
     last = now;
     changes(runningHere(home_), said_, come_, gone_);
     readingOwed = true;

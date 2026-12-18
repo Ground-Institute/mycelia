@@ -3,7 +3,7 @@ module machine_test;
 // 「[Fable 5.2] CTFE tests — failure shows as a compile error.」
 
 // "Net also means throughput"
-import machine : rateOf, busyOf, diskDue, readingOf, Machine, MachineRead, Unread, NO_RATE, DISK_EVERY;
+import machine : rateOf, busyOf, diskDue, readingOf, tightOf, Tight, Machine, MachineRead, Unread, NO_RATE, DISK_EVERY;
 
 // 「[Fable 5.2] A rate is what a counter moved, by the seconds it took.」
 static assert(rateOf(1000, 6000, 5) == 1000);
@@ -317,3 +317,28 @@ enum cpuNotYet = () {
 }();
 static assert(cpuNotYet == "0\nmycelia has not read the processes twice yet");
 static assert(WORKED_HELD == 12);
+
+// "i am overloaded"
+// 「[Opus 5.5] Readings five seconds apart, each with how much of its time work waited on memory.」
+private Tight after(const double[] waited) {
+    Tight t;
+    long now = 1000;
+    foreach (w; waited) t = tightOf(t, w, 5, now += 5);
+    return t;
+}
+private double[] times(double w, int n) {
+    double[] all;
+    foreach (i; 0 .. n) all ~= w;
+    return all;
+}
+static assert(!after(times(0, 10)).overloaded);
+// 「[Opus 5.5] One tight reading is not yet it, a second is.」
+static assert(!after([0.5]).overloaded);
+static assert(after([0.5, 0.5]).overloaded);
+// 「[Opus 5.5] A little waiting, however long, is not it.」
+static assert(!after(times(0.05, 100)).overloaded);
+// 「[Opus 5.5] It stays said until the last minute was calm for two.」
+static assert(after([0.5, 0.5] ~ times(0, 24)).overloaded);
+static assert(!after([0.5, 0.5] ~ times(0, 70)).overloaded);
+// 「[Opus 5.5] A reading without it changes nothing.」
+static assert(after([0.5, 0.5, NO_RATE]).overloaded);
