@@ -71,6 +71,7 @@ ctl="etcdctl --endpoints $client"
     $ctl role grant-permission --prefix deploys readwrite /deploy/
     $ctl role grant-permission --prefix deploys readwrite /deployed/
     $ctl role grant-permission --prefix deploys readwrite /running/
+    $ctl role grant-permission --prefix deploys readwrite /machine/
     $ctl user add "mycelia:$(cat "$dir/deploys-password")"
     $ctl user grant-role mycelia deploys
     $ctl auth enable

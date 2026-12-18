@@ -12,6 +12,9 @@ import asks : askAs;
 import http : Http, ToNode;
 
 enum PREFIX = "/running/";
+// 「[Opus 5.5] What the machine has, as it was last read (machine.d), is the one key」
+// 「[Opus 5.5] /machine/<machine>, under the same lease: a machine that is gone says nothing of itself.」
+enum READING = "/machine/";
 // 「[Fable 5.2] The lease, in seconds, and how often it is kept: three are missed before it ends.」
 enum LEASE = 60;
 enum EVERY = 15;
@@ -28,6 +31,33 @@ string keepBody(const(char)[] lease) { return (`{"ID":"` ~ lease ~ `"}`).idup; }
 string putBody(const(char)[] did, const(char)[] machine, const(char)[] lease) {
     import deploys : b64;
     return (`{"key":"` ~ b64(PREFIX ~ did) ~ `","value":"` ~ b64(machine) ~ `","lease":"` ~ lease ~ `"}`).idup;
+}
+
+// 「[Opus 5.5] What the machine says of itself (ready.d), then the reading, from what the socket」
+// 「[Opus 5.5] answers `machine`: each name and its number. Null before the first reading.」
+string readingJson(const(char)[] answer, const(char)[] says = null, const(char)[] why = null) {
+    import deploys : quoted;
+    enum OK = "200\n";
+    if (answer.length <= OK.length || answer[0 .. OK.length] != OK) return null;
+    string o;
+    if (says.length) o = `{"says":` ~ quoted(says) ~ (why.length ? `,"why":` ~ quoted(why) : "");
+    size_t from = OK.length;
+    foreach (i; OK.length .. answer.length) {
+        if (answer[i] != '\n') continue;
+        auto line = answer[from .. i];
+        from = i + 1;
+        foreach (gap, c; line) {
+            if (c != ' ') continue;
+            o ~= (o.length ? `,"` : `{"`) ~ line[0 .. gap] ~ `":` ~ line[gap + 1 .. $];
+            break;
+        }
+    }
+    return o.length ? o ~ "}" : null;
+}
+
+string readingBody(const(char)[] machine, const(char)[] reading, const(char)[] lease) {
+    import deploys : b64;
+    return (`{"key":"` ~ b64(READING ~ machine) ~ `","value":"` ~ b64(reading) ~ `","lease":"` ~ lease ~ `"}`).idup;
 }
 
 string dropBody(const(char)[] did) {
@@ -76,6 +106,18 @@ private __gshared {
     long last;
     char[1 << 14] answer = void;
     string refusal;
+    bool readingOwed;    // whether this round has yet to say the reading
+}
+
+// 「[Opus 5.5] What the machine has now, as the socket answers it.」
+private string readingNow() {
+    import machine : machineNow, saidInto;
+    import puts : puttingNow, servicesHold;
+    import ready : saysOf;
+    char[1024] text = void;
+    auto has = machineNow();
+    auto now = saysOf(has, servicesHold(), puttingNow() ? "mycelia asks what to put, and puts it" : null);
+    return readingJson(text[0 .. saidInto(has, text[])], now.says, now.why);
 }
 
 // 「[Fable 5.2] Names the etcd, this machine and its home once, as deploys.d does, and says what it does.」
@@ -107,7 +149,8 @@ void runningFrom(const(char)[] home) {
     home_ = home.idup;
     user_ = user;
     passwordFile_ = file;
-    said("mycelia: the sessions that run here are said in etcd under %.*s\n", cast(int) PREFIX.length, PREFIX.ptr);
+    said("mycelia: the sessions that run here are said in etcd under %.*s, and what this machine has at %.*s%.*s\n",
+        cast(int) PREFIX.length, PREFIX.ptr, cast(int) READING.length, READING.ptr, cast(int) machine.length, machine.ptr);
 }
 
 // 「[Fable 5.2] Whether a round is out.」
@@ -119,6 +162,7 @@ void pass(long now) {
     if (endpoints_.length == 0 || going || now - last < EVERY) return;
     last = now;
     changes(runningHere(home_), said_, come_, gone_);
+    readingOwed = true;
     going = user_.length && pass_.length == 0 ? signIn() : kept();
 }
 
@@ -216,8 +260,19 @@ private void gotKept(ref const Http r, void*) {
 private void next() {
     if (come_.length) { going = ask("/v3/kv/put", putBody(come_[0], machine_, lease_), &gotPut); return; }
     if (gone_.length) { going = ask("/v3/kv/deleterange", dropBody(gone_[0]), &gotDropped); return; }
+    if (readingOwed) {
+        readingOwed = false;
+        auto reading = readingNow();
+        if (reading.length) { going = ask("/v3/kv/put", readingBody(machine_, reading, lease_), &gotReading); return; }
+    }
     going = false;
     sayOnce(null);
+}
+
+// 「[Opus 5.5] Said last in a round: where it is refused, the sessions stand as they were said.」
+private void gotReading(ref const Http r, void*) {
+    if (!answered(r, "what the machine has was not said")) return;
+    next();
 }
 
 private void gotPut(ref const Http r, void*) {
