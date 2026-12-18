@@ -443,6 +443,42 @@ private long pullKeptAt(string path) {
 private shared bool now_;
 // 「[Opus 5.5] Where the services that say healthy_for stand, as the last round read them.」
 private __gshared string[] watched_;
+// 「[Fable 5.2] The same services by name, with how long each pbt says, for what is said of the room.」
+private struct Watched {
+    string name;
+    string path;
+    int healthyFor;
+}
+private __gshared Watched[] watchedAs_;
+
+// "Mycelia could just say, I am going to deploy this soon, but not now, because of reason xyz"
+// 「[Fable 5.2] What mycelia holds of its machine's room, written where MYCELIA_ROOM names (room.d).」
+private void sayRoom(bool asking) {
+    import core.stdc.time : time;
+    import core.sys.posix.unistd : getpid;
+    import room : Held, saidOf, write;
+    import stands : healthyRan, standing;
+    import std.process : environment;
+    string path;
+    try {
+        path = environment.get("MYCELIA_ROOM", "");
+    } catch (Exception) {
+    }
+    if (path.length == 0) return;
+    Watched[] all;
+    synchronized (held_) all = watchedAs_.dup;
+    Held[] held;
+    foreach (w; all) {
+        long healthy = -1;
+        try {
+            auto commit = standing(w.path);
+            if (commit.length) healthy = healthyRan(w.path, commit);
+        } catch (Exception) {
+        }
+        held ~= Held(w.name, healthy, w.healthyFor);
+    }
+    write(path, saidOf(cast(long) time(null), getpid(), asking, held));
+}
 // 「[Fable 5.2] The projects a person asked for since the last asking (`mycelia pull`).」
 private __gshared string[] askedFor_;
 
@@ -537,6 +573,7 @@ private void asking() {
                     } catch (Exception) {
                     }
                 }
+                sayRoom(false);
             }
             Thread.sleep(1.seconds);
         }
@@ -576,9 +613,18 @@ private void round() {
         // 「[Opus 5.5] In the order the pbt says them: a service another requires is put, and what it」
         // 「[Opus 5.5] ran written down, before the one that requires it is asked.」
         string[] watching;
+        Watched[] watchingAs;
         foreach (e; all)
-            if (e.healthyFor > 0 && e.path.length) watching ~= e.path;
-        synchronized (held_) watched_ = watching;
+            if (e.healthyFor > 0 && e.path.length) {
+                watching ~= e.path;
+                watchingAs ~= Watched(e.name.length ? e.name : e.origin, e.path, e.healthyFor);
+            }
+        synchronized (held_) {
+            watched_ = watching;
+            watchedAs_ = watchingAs;
+        }
+        // 「[Fable 5.2] From here until the round is done a put may be under way: no room.」
+        sayRoom(true);
         foreach (e; all) {
             others ~= putOther(e, all);
             noteHealthy(e, all);
