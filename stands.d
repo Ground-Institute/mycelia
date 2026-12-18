@@ -404,12 +404,35 @@ struct Stayed {
     int pid;
     // 「[Fable 5.2] How many processes were seen running from it while it was watched.」
     int started;
+    // 「[Fable 5.2] How many of those asked to end ran on, and were ended for sure.」
+    int forced;
     string why;
+}
+
+// "why not follow up on it and make Mycelia work for us"
+// 「[Fable 5.2] Ends for sure whichever of `asked` still runs from a tree under `path` other than」
+// 「[Fable 5.2] the one of `commit`: no longer asked, ended, as a service manager does to what」
+// 「[Fable 5.2] outlasts its stop. On k, 2026-12-18, the node asked to end closed for 23 minutes and」
+// 「[Fable 5.2] served nothing; what keeps it running starts the next only once it is gone.」
+int endForSure(string path, const(char)[] commit, const(int)[] asked) {
+    import core.sys.posix.signal : kill, SIGKILL;
+    import std.algorithm : canFind;
+    int forced;
+    auto root = rootOf(path);
+    foreach (r; runningUnder(path)) {
+        if (!asked.canFind(r.pid) || commitUnder(root, r.exe) == commit) continue;
+        if (kill(r.pid, SIGKILL) == 0) forced++;
+    }
+    return forced;
 }
 
 // 「[Fable 5.2] Watches the tree of `commit` at `path` until one process that runs from it has」
 // 「[Fable 5.2] run for `staysFor` seconds, or `waits` seconds are over.」
-Stayed stays(string path, const(char)[] commit, int staysFor = STAYS, int waits = WAITS) {
+//
+// 「[Fable 5.2] `asked` are those asked to end for it. One of them that still runs when the watch」
+// 「[Fable 5.2] has only `staysFor` seconds left is ended for sure, and the watch starts over:」
+// 「[Fable 5.2] nothing could be started from the tree while it ran.」
+Stayed stays(string path, const(char)[] commit, int staysFor = STAYS, int waits = WAITS, const(int)[] asked = null) {
     import core.thread : Thread;
     import core.time : MonoTime, msecs, seconds;
     import std.conv : to;
@@ -417,7 +440,15 @@ Stayed stays(string path, const(char)[] commit, int staysFor = STAYS, int waits 
     auto root = rootOf(path);
     bool[int] seen;
     auto since = MonoTime.currTime;
+    bool sure = asked.length == 0;
+    auto asking = (waits > staysFor ? waits - staysFor : 0).seconds;
+    auto askedAt = since;
     while (true) {
+        if (!sure && MonoTime.currTime - askedAt >= asking) {
+            sure = true;
+            s.forced = endForSure(path, commit, asked);
+            if (s.forced) since = MonoTime.currTime;
+        }
         foreach (r; runningUnder(path)) {
             if (commitUnder(root, r.exe) != commit) continue;
             if (r.pid !in seen) {
@@ -427,8 +458,22 @@ Stayed stays(string path, const(char)[] commit, int staysFor = STAYS, int waits 
             if (ranFor(r.pid) >= staysFor) {
                 s.stayed = true;
                 s.pid = r.pid;
-                return s;
+                break;
             }
+        }
+        if (s.stayed) {
+            // 「[Fable 5.2] What stays beside one asked to end does not let it run on: it has the」
+            // 「[Fable 5.2] same time to end, and no more.」
+            while (!sure) {
+                import std.algorithm : any, canFind;
+                if (!runningUnder(path).any!(r => asked.canFind(r.pid) && commitUnder(root, r.exe) != commit)) break;
+                if (MonoTime.currTime - askedAt >= asking) {
+                    s.forced = endForSure(path, commit, asked);
+                    break;
+                }
+                Thread.sleep(500.msecs);
+            }
+            return s;
         }
         if (MonoTime.currTime - since >= waits.seconds) break;
         Thread.sleep(500.msecs);
@@ -443,6 +488,12 @@ Stayed stays(string path, const(char)[] commit, int staysFor = STAYS, int waits 
 // 「[Fable 5.2] running starts it from the tree before, and `refused` is written down with why. Null」
 // 「[Fable 5.2] when that was done, else the system's words.」
 string putBack(string path, const(char)[] before, const(char)[] refused, const(char)[] why) {
+    int[] asked;
+    return putBack(path, before, refused, why, asked);
+}
+
+// 「[Fable 5.2] The same, and those of the tree taken down that were asked to end.」
+string putBack(string path, const(char)[] before, const(char)[] refused, const(char)[] why, out int[] asked) {
     import core.stdc.time : time;
     import std.conv : to;
     import std.file : append, exists, isDir, remove, rename, rmdirRecurse, symlink;
@@ -455,7 +506,7 @@ string putBack(string path, const(char)[] before, const(char)[] refused, const(c
         symlink(before, link);
         rename(link, buildPath(path, CURRENT));
         append(buildPath(path, UNSTAYED), refused ~ " did not stay when it was put at " ~ (cast(long) time(null)).to!string ~ ": " ~ why ~ "\n");
-        endBefore(path, before);
+        asked = endBefore(path, before).asked;
         return null;
     } catch (Exception e) {
         return e.msg;
@@ -533,6 +584,8 @@ Running[] runningUnder(string path) {
 // 「[Fable 5.2] What ending the processes of the trees before came to.」
 struct Ended {
     int ended;
+    // 「[Fable 5.2] Those asked to end.」
+    int[] asked;
     // 「[Fable 5.2] Those the system did not let mycelia end: another user's.」
     int kept;
     string why;
@@ -552,8 +605,10 @@ Ended endBefore(string path, const(char)[] commit) {
     foreach (r; runningUnder(path)) {
         auto from = commitUnder(root, r.exe);
         if (from.length == 0 || from == commit || r.pid == getpid()) continue;
-        if (kill(r.pid, SIGTERM) == 0) e.ended++;
-        else {
+        if (kill(r.pid, SIGTERM) == 0) {
+            e.ended++;
+            e.asked ~= r.pid;
+        } else {
             e.kept++;
             e.why = strerror(errno).fromStringz.idup;
         }
