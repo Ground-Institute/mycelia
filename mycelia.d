@@ -274,6 +274,14 @@ private const(char)[] textOf(ref JSONValue v, string key) {
     return null;
 }
 
+// "we need to move on to completely using NATS"
+// 「[Fable 5.2] laye says on the row of an item that NATS carries it (`over`). Where this mycelia takes」
+// 「[Fable 5.2] from NATS, that item is handed on from NATS alone: the row draws it and asks for none of」
+// 「[Fable 5.2] it. Handed on from both, whichever came first won, and laye heard of it from the row only.」
+bool overNatsAlone(const(char)[] over, bool takes) {
+    return takes && over == "nats";
+}
+
 // 「[Fable 5.2] The next item ground's store does not hold is asked for whole; with none」
 // 「[Fable 5.2] left, the deploys are drawn over the row and the row is kept.」
 private void nextItem() {
@@ -287,6 +295,8 @@ private void nextItem() {
         auto index = rowAt++;
         auto id = textOf(rowItems[index], "id");
         if (id.length == 0) continue;
+        import carried : takes;
+        if (overNatsAlone(textOf(rowItems[index], "over"), takes())) continue;
         // 「[Fable 5.2] Said to a session here that does not run: not asked for whole again until it does.」
         import camefrom : runs;
         if (auto session = id in stays) if (!runs(home, *session)) continue;

@@ -133,6 +133,11 @@ void carriedFrom(const(char)[] home) {
     else said("mycelia: what is released is not taken from NATS: no thread was made for it\n");
 }
 
+// 「[Fable 5.2] Whether this mycelia takes what is released from NATS: MYCELIA_NATS names one.」
+bool takes() {
+    return going_;
+}
+
 // 「[Fable 5.2] Once a pass: who runs here, and what came for them.」
 void pass() {
     import camefrom : runningHere;

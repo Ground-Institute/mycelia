@@ -5,7 +5,7 @@ module mycelia_test;
 // "so, why would the part that asks the node, not be able to be its own tiny binary"
 // mycelia asks the node and keeps the row it learned; ground_tmux draws what
 // is kept and asks nothing.
-import mycelia : keptPathInto, keptOf, keptInto, silentInto, SILENT;
+import mycelia : keptPathInto, keptOf, keptInto, silentInto, SILENT, overNatsAlone;
 import tmux : RED, PLAIN;
 
 // Where the row is kept, under home.
@@ -275,3 +275,8 @@ static assert(rowDue(1000, 1000 + ROW_EVERY, 0));
 static assert(!rowDue(1000, 1000 + ROW_EVERY, 1000 + ROW_EVERY + 1), "held by a 429, it waits");
 static assert(rowDue(1000, 1000 + ROW_EVERY + 1, 1000 + ROW_EVERY + 1), "and is asked once the hold is over");
 static assert(ROW_EVERY == 30);
+
+// "we need to move on to completely using NATS"
+static assert(overNatsAlone("nats", true), "what NATS carries is handed on from NATS alone");
+static assert(!overNatsAlone("nats", false), "a mycelia that takes nothing from NATS hands it on from the row");
+static assert(!overNatsAlone("", true), "what the node itself put on the row is not NATS's to carry");
