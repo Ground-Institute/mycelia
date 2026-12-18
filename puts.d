@@ -752,13 +752,27 @@ private Stood putOther(E)(const E e, const(E)[] all) {
             // 「[Fable 5.2] from, and that commit is not put again until a person asks for it.」
             if (ended.ended && o.why.length) {
                 said("mycelia: %.*s; whether what is started from it stays is watched\n", cast(int) s.line.length, s.line.ptr);
-                auto st = stays(path, o.head, secondsNamed("MYCELIA_STAYS", STAYS), secondsNamed("MYCELIA_WAITS", WAITS));
+                auto staysFor = secondsNamed("MYCELIA_STAYS", STAYS);
+                auto waits = secondsNamed("MYCELIA_WAITS", WAITS);
+                auto st = stays(path, o.head, staysFor, waits, ended.asked);
+                if (st.forced) s.line ~= "; " ~ st.forced.to!string ~ " of those asked to end ran on, and were ended for sure";
                 if (st.stayed)
                     s.line ~= "; what was started from it stays (pid " ~ st.pid.to!string ~ ")";
                 else {
-                    auto back = putBack(path, o.why, o.head, st.why);
+                    int[] taken;
+                    auto back = putBack(path, o.why, o.head, st.why, taken);
                     s.line ~= "; it did not stay: " ~ st.why ~ "; " ~ (back.length ? "the tree before could not be put back (" ~ back ~ ")"
                         : o.why ~ " stands again, and " ~ o.head ~ " is not put again until it is asked for");
+                    // "and nothign owns K"
+                    // "and K is down."
+                    // 「[Fable 5.2] A tree that stands again is watched as the one put was: what runs from」
+                    // 「[Fable 5.2] it stays, or the line says that nothing does.」
+                    if (back.length == 0) {
+                        auto again = stays(path, o.why, staysFor, waits, taken);
+                        if (again.forced) s.line ~= "; " ~ again.forced.to!string ~ " of those asked to end ran on, and were ended for sure";
+                        s.line ~= again.stayed ? "; what runs from " ~ o.why ~ " stays (pid " ~ again.pid.to!string ~ ")"
+                            : "; nothing stays from " ~ o.why ~ " either: " ~ again.why;
+                    }
                 }
             }
         }
