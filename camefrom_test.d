@@ -2,7 +2,7 @@ module camefrom_test;
 
 // "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
 
-import camefrom : cameFromInto, runs, sessionOf, wentOnIn, whereItGoes;
+import camefrom : cameFromInto, runningHere, runs, sessionOf, wentOnIn, whereItGoes;
 import signed : keptKey, putDID;
 import sacred_error : SacredError;
 import zbuf : ZBuf;
@@ -68,6 +68,7 @@ unittest {
     assert(runs(root, "cc"));
     assert(!runs(root, "bb"), "its process ended");
     assert(!runs(root, "aa"));
+    assert(runningHere(root) == [did.slice().idup], "said by its key");
 
     // "i released it, nothing happened"
     // 「[Fable 5.2] aa holds the name Cumulus and went on in cc: what is released to Cumulus goes into」

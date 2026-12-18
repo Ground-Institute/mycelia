@@ -107,16 +107,42 @@ size_t sessionOf(const(char)[] home, const(char)[] did, char[] dest) {
 }
 
 // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
-// 「[Fable 5.2] Whether a session runs on this machine: Claude Code keeps a file for each that does」
-// 「[Fable 5.2] under ~/.claude/sessions, and its pid answers (ground reads the same, lineage.d).」
+// 「[Fable 5.2] Whether a session runs on this machine.」
 bool runs(const(char)[] home, const(char)[] session) {
+    foreach (id; runningIds(home)) if (id == session) return true;
+    return false;
+}
+
+// 「[Fable 5.2] The sessions that run on this machine, by the key each has.」
+string[] runningHere(const(char)[] home) {
+    import sacred_error : SacredError;
+    import signed : keptKey, putDID;
+    string[] dids;
+    foreach (id; runningIds(home)) {
+        if (!anId(id)) continue;
+        ZBuf at, did;
+        pathInto(at, home, id, "key");
+        SacredError why;
+        scope (exit) why.release();
+        auto key = keptKey(at.ptr(), why);
+        if (!key.held) continue;
+        putDID(did, key.public_);
+        dids ~= did.slice().idup;
+    }
+    return dids;
+}
+
+// 「[Fable 5.2] Claude Code keeps a file for each session that runs under ~/.claude/sessions, and its」
+// 「[Fable 5.2] pid answers (ground reads the same, lineage.d).」
+private string[] runningIds(const(char)[] home) {
     import core.stdc.errno : errno, EPERM;
     import core.sys.posix.signal : kill;
     import std.file : dirEntries, exists, readText, SpanMode;
     import std.json : JSONType, parseJSON;
+    string[] ids;
     auto under = home.idup ~ "/.claude/sessions";
     try {
-        if (!under.exists) return false;
+        if (!under.exists) return null;
         foreach (string file; dirEntries(under, SpanMode.shallow)) {
             if (file.length < 5 || file[$ - 5 .. $] != ".json") continue;
             try {
@@ -124,15 +150,14 @@ bool runs(const(char)[] home, const(char)[] session) {
                 auto id = "sessionId" in said;
                 auto pid = "pid" in said;
                 if (id is null || pid is null || id.type != JSONType.string || pid.type != JSONType.integer) continue;
-                if (id.str != session) continue;
-                if (kill(cast(int) pid.integer, 0) == 0 || errno == EPERM) return true;
+                if (kill(cast(int) pid.integer, 0) == 0 || errno == EPERM) ids ~= id.str;
             } catch (Exception gone) {
                 // 「[Fable 5.2] Ended, or written to, as it was read: the next pass reads it again.」
                 continue;
             }
         }
-    } catch (Exception unread) return false;
-    return false;
+    } catch (Exception unread) return ids;
+    return ids;
 }
 
 // "i released it, nothing happened"
