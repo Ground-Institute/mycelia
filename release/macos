@@ -29,7 +29,8 @@ D
 clang -c -O2 -o touch.o touch.c
 clang -c -O2 -fobjc-arc -o door.o door.m
 clang -c -O2 -o machine_mac.o machine_mac.c
-ldc2 -O -of=mycelia-aarch64-macos -I=. $(make -s PINNED=/nix/store/ sources) touch.o door.o machine_mac.o \
+make -s PINNED=/nix/store/ CC=clang carry.o libnats.a
+ldc2 -O -of=mycelia-aarch64-macos -I=. $(make -s PINNED=/nix/store/ sources) touch.o door.o machine_mac.o carry.o libnats.a \
   "$sodium" -L-L"$macsdk/usr/lib" -L-lsqlite3 -L-lcurl -L-lz \
   -L-framework -LSecurity -L-framework -LCoreFoundation -L-framework -LAppKit -L-framework -LFoundation \
   -L-framework -LLocalAuthentication -L-framework -LIOKit -L-framework -LCoreGraphics
