@@ -205,6 +205,8 @@ string openWith(const ref Keys keys, string from, string to) {
         auto output = File(to, "wb");
         auto sealed = new ubyte[CHUNK + ABYTES];
         auto plain = new ubyte[CHUNK];
+        import tree : Pieces;
+        Pieces pieces;
         while (true) {
             ubyte[4] n;
             auto got = input.rawRead(n[]);
@@ -217,6 +219,7 @@ string openWith(const ref Keys keys, string from, string to) {
             if (crypto_secretstream_xchacha20poly1305_pull(state.ptr, plain.ptr, &mlen, &tag, sealed.ptr, clen, null, 0) != 0)
                 return fail("a chunk was changed on its way");
             output.rawWrite(plain[0 .. cast(size_t) mlen]);
+            pieces.wrote(output, cast(size_t) mlen);
             if (tag == TAG_FINAL) break;
         }
         ubyte[1] more;

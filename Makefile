@@ -155,7 +155,7 @@ test: $(MACHINE) machine_weight.o carry.o carry_test.o libnats.a
 	$(TEST_OUT)/puts-deploy-test
 	ldc2 -of=$(TEST_OUT)/tree-run-test -I=. -I=$(LIBPBT) tree.d tree_run_test.d -L-lz
 	$(TEST_OUT)/tree-run-test
-	ldc2 -of=$(TEST_OUT)/seal-run-test -I=. -I=$(LIBPBT) seal.d seal_run_test.d -L-lsodium
+	ldc2 -of=$(TEST_OUT)/seal-run-test -I=. -I=$(LIBPBT) seal.d tree.d seal_run_test.d -L-lsodium -L-lz
 	$(TEST_OUT)/seal-run-test
 	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. -I=$(LIBPBT) stands_run_test.d puts.d room.d app.d stands.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/stands-run-test
