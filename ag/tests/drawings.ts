@@ -105,7 +105,10 @@ export const DRAWINGS = {
 `,
   'an approval approved here stands on, saying so, on the line it had': `
 [approve] [deny]  admit the key of ramen
-approved          REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
+approved 15:00    REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
+`,
+  'an approval pressed here, not answered yet, says for how long': `
+approving 12s     admit the key of ramen
 `,
 } as const
 
@@ -224,7 +227,11 @@ export const WORN = {
 `,
   'an approval approved here stands on, saying so, on the line it had': `
 "admit the key of ramen" - - bold
-"approved        " - - dim
+"approved 15:00  " - - dim
 "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen" - - dim
+`,
+  'an approval pressed here, not answered yet, says for how long': `
+"approving 12s   " - - bold
+"admit the key of ramen" - - bold
 `,
 } as const

@@ -74,7 +74,11 @@ export type Pull = {
 
 // "you would think it would be more usefull if that approval also lingered, for like 30min"
 // 「[Opus 5.5] An approval pressed here, what it was answered with, and when.」
-export type Decided = { line: Line; said: 'approved' | 'denied'; at: number }
+// 「[Opus 5.5] approving and denying while the node has not answered the press, at being when it was made.」
+export type Decided = { line: Line; said: 'approving' | 'denying' | 'approved' | 'denied'; at: number }
+
+// 「[Opus 5.5] Why the pull requests were last not listed, and when; null once they are.」
+export type Unlisted = { why: string; at: number }
 
 // "it needs to show the provenance lines of said session."
 // 「[Opus 5.5] This session's line as Provenance's scene says it, a turn a symbol, or why it is not.」
@@ -84,6 +88,6 @@ export type Lined = { rows: LineRow[]; why?: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; unread: string | null; sent: string[] | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
+    ag: { said: Said | null; refused: string | null; unread: string | null; unlisted: Unlisted | null; sent: string[] | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
   }
 }

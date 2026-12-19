@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface } from 'claude-code'
 
 import type { Decided, Forks, Line, Pull, Said, View } from '../types'
-import { pills, FLASH_MS, WAIT_MS } from './pill'
+import { hourOf, pills, underWay, FLASH_MS, WAIT_MS } from './pill'
 import type { Press } from './pill'
 import { from, pass, type SacredError } from './sacred-error'
 import { heldOf, toItsEnd } from './end'
@@ -27,6 +27,8 @@ const said = atom({ plugin: 'ag', key: 'said' } as const, null)
 const refused = atom({ plugin: 'ag', key: 'refused' } as const, null)
 // 「[Fable 5.2] Why the branches were last not read; null once they are.」
 const unread = atom({ plugin: 'ag', key: 'unread' } as const, null)
+// 「[Opus 5.5] Why the pull requests were last not listed, and when; null once they are.」
+const unlisted = atom({ plugin: 'ag', key: 'unlisted' } as const, null)
 // "the point of ag was always that a message like that ends up as an approvable pill for me"
 // 「[Fable 5.2] laye's tasks of what this session said through the person's connector. It is said」
 // 「[Fable 5.2] under the connector's key, which every session shares, so the session's own DID is」
@@ -201,12 +203,18 @@ async function pair($: EngineInterface): Promise<SacredError | null> {
   return failureOf('/pair', status, rest.join('\n'))
 }
 
+// 「[Opus 5.5] Whether a fetch failed because nothing listened at mycelia's socket.」
+const nobodyListened = (err: unknown) => ['ECONNREFUSED', 'ENOENT'].some(code => String(err).includes(code))
+const WAITS = 4
+const WAIT_FOR_MYCELIA_MS = 1000
+
 // "why isnt it one?"
 // 「[Opus 5.5] The one way ag asks mycelia: with the secret, paired first when ag holds」
 // 「[Opus 5.5] none, and again, once, only on mycelia's own not-paired. mycelia's whole」
 // 「[Opus 5.5] answer when it is done, else the Error of why not: mycelia's, laye's passed」
 // 「[Opus 5.5] on, or ag's own where ag is where it broke.」
 async function asked($: EngineInterface, path: string, body: unknown): Promise<{ answered: string } | { failure: SacredError }> {
+  let waits = 0
   for (let tries = 0; tries < 2; tries++) {
     if (!secret) {
       const unpaired = await pair($)
@@ -221,6 +229,14 @@ async function asked($: EngineInterface, path: string, body: unknown): Promise<{
         body: JSON.stringify(body),
       })
     } catch (err) {
+      // 「[Opus 5.5] Nobody listened, so nothing was asked: mycelia puts its own new version in its」
+      // 「[Opus 5.5] place, and its socket is gone for a moment (2026-12-19 11:22:46). Asked again.」
+      if (nobodyListened(err) && waits < WAITS) {
+        waits++
+        tries--
+        await $.clock.sleep(WAIT_FOR_MYCELIA_MS)
+        continue
+      }
       return { failure: here.make({ severity: 'error', context: { surface: path }, title: `mycelia was not reached at ${SOCKET}`, why: String(err) }) }
     }
     const [status, ...rest] = r.text.split('\n')
@@ -374,8 +390,10 @@ async function named($: EngineInterface, act: 'take' | 'give' | 'open', to: stri
 async function moved($: EngineInterface, sessionId: string) {
   const pressed: View = (await read($, view)) ?? {}
   const moving = { ...pressed.moving }
-  if (Object.keys(moving).length === 0) return
   const now = await $.clock.now()
+  // 「[Opus 5.5] A press not answered yet says how long it has been: drawn again each second.」
+  if (((await read($, decided)) ?? []).some(underWay)) await update($, view, was => ({ ...was, drawn: now }))
+  if (Object.keys(moving).length === 0) return
   const due = Object.entries(moving).filter(([, m]) => now - m.at >= FLASH_MS + WAIT_MS)
   for (const [collection] of due) delete moving[collection]
   // Drawn again by a value that changed: the clock it was drawn at.
@@ -407,11 +425,18 @@ async function askLines($: EngineInterface, sessionId: string) {
   }
 }
 
+// 「[Opus 5.5] A list not asked stood as a press refused: red over the approval it had nothing to do」
+// 「[Opus 5.5] with, until the next press (2026-12-19).」
+async function notListed($: EngineInterface, why: string) {
+  const at = await $.clock.now()
+  await update($, unlisted, () => ({ why, at }))
+}
+
 async function askPulls($: EngineInterface, sessionId: string) {
   const r = await ran($, pullsArgv(), { timeoutMs: 30000 })
   if (r.exitCode !== 0) {
     const shown = await errored($, `gh did not say the open pull requests: ${(r.stderr || r.stdout).trim()}`, sessionId)
-    await update($, refused, () => shown)
+    await notListed($, shown)
     return
   }
   let pulls: Pull[]
@@ -419,14 +444,14 @@ async function askPulls($: EngineInterface, sessionId: string) {
     pulls = pullsOf(r.stdout)
   } catch (unread) {
     const shown = await errored($, `what gh said of the open pull requests did not read: ${String(unread)}`, sessionId)
-    await update($, refused, () => shown)
+    await notListed($, shown)
     return
   }
   // 「[Opus 5.5] Which are this session's, as Provenance answers, asked of it through mycelia.」
   const asking = await asked($, '/pulls', { session: sessionId })
   if ('failure' in asking) {
     const shown = await errored($, asText(asking.failure), sessionId, JSON.stringify(asking.failure))
-    await update($, refused, () => shown)
+    await notListed($, shown)
     // 「[Opus 5.5] What GitHub says now is drawn still, of what Provenance last said: a pull」
     // 「[Opus 5.5] request merged stood on as open while Provenance answered 401 (laye#51).」
     const last = new Set((await read($, mine)) ?? [])
@@ -440,9 +465,10 @@ async function askPulls($: EngineInterface, sessionId: string) {
     keys = sessionPulls(said.join('\n'))
   } catch (unread) {
     const shown = await errored($, `what Provenance said of this session's pull requests did not read: ${String(unread)}`, sessionId)
-    await update($, refused, () => shown)
+    await notListed($, shown)
     return
   }
+  await update($, unlisted, () => null)
   await update($, mine, () => keys)
   const named = new Set(keys)
   const drawn = await withLanded($, pulls.filter(p => named.has(keyOf(p))))
@@ -524,14 +550,21 @@ async function drawn($: EngineInterface, sessionId: string) {
   const lines = now?.ok ? now.lines : []
   const at = await $.clock.now()
   const ask$ = async (d: Press) => {
+    const line = lines.find(l => l.way === 'approve' && l.id === d.id && l.collection === d.collection)
+    const yes = d.act === 'release'
+    // 「[Opus 5.5] What became of the press on an approval: null, not done, and its presses stand again.」
+    const became = async (said: Decided['said'] | null) => {
+      if (!line || (!yes && d.act !== 'cancel')) return
+      const when = await $.clock.now()
+      await update($, decided, was => [
+        ...(was ?? []).filter(k => k.line.id !== line.id && when - k.at < HALF_AN_HOUR_MS),
+        ...(said === null ? [] : [{ line, said, at: when }]),
+      ])
+    }
+    await became(yes ? 'approving' : 'denying')
     const done = await press($, d, sessionId)
     // 「[Opus 5.5] An approval the node did as pressed is kept, with what it was answered.」
-    const line = lines.find(l => l.way === 'approve' && l.id === d.id && l.collection === d.collection)
-    if (done && line && (d.act === 'release' || d.act === 'cancel')) {
-      const when = await $.clock.now()
-      const answered: Decided = { line, said: d.act === 'release' ? 'approved' : 'denied', at: when }
-      await update($, decided, was => [...(was ?? []).filter(k => k.line.id !== line.id && when - k.at < HALF_AN_HOUR_MS), answered])
-    }
+    await became(done ? (yes ? 'approved' : 'denied') : null)
     await ask($, sessionId)
   }
   return pills({
@@ -577,6 +610,9 @@ export const register: Register = on => {
     // 「[Opus 5.5] and what an older one kept was not made through sacred-error: a page」
     // 「[Opus 5.5] kept at 10:42 stood whole above Cumulus's prompt after two reloads.」
     await update($, refused, () => null)
+    await update($, unlisted, () => null)
+    // 「[Opus 5.5] A press under way was the ag before this one's: its answer reached nobody here.」
+    await update($, decided, was => (was ?? []).filter(k => !underWay(k)))
     // 「[Opus 5.5] Which pull requests are this session's is Provenance's to say, and nothing kept」
     // 「[Opus 5.5] from before says it: a list a removed transcript reading kept stood as [mycelia].」
     await update($, mine, () => null)
@@ -642,13 +678,14 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
     const now = await read($, said)
     const why = [await read($, refused), await read($, unread)].filter(Boolean).join('\n') || null
+    const late = await read($, unlisted)
     // 「[Opus 5.5] ⏚ is always drawn, so the band is, whatever else waits or went wrong.」
     const { Box, Text, Client, Input, Button } = $.ui.resolve(e)
     bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const band = await drawn($, sessionId)
     // 「[Opus 5.5] Taller than its room, and holding something new: its window goes to its end, where the row of pills is (end.ts).」
     const seen = (await read($, view)) ?? {}
-    const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (why === null ? 0 : 1)
+    const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (why === null ? 0 : 1) + (late === null ? 0 : 1)
     toItsEnd($, e.requestId, heldOf(seen.open, seen.editing, high), high, (e.props as { maxRows?: number }).maxRows ?? high, failure => errored($, failure, sessionId))
     // "i tried, not seeing it"
     // 「[Opus 5.5] ⏚ is the engine's own plain Button, beside the band's last line: a Client's click is」
@@ -671,6 +708,7 @@ export const register: Register = on => {
         {/* "just to have this be more easier to follow, not require an agentic session, and for it to be obvious" */}
         {now !== null && !now.ok && now.over ? <Text backgroundColor="red" color="white" bold>{` ${now.text.split('\n')[0]} `}</Text> : null}
         {now !== null && !now.ok && now.over && now.text.includes('\n') ? <Text color="red">{now.text.split('\n').slice(1).join('\n')}</Text> : null}
+        {late === null ? null : <Text color="red">{`${hourOf(late.at)} the pull requests were not listed, and are asked for again: ${late.why}`}</Text>}
         {why === null ? null : <Text color="red">{why}</Text>}
         {/* 「[Fable 5.2] Edited, a collection is two columns: who, the time and its +- on the left, the words in their fields on the right, over the row of pills.」 */}
         {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}
