@@ -448,6 +448,24 @@ int main(string[] args) {
         check(ran_ >= 0 && ran_ < 30, "answering /health, since when is written: " ~ ran_.to!string ~ " s");
         noteHealth(path);
         check(healthyRan(path, LAST) >= ran_, "and watched again, it is not written anew");
+        // 「[Opus 5.5] On k, 2026-12-19, K had answered since 09:40:46, and a command run from its tree made」
+        // 「[Opus 5.5] mycelia say at 10:19:54 and 10:39:56 that it had for 6 s and for 0 s.」
+        Thread.sleep(3000.msecs);
+        auto command = spawnProcess([path ~ "/current/bin/other", "wait"]);
+        Thread.sleep(300.msecs);
+        ran_ = healthyRan(path, LAST);
+        kill(command);
+        wait(command);
+        check(ran_ >= 2, "a command run from its tree does not make it young: " ~ ran_.to!string ~ " s");
+        kill(server);
+        wait(server);
+        server = spawnProcess([path ~ "/current/bin/other", "serve"]);
+        foreach (i; 0 .. 100) {
+            if (listening(server.processID).length) break;
+            Thread.sleep(100.msecs);
+        }
+        ran_ = healthyRan(path, LAST);
+        check(ran_ >= 0 && ran_ < 2, "started again, it begins anew: " ~ ran_.to!string ~ " s");
         headIs(NEXT);
         treeFor(NEXT, NEXT);
         o = putTree(where, ORIGIN, path, 0, 0, "main", null, 300);
