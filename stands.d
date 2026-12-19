@@ -394,14 +394,21 @@ long ranFor(int pid) {
 
 // 「[Fable 5.2] How long the youngest process that runs from the tree of `commit` has run; -1」
 // 「[Fable 5.2] where nothing runs from it.」
+// 「[Opus 5.5] Where any of them listens, those are the service and only they count: a command run from」
+// 「[Opus 5.5] the tree is not the service started again. On k, 2026-12-19, K had answered since 09:40:46 and」
+// 「[Opus 5.5] was said to have for 0 s at 10:39:56.」
 long youngest(string path, const(char)[] commit) {
     auto root = rootOf(path);
     long least = -1;
+    bool serves;
     foreach (r; runningUnder(path)) {
         if (commitUnder(root, r.exe) != commit) continue;
         auto ran = ranFor(r.pid);
         if (ran < 0) continue;
-        if (least < 0 || ran < least) least = ran;
+        auto listens = listening(r.pid).length > 0;
+        if (serves && !listens) continue;
+        if (least < 0 || ran < least || listens && !serves) least = ran;
+        if (listens) serves = true;
     }
     return least;
 }
