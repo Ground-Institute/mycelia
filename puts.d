@@ -534,6 +534,18 @@ void stealSaid(double part) @nogc nothrow {
     atomicStore(steal_, part);
 }
 
+// "It defaults to 5% when not set."
+// 「[Opus 5.5] The max_steal the machine's pbt said when it was read last.」
+private shared int maxSteal_ = () { import serves : MAX_STEAL; return MAX_STEAL; }();
+
+// "i am overloaded"
+// 「[Opus 5.5] Why the machine has no time for more work, by the limit its deploys wait on: who hands」
+// 「[Opus 5.5] out work reads it in what the machine says (ready.d), and keeps no limit of its own.」
+string timeStolen() {
+    import core.atomic : atomicLoad;
+    return stolenOver(atomicLoad(steal_), atomicLoad(maxSteal_));
+}
+
 // 「[Opus 5.5] How long a mycelia that just started waits, before it puts anything, for the machine」
 // 「[Opus 5.5] to have been read twice: on one whose time is stolen it would put before it knew.」
 private enum STEAL_READ = 15;
@@ -691,6 +703,7 @@ private void round() {
             watched_ = watching;
             watchedAs_ = watchingAs;
         }
+        atomicStore(maxSteal_, mine.maxSteal);
         // 「[Fable 5.2] From here until the round is done a put may be under way: no room.」
         sayRoom(true);
         foreach (e; all) {
