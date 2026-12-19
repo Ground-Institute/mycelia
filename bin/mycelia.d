@@ -179,6 +179,11 @@ private __gshared PressOut[8] pressOut;
 // 「[Opus 5.5] laye's or mycelia's (refused.d).」
 bool press(const(char)[] path, const(char)[] body_, int client, ref Reply reply) {
     import core.stdc.stdio : snprintf;
+    {
+        import camefrom : whereItGoes;
+        import std.process : environment;
+        whereItGoes(environment.get("HOME", ""), path, body_);
+    }
     import core.stdc.stdlib : malloc, free;
     import probe : host, laye;
     import refused : answer, ownError;
@@ -1205,6 +1210,17 @@ extern (C) int main(int argc, char** argv) {
         }
         case Verb.runs:
             return runsMain(h[0 .. hl]);
+        case Verb.room: {
+            // 「[Fable 5.2] A service after it is the service the work is for: mycelia room K.」
+            import room : roomMain;
+            const(char)[] forService;
+            if (argc >= 3 && argv[2] !is null) {
+                size_t fl = 0;
+                while (argv[2][fl] != 0) fl++;
+                forService = argv[2][0 .. fl];
+            }
+            return roomMain(forService);
+        }
         case Verb.sealKey:
             return sealKeyMain();
         case Verb.seal:
@@ -1324,6 +1340,7 @@ enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia runs      what runs on this machine as mycelia put it: the project, its commit, since when, from where
        mycelia pull <n>  run pull request <n> of mycelia on this machine, its head, while it is open; mycelia pull main follows main again
        mycelia pull <n> <owner/project>  the same for another project this machine serves
+       mycelia room [service]  wait until this machine's mycelia says it has room for heavy work, saying what holds it; work for a service is not held by that service
        mycelia seal-key  this machine's public key, which a private project seals its trees for
        mycelia seal <keys> <tree> <sealed>  the tree sealed for each machine's key in the file keys, one a line
        mycelia serves    whether the machine's pbt says this machine serves mycelia (MYCELIA_PBT, else ground's ~/.local/share/ground/sand/local)

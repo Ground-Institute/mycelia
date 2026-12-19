@@ -8,7 +8,10 @@ module machine;
 //
 // 「[Fable 5.2] mycelia reads the machine it runs on, once each pass, from the kernel」
 // 「[Fable 5.2] (machine_mac.c on a Mac, machine_linux.c on Linux), and holds the last」
-// 「[Fable 5.2] reading here. Nothing else is written: not a file, not the node, not etcd.」
+// 「[Opus 5.5] reading here.」
+//
+// "Mycelia owns readings / it puts them in etcd"
+// 「[Opus 5.5] running.d puts it there, at /machine/<machine>.」
 
 // 「[Fable 5.2] What the kernel said in one reading, as the C side fills it: levels as they」
 // 「[Fable 5.2] are now, and counters that only go up: since boot, and the net's since this」
@@ -117,6 +120,9 @@ struct Machine {
     double waitingMemoryAll = NO_RATE;
     double waitingDisk = NO_RATE;
     double waitingDiskAll = NO_RATE;
+    // "i am overloaded"
+    // 「[Opus 5.5] Whether work stands still for memory, held over the readings (tightOf).」
+    Tight tight;
     // "Why wouldn't we be able to use L ? When I am not using it myself."
     // 「[Opus 5.5] Seconds since the person last touched keyboard, mouse or trackpad, and」
     // 「[Opus 5.5] whether their screen is locked: away is locked.」
@@ -191,6 +197,47 @@ double waitingOf(ulong before, ulong after, double seconds) {
     return moved == NO_RATE ? NO_RATE : moved / 1e6;
 }
 
+// "i am overloaded"
+// "right, so it should jus tbe one loop. and Pulse as the resource aware owner right?"
+//
+// 「[Opus 5.5] How tight memory is over more than one reading. `ten` and `sixty` are how much of about」
+// 「[Opus 5.5] the last ten and sixty seconds work waited on memory, 0 to 1, weighed as the kernel weighs」
+// 「[Opus 5.5] its own avg10 and avg60. The limits are the ones QNTX held for its yielding plugins」
+// 「[Opus 5.5] (server/plugin_yield.go), which read the same kernel count beside mycelia.」
+struct Tight {
+    double ten = 0;
+    double sixty = 0;
+    // 「[Opus 5.5] Since when it has been pressed, and since when calm; 0 where it is not.」
+    long pressedSince;
+    long calmSince;
+    bool overloaded;
+}
+
+enum PRESSED = 0.10;
+enum PRESSED_FOR = 5;
+enum CALM = 0.01;
+enum CALM_FOR = 120;
+
+// 「[Opus 5.5] `was`, after `seconds` in which work waited on memory `waited` of the time. Where the」
+// 「[Opus 5.5] kernel did not say it, what was held stays.」
+Tight tightOf(Tight was, double waited, double seconds, long now) {
+    import std.math : exp;
+    if (waited == NO_RATE || seconds <= 0) return was;
+    if (waited > 1) waited = 1;
+    double over(double before, double window) {
+        auto kept = exp(-seconds / window);
+        return before * kept + waited * (1 - kept);
+    }
+    Tight t = was;
+    t.ten = over(was.ten, 10);
+    t.sixty = over(was.sixty, 60);
+    t.pressedSince = t.ten < PRESSED ? 0 : was.pressedSince ? was.pressedSince : now;
+    t.calmSince = t.sixty >= CALM ? 0 : was.calmSince ? was.calmSince : now;
+    if (t.pressedSince && now - t.pressedSince >= PRESSED_FOR) t.overloaded = true;
+    else if (t.calmSince && now - t.calmSince >= CALM_FOR) t.overloaded = false;
+    return t;
+}
+
 bool diskDue(long last, long now) {
     return last <= 0 || now - last >= DISK_EVERY;
 }
@@ -210,6 +257,7 @@ Machine readingOf(ref const Machine was, bool hadBefore, ref const MachineRead b
     m.memPressure = got.memPressure;
     m.memAvailable = got.memAvailable;
     m.swapUsed = got.swapUsed;
+    m.tight = was.tight;
     if (!hadBefore) return m;
     bool both(uint part) { return !(unread & part) && !(beforeUnread & part); }
     if (both(Unread.memory)) m.swapOutRate = rateOf(before.swapOuts, got.swapOuts, seconds);
@@ -230,6 +278,7 @@ Machine readingOf(ref const Machine was, bool hadBefore, ref const MachineRead b
         m.waitingMemoryAll = waitingOf(before.waitedMemoryAll, got.waitedMemoryAll, seconds);
         m.waitingDisk = waitingOf(before.waitedDisk, got.waitedDisk, seconds);
         m.waitingDiskAll = waitingOf(before.waitedDiskAll, got.waitedDiskAll, seconds);
+        m.tight = tightOf(was.tight, m.waitingMemory, seconds, at);
     }
     return m;
 }
@@ -382,8 +431,7 @@ void beat(const(char)[] home, long now) {
 //
 // 「[Opus 5.5] Every process the kernel lets mycelia read, once PROCESSES_EVERY: what it holds」
 // 「[Opus 5.5] resident and swapped out, the systemd unit it runs in, and what started it. The」
-// 「[Opus 5.5] largest PROCESSES_HELD are held here, in place of the ones before; as the rest of」
-// 「[Opus 5.5] the machine, nothing is written: not a file, not the node, not etcd.」
+// 「[Opus 5.5] largest PROCESSES_HELD are held here, in place of the ones before.」
 extern (C) struct Process {
     long pid;
     ulong resident;
@@ -509,8 +557,7 @@ void processesBeat(long now) {
 // 「[Opus 5.5] its processes, the ones that ended included; and each process, from the time its」
 // 「[Opus 5.5] kernel counts for it. A part is of every core's time over those seconds, as busy」
 // 「[Opus 5.5] is, 0 to 1. A process or a unit read once only has no part. The largest」
-// 「[Opus 5.5] WORKED_HELD of each are held, largest first; as the rest of the machine, nothing」
-// 「[Opus 5.5] is written: not a file, not the node, not etcd.」
+// 「[Opus 5.5] WORKED_HELD of each are held, largest first.」
 enum WORKED_HELD = 12;
 enum UNITS_READ = 256;
 

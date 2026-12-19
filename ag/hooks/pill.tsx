@@ -18,7 +18,7 @@ import { surfaceLines } from './surface'
 
 // What a press asks of the node: the act, on whom, and what it carries.
 // `collection` is the one acted on: without it the node acts on every one it holds for `to`.
-export type Press = { act: string; to: string; collection?: string; id?: string; until?: string; says?: string }
+export type Press = { act: string; to: string; collection?: string; id?: string; until?: string; says?: string; into?: string }
 
 // What the pills are given: what to draw, and what a press does.
 export type Given = {
@@ -277,7 +277,7 @@ export function pills(given: Given): Drawn {
       ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
       : [...over(0, 60), ...over(1, 5)]
     const editing = view.editing === p.key
-    const nowPress: Now = twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key }))
+    const nowPress: Now = twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key, into: p.lines[0]?.into }))
     const presses: Piece[] = [
       gap(9),
       // "why do the highting ui hint for the pil but not for the edit"
@@ -331,7 +331,12 @@ export function pills(given: Given): Drawn {
           gap(2),
           // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
           twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
-          { text: line.who, bold: true },
+          // "so i can release each one, one by one, depending on how i feel about it"
+          // 「[Fable 5.2] What comes in is released by itself on who said it: pressed once it is green,」
+          // 「[Fable 5.2] pressed again it goes. Nothing moves for it.」
+          p.way === 'in' && !editing
+            ? { bold: true, ...twice(`one:${line.id}`, line.who, line.who, YES, () => act({ act: 'release', to: p.to, collection: p.key, id: line.id, into: line.into })) }
+            : { text: line.who, bold: true },
           { text: ': ' },
           // 「[Fable 5.2] On one line, cut at the band's edge; edited, they are in the field.」
           // "i cant click it"

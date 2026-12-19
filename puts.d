@@ -461,6 +461,65 @@ private long pullKeptAt(string path) {
 private shared bool now_;
 // 「[Opus 5.5] Where the services that say healthy_for stand, as the last round read them.」
 private __gshared string[] watched_;
+// 「[Fable 5.2] The same services by name, with how long each pbt says, for what is said of the room.」
+private struct Watched {
+    string name;
+    string path;
+    int healthyFor;
+}
+private __gshared Watched[] watchedAs_;
+
+// "Mycelia could just say, I am going to deploy this soon, but not now, because of reason xyz"
+// 「[Fable 5.2] What mycelia holds of its machine's room, written where MYCELIA_ROOM names (room.d).」
+private void sayRoom(bool asking) {
+    import core.atomic : atomicStore;
+    import core.stdc.time : time;
+    import core.sys.posix.unistd : getpid;
+    import room : saidOf, write;
+    import std.process : environment;
+    atomicStore(puttingNow_, asking);
+    string path;
+    try {
+        path = environment.get("MYCELIA_ROOM", "");
+    } catch (Exception) {
+    }
+    if (path.length == 0) return;
+    write(path, saidOf(cast(long) time(null), getpid(), asking, healthOf()));
+}
+
+// 「[Opus 5.5] Whether a round is under way, in which mycelia asks what to put, and puts it.」
+private shared bool puttingNow_;
+bool puttingNow() {
+    import core.atomic : atomicLoad;
+    return atomicLoad(puttingNow_);
+}
+
+// 「[Opus 5.5] Why this machine's services hold work back, in mycelia's words; null where none does.」
+string servicesHold() {
+    import room : heldBy, saidOf;
+    return heldBy(saidOf(0, 0, false, healthOf()), false);
+}
+
+// 「[Opus 5.5] Each service that says healthy_for, and for how long it has been healthy.」
+private auto healthOf() {
+    import room : Held;
+    import stands : healthyRan, standing;
+    // 「[Opus 5.5] A mycelia that puts nothing watches no service, and has nothing to lock.」
+    if (held_ is null) return (Held[]).init;
+    Watched[] all;
+    synchronized (held_) all = watchedAs_.dup;
+    Held[] held;
+    foreach (w; all) {
+        long healthy = -1;
+        try {
+            auto commit = standing(w.path);
+            if (commit.length) healthy = healthyRan(w.path, commit);
+        } catch (Exception) {
+        }
+        held ~= Held(w.name, healthy, w.healthyFor);
+    }
+    return held;
+}
 // 「[Fable 5.2] The projects a person asked for since the last asking (`mycelia pull`).」
 private __gshared string[] askedFor_;
 // 「[Opus 5.5] Whether a person asked it of mycelia itself since then.」
@@ -582,6 +641,7 @@ private void asking() {
                     } catch (Exception) {
                     }
                 }
+                sayRoom(false);
             }
             Thread.sleep(1.seconds);
         }
@@ -621,9 +681,18 @@ private void round() {
         // 「[Opus 5.5] In the order the pbt says them: a service another requires is put, and what it」
         // 「[Opus 5.5] ran written down, before the one that requires it is asked.」
         string[] watching;
+        Watched[] watchingAs;
         foreach (e; all)
-            if (e.healthyFor > 0 && e.path.length) watching ~= e.path;
-        synchronized (held_) watched_ = watching;
+            if (e.healthyFor > 0 && e.path.length) {
+                watching ~= e.path;
+                watchingAs ~= Watched(e.name.length ? e.name : e.origin, e.path, e.healthyFor);
+            }
+        synchronized (held_) {
+            watched_ = watching;
+            watchedAs_ = watchingAs;
+        }
+        // 「[Fable 5.2] From here until the round is done a put may be under way: no room.」
+        sayRoom(true);
         foreach (e; all) {
             others ~= putOther(e, all, mine.maxSteal);
             noteHealthy(e, all);
@@ -800,13 +869,27 @@ private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
             // 「[Fable 5.2] from, and that commit is not put again until a person asks for it.」
             if (ended.ended && o.why.length) {
                 said("mycelia: %.*s; whether what is started from it stays is watched\n", cast(int) s.line.length, s.line.ptr);
-                auto st = stays(path, o.head, secondsNamed("MYCELIA_STAYS", STAYS), secondsNamed("MYCELIA_WAITS", WAITS));
+                auto staysFor = secondsNamed("MYCELIA_STAYS", STAYS);
+                auto waits = secondsNamed("MYCELIA_WAITS", WAITS);
+                auto st = stays(path, o.head, staysFor, waits, ended.asked);
+                if (st.forced) s.line ~= "; " ~ st.forced.to!string ~ " of those asked to end ran on, and were ended for sure";
                 if (st.stayed)
                     s.line ~= "; what was started from it stays (pid " ~ st.pid.to!string ~ ")";
                 else {
-                    auto back = putBack(path, o.why, o.head, st.why);
+                    int[] taken;
+                    auto back = putBack(path, o.why, o.head, st.why, taken);
                     s.line ~= "; it did not stay: " ~ st.why ~ "; " ~ (back.length ? "the tree before could not be put back (" ~ back ~ ")"
                         : o.why ~ " stands again, and " ~ o.head ~ " is not put again until it is asked for");
+                    // "and nothign owns K"
+                    // "and K is down."
+                    // 「[Fable 5.2] A tree that stands again is watched as the one put was: what runs from」
+                    // 「[Fable 5.2] it stays, or the line says that nothing does.」
+                    if (back.length == 0) {
+                        auto again = stays(path, o.why, staysFor, waits, taken);
+                        if (again.forced) s.line ~= "; " ~ again.forced.to!string ~ " of those asked to end ran on, and were ended for sure";
+                        s.line ~= again.stayed ? "; what runs from " ~ o.why ~ " stays (pid " ~ again.pid.to!string ~ ")"
+                            : "; nothing stays from " ~ o.why ~ " either: " ~ again.why;
+                    }
                 }
             }
         }

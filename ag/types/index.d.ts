@@ -13,6 +13,9 @@ export type Line = {
   who: string
   says: string
   id: string
+  // "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+  // 「[Fable 5.2] This session's DID, where it waits for one this session came from: released, it is this one's.」
+  into?: string
   // 「[Opus 5.5] The A2UI messages said beside it, as laye keeps them: drawn under it open.」
   a2ui?: unknown[]
 }
@@ -81,6 +84,6 @@ export type Lined = { rows: LineRow[]; why?: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
+    ag: { said: Said | null; refused: string | null; unread: string | null; sent: string[] | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
   }
 }

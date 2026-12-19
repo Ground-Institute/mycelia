@@ -263,6 +263,8 @@ private void newsAnswered(Answer answer) {
 private __gshared JSONValue[] rowItems;
 private __gshared size_t rowAt;
 private __gshared size_t rowAsked;
+// 「[Fable 5.2] The items that stay on the row, each with the session here it was said to.」
+private __gshared string[string] stays;
 
 // 「[Fable 5.2] What an object says under a key, when that is text; else nothing.」
 private const(char)[] textOf(ref JSONValue v, string key) {
@@ -270,6 +272,14 @@ private const(char)[] textOf(ref JSONValue v, string key) {
     if (auto said = key in v.objectNoRef)
         if (said.type == JSONType.string) return said.str;
     return null;
+}
+
+// "we need to move on to completely using NATS"
+// 「[Fable 5.2] laye says on the row of an item that NATS carries it (`over`). Where this mycelia takes」
+// 「[Fable 5.2] from NATS, that item is handed on from NATS alone: the row draws it and asks for none of」
+// 「[Fable 5.2] it. Handed on from both, whichever came first won, and laye heard of it from the row only.」
+bool overNatsAlone(const(char)[] over, bool takes) {
+    return takes && over == "nats";
 }
 
 // 「[Fable 5.2] The next item ground's store does not hold is asked for whole; with none」
@@ -285,6 +295,11 @@ private void nextItem() {
         auto index = rowAt++;
         auto id = textOf(rowItems[index], "id");
         if (id.length == 0) continue;
+        import carried : takes;
+        if (overNatsAlone(textOf(rowItems[index], "over"), takes())) continue;
+        // 「[Fable 5.2] Said to a session here that does not run: not asked for whole again until it does.」
+        import camefrom : runs;
+        if (auto session = id in stays) if (!runs(home, *session)) continue;
         const(char)[] unread;
         if (newsSeen(home, id, unread)) {
             if (unread.length > 0) lose(unread);
@@ -379,10 +394,22 @@ private void leaveItem(const(char)[] whole) {
     auto to = textOf(said, "to");
     __gshared char[128] keeper = void;
     if (session.length == 0 && to.length > 0) {
+        import camefrom : runs, sessionOf;
         import named : sessionKeeping;
-        auto kept = sessionKeeping(home, to, keeper[]);
+        // 「[Fable 5.2] By its key first: a fork has one, and may have no name.」
+        auto kept = sessionOf(home, textOf(said, "did"), keeper[]);
+        if (kept == 0) kept = sessionKeeping(home, to, keeper[]);
         if (kept == 0) return;
         session = keeper[0 .. kept];
+        // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
+        // 「[Fable 5.2] In ground's store it would be handed over as the session starts, with nobody」
+        // 「[Fable 5.2] asked. It stays on the row while the session does not run, and laye has it」
+        // 「[Fable 5.2] wait again.」
+        if (!runs(home, session)) {
+            stays[id.idup] = session.idup;
+            return;
+        }
+        stays.remove(id.idup);
     }
 
     // 「[Fable 5.2] What sky speaks: the conclusion, where, and the run to open.」
@@ -571,7 +598,7 @@ Kept readKept(const(char)[] home) {
 // "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
 // 「[Opus 5.5] version says which release this binary is, so a standard user, and the release」
 // 「[Opus 5.5] job proving its own asset, see it start.」
-enum Verb { ask, connect, serves, released, runs, pull, sealKey, seal, unknown }
+enum Verb { ask, connect, serves, released, runs, pull, room, sealKey, seal, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
@@ -580,6 +607,7 @@ Verb verbOf(const(char)[] verb) {
     if (verb == "version") return Verb.released;
     if (verb == "runs") return Verb.runs;
     if (verb == "pull") return Verb.pull;
+    if (verb == "room") return Verb.room;
     if (verb == "seal-key") return Verb.sealKey;
     if (verb == "seal") return Verb.seal;
     return Verb.unknown;
@@ -698,7 +726,7 @@ Press pressOf(const(char)[] asked) {
 }
 
 bool pressAllowed(const(char)[] path) {
-    foreach (sigil; ["release", "hold", "later", "cancel", "edit"]) {
+    foreach (sigil; ["release", "into", "hold", "later", "cancel", "edit"]) {
         enum prefix = "/api/collected/";
         if (path.length == prefix.length + sigil.length && path[0 .. prefix.length] == prefix
             && path[prefix.length .. $] == sigil) return true;
@@ -993,8 +1021,8 @@ bool aSession(const(char)[] id) {
     return true;
 }
 
-// The whole answer to ag: "200", the session's DID, and the kept file, a
-// line each; or "0" and why not.
+// 「[Fable 5.2] The whole answer to ag: "200", the session's DID, the sessions it came from」
+// 「[Fable 5.2] before the kept file's stamp, and the kept file, a line each; or "0" and why not.」
 private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] dest) {
     import core.sys.posix.fcntl : open, O_RDONLY;
     import core.sys.posix.unistd : read, close;
@@ -1026,6 +1054,11 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
     put("200\n");
     put(did.slice());
     put("\n");
+    // 「[Fable 5.2] Before the stamp of what is kept, on its line: the sessions this one came from.」
+    import camefrom : cameFromInto;
+    ZBuf before;
+    cameFromInto(before, home, session);
+    put(before.slice());
     if (cp == 0) return o;
     auto fd = open(kept.ptr, O_RDONLY);
     if (fd < 0) return o;
@@ -1241,6 +1274,16 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import deploys : deploysFrom;
         deploysFrom();
     }
+    // "Mycelia owns readings / it puts them in etcd"
+    {
+        import running : runningFrom;
+        runningFrom(home);
+    }
+    // "Just use NATS"
+    {
+        import carried : carriedFrom;
+        carriedFrom(home);
+    }
     // "while i say Mycelia owns it"
     // 「[Fable 5.2] What runs here as mycelia is mycelia's to put (puts.d): asked in a thread of its own.」
     {
@@ -1281,6 +1324,14 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         {
             import deploys : deploysPass = pass;
             deploysPass();
+        }
+        {
+            import running : runningPass = pass;
+            runningPass(now);
+        }
+        {
+            import carried : carriedPass = pass;
+            carriedPass();
         }
         // "but only one user is allowed to be truly active at a time"
         // 「[Opus 5.5] Who holds the machine, read once a pass (inuse.d).」

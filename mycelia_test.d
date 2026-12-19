@@ -5,7 +5,7 @@ module mycelia_test;
 // "so, why would the part that asks the node, not be able to be its own tiny binary"
 // mycelia asks the node and keeps the row it learned; ground_tmux draws what
 // is kept and asks nothing.
-import mycelia : keptPathInto, keptOf, keptInto, silentInto, SILENT;
+import mycelia : keptPathInto, keptOf, keptInto, silentInto, SILENT, overNatsAlone;
 import tmux : RED, PLAIN;
 
 // Where the row is kept, under home.
@@ -97,6 +97,7 @@ static assert(verbOf("connect") == Verb.connect);
 static assert(verbOf("serves") == Verb.serves);
 static assert(verbOf("runs") == Verb.runs);
 static assert(verbOf("pull") == Verb.pull);
+static assert(verbOf("room") == Verb.room);
 static assert(verbOf("conect") == Verb.unknown, "a verb mycelia does not know is said, not run as the loop");
 
 // "kept. kept bro, i want to put my finger on, and then not have to thing about it anymore"
@@ -162,6 +163,7 @@ static assert(pressOf("/api/collected/release\n{\"says\":\"one\\ntwo\"}").body_ 
 static assert(pressOf("no line").path.length == 0, "a request with no line is no press");
 
 static assert(pressAllowed("/api/collected/release"));
+static assert(pressAllowed("/api/collected/into"));
 static assert(pressAllowed("/api/collected/hold"));
 static assert(pressAllowed("/api/collected/later"));
 static assert(pressAllowed("/api/collected/cancel"));
@@ -274,3 +276,8 @@ static assert(rowDue(1000, 1000 + ROW_EVERY, 0));
 static assert(!rowDue(1000, 1000 + ROW_EVERY, 1000 + ROW_EVERY + 1), "held by a 429, it waits");
 static assert(rowDue(1000, 1000 + ROW_EVERY + 1, 1000 + ROW_EVERY + 1), "and is asked once the hold is over");
 static assert(ROW_EVERY == 30);
+
+// "we need to move on to completely using NATS"
+static assert(overNatsAlone("nats", true), "what NATS carries is handed on from NATS alone");
+static assert(!overNatsAlone("nats", false), "a mycelia that takes nothing from NATS hands it on from the row");
+static assert(!overNatsAlone("", true), "what the node itself put on the row is not NATS's to carry");

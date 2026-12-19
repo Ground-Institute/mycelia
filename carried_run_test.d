@@ -1,0 +1,148 @@
+module carried_run_test;
+
+// "Just use NATS"
+// "yes, i want to reach any agent from anywhere"
+//
+// 「[Fable 5.2] Against a nats-server of the test's own ($NATS, or the one on PATH): what is said to a」
+// 「[Fable 5.2] session that runs here is put in ground's store and is gone from NATS; what is said to」
+// 「[Fable 5.2] one that does not run waits there, and comes when it does.」
+
+import carried : carriedFrom, nkeyOf, pass, toldOf, wantedOf;
+
+extern (C) {
+    alias Signs = int function(const(char)*, ubyte*) nothrow @nogc;
+    long test_says(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* id, const(char)* what);
+    long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
+}
+
+private __gshared {
+    import dq.sign : Key;
+    Key laye;
+}
+
+private extern (C) int byLaye(const(char)* nonce, ubyte* signature) nothrow @nogc {
+    import core.stdc.string : strlen;
+    import dq.sign : crypto_sign_detached;
+    return crypto_sign_detached(signature, null, cast(const(ubyte)*) nonce, strlen(nonce), laye.secret.ptr) == 0;
+}
+
+void main() {
+    import core.thread : Thread;
+    import core.time : MonoTime, msecs, seconds;
+    import dq.sign : readKey;
+    import etc.c.sqlite3;
+    import sacred_error : SacredError;
+    import signed : keptKey, putDID;
+    import std.conv : to;
+    import std.file : mkdirRecurse, rmdirRecurse, tempDir, write, remove, setAttributes;
+    import std.process : environment, kill, spawnProcess, thisProcessID, wait;
+    import std.socket : InternetAddress, TcpSocket;
+    import std.stdio : File;
+    import std.string : fromStringz, toStringz;
+    import zbuf : ZBuf;
+
+    // 「[Fable 5.2] RFC 8032's first key, as NATS writes it.」
+    ubyte[32] first = cast(ubyte[]) x"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+    assert(nkeyOf(first) == "UDLVVGABQKYQVN6VJP7NHSLEA45A5YLS6PNKMIZFV4BBU2HXA5IRUVAL", nkeyOf(first));
+    assert(wantedOf(["did:key:z6MkA", "Maria", "did:key:", "did:key:z6MkB"]) == "z6MkA\nz6MkB\n");
+    assert(toldOf("{").why.length && toldOf(`{"id":"l1"}`).why.length);
+
+    auto home = tempDir ~ "/mycelia-carried-" ~ thisProcessID.to!string;
+    scope (exit) rmdirRecurse(home);
+    environment["HOME"] = home;
+    void secret(string at, string last) {
+        write(at, "000000000000000000000000000000000000000000000000000000000000000" ~ last ~ "\n");
+        setAttributes(at, 384);
+    }
+    string didOf(string keyAt) {
+        SacredError why;
+        ZBuf did;
+        auto key = keptKey(keyAt.toStringz, why);
+        assert(key.held);
+        putDID(did, key.public_);
+        return did.slice().idup;
+    }
+    foreach (d; ["/.qntx/sessions/aa", "/.qntx/sessions/bb", "/.claude/sessions", "/.local/share/ground", "/nats"]) mkdirRecurse(home ~ d);
+    secret(home ~ "/.qntx/key", "0");
+    secret(home ~ "/.qntx/sessions/aa/key", "1");
+    secret(home ~ "/.qntx/sessions/bb/key", "2");
+    void starts(string session) {
+        write(home ~ "/.claude/sessions/" ~ session ~ ".json", `{"sessionId":"` ~ session ~ `","pid":` ~ thisProcessID.to!string ~ `}`);
+    }
+    starts("aa");
+
+    auto store = home ~ "/.local/share/ground/ground.db";
+    sqlite3* db;
+    assert(sqlite3_open(store.toStringz, &db) == SQLITE_OK);
+    assert(sqlite3_exec(db, "CREATE TABLE attestations (id TEXT PRIMARY KEY, subjects TEXT, predicates TEXT, contexts TEXT, actors TEXT, timestamp TEXT, source TEXT, attributes TEXT)", null, null, null) == SQLITE_OK);
+    string kept(string id) {
+        sqlite3_stmt* s;
+        assert(sqlite3_prepare_v2(db, "SELECT contexts || ' ' || attributes FROM attestations WHERE id = 'immediate:news:' || ?1", -1, &s, null) == SQLITE_OK);
+        scope (exit) sqlite3_finalize(s);
+        sqlite3_bind_text(s, 1, id.toStringz, -1, SQLITE_TRANSIENT);
+        return sqlite3_step(s) == SQLITE_ROW ? sqlite3_column_text(s, 0).fromStringz.idup : null;
+    }
+
+    SacredError why;
+    assert(readKey((home ~ "/.qntx/key").toStringz, laye, why));
+    auto nkey = nkeyOf(laye.public_).toStringz;
+    auto free = new TcpSocket;
+    free.bind(new InternetAddress("127.0.0.1", 0));
+    auto port = free.localAddress.toPortString;
+    free.close();
+    auto url = "nats://127.0.0.1:" ~ port;
+    environment["MYCELIA_NATS"] = url;
+    write(home ~ "/nats.conf", "listen: \"127.0.0.1:" ~ port ~ "\"\njetstream { store_dir: \"" ~ home ~ "/nats\" }\n"
+        ~ "authorization { users: [ { nkey: " ~ nkeyOf(laye.public_) ~ " } ] }\n");
+
+    // 「[Fable 5.2] It begins with NATS off, and takes what comes once it is on.」
+    carriedFrom(home);
+    foreach (_; 0 .. 10) { pass(); Thread.sleep(100.msecs); }
+    auto log = File(home ~ "/nats.log", "w");
+    auto server = spawnProcess([environment.get("NATS", "nats-server"), "-c", home ~ "/nats.conf"], File("/dev/null"), log, log);
+    scope (exit) { kill(server); wait(server); }
+
+    string says(string id, string did) {
+        return `{"id":"` ~ id ~ `","did":"` ~ did ~ `","to":"Maria","name":"Fia to Maria","note":"send \"the\" export"}`;
+    }
+    auto a = didOf(home ~ "/.qntx/sessions/aa/key"), b = didOf(home ~ "/.qntx/sessions/bb/key");
+    void until(bool delegate() so, string what) {
+        auto by = MonoTime.currTime + 40.seconds;
+        while (!so()) {
+            assert(MonoTime.currTime < by, what);
+            pass();
+            Thread.sleep(100.msecs);
+        }
+    }
+    string under(string did) { return "said." ~ did["did:key:".length .. $]; }
+    long say(string id, string did) {
+        return test_says(url.toStringz, nkey, &byLaye, under(did).toStringz, id.toStringz, says(id, did).toStringz);
+    }
+    long holds() { return test_says(url.toStringz, nkey, &byLaye, null, null, null); }
+    until(() => say("la", a) >= 0, "NATS never took what is said");
+    assert(say("lb", b) >= 1);
+
+    until(() => kept("la") !is null, "what was said to a session that runs here never came");
+    import std.algorithm : canFind;
+    assert(kept("la").canFind("aa") && kept("la").canFind(`Fia to Maria: send \"the\" export`), kept("la"));
+    until(() => holds() == 1, "what came is still on NATS");
+    assert(kept("lb") is null, "a session that does not run was handed something");
+
+    starts("bb");
+    until(() => kept("lb") !is null, "what waited never came to the session that started");
+    until(() => holds() == 0, "what came is still on NATS");
+
+    // "we need to move on to completely using NATS"
+    // 「[Fable 5.2] NATS keeps what a session said it has, and laye reads there that a message was」
+    // 「[Fable 5.2] received: it is kept when the session ends, and when it runs again.」
+    long has(string did) { return test_has(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
+    auto had = has(a);
+    assert(had >= 1, "NATS does not say the session has what came to it");
+    remove(home ~ "/.claude/sessions/aa.json");
+    foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
+    assert(has(a) == had, "what a session said it has was taken from NATS as it ended");
+    starts("aa");
+    assert(say("lc", a) >= 1);
+    until(() => kept("lc") !is null, "what was said to a session that runs again never came");
+    until(() => has(a) > had, "NATS does not say the session has what came once it ran again");
+}

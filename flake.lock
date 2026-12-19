@@ -16,6 +16,23 @@
         "type": "github"
       }
     },
+    "nats-c": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794863485,
+        "narHash": "sha256-Weltna6cSgre1E5c4fkYq/ENzmD054WLMzO0ZUssJDI=",
+        "owner": "nats-io",
+        "repo": "nats.c",
+        "rev": "23f51ca6ee7daeec2536cdb38aeb702967baa17a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nats-io",
+        "ref": "v3.15.0",
+        "repo": "nats.c",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1792773339,
@@ -35,6 +52,7 @@
     "root": {
       "inputs": {
         "ground-code": "ground-code",
+        "nats-c": "nats-c",
         "nixpkgs": "nixpkgs"
       }
     }

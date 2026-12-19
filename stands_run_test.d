@@ -55,6 +55,16 @@ int main(string[] args) {
         }
         return 0;
     }
+    // 「[Fable 5.2] Told to hold, it does not end when asked to: as k's node, closing, did not.」
+    if (args.length > 1 && args[1] == "hold") {
+        import core.stdc.signal : signal, SIG_IGN;
+        import core.sys.posix.signal : SIGTERM;
+        import core.thread : Thread;
+        import core.time : seconds;
+        signal(SIGTERM, SIG_IGN);
+        Thread.sleep(120.seconds);
+        return 0;
+    }
     if (args.length > 1 && args[1] == "wait") {
         import core.thread : Thread;
         import core.time : seconds;
@@ -259,6 +269,54 @@ int main(string[] args) {
     }
     st = stays(path, LAST, 1, 10);
     check(st.stayed && st.pid == stayer.processID && st.started == 1, "what is started from it and runs on stayed: pid " ~ st.pid.to!string);
+
+    // "why not follow up on it and make Mycelia work for us"
+    // 「[Fable 5.2] k, 2026-12-18: the node asked to end ran on, closing, and what keeps it running」
+    // 「[Fable 5.2] starts the next only once it is gone. One asked to end that runs on is ended for」
+    // 「[Fable 5.2] sure, and what is started then has the whole watch to stay.」
+    {
+        import core.thread : Thread;
+        import core.time : msecs;
+        import std.process : Pid;
+        kill(stayer);
+        wait(stayer);
+        auto held = spawnProcess([path ~ "/" ~ NEXT ~ "/bin/other", "hold"]);
+        Thread.sleep(500.msecs);
+        auto asked = endBefore(path, LAST);
+        Thread.sleep(500.msecs);
+        check(asked.asked == [held.processID] && !tryWait(held).terminated, "one asked to end that does not end runs on");
+        __gshared Pid next;
+        auto keeps = new Thread({
+            wait(held);
+            next = spawnProcess([path ~ "/current/bin/other", "wait"]);
+        });
+        keeps.start();
+        st = stays(path, LAST, 1, 3, asked.asked);
+        keeps.join();
+        scope (exit) {
+            if (next !is null && !tryWait(next).terminated) {
+                kill(next);
+                wait(next);
+            }
+        }
+        check(st.forced == 1 && st.stayed && next !is null && st.pid == next.processID,
+            "it is ended for sure, and what is started once it is gone stayed: " ~ st.why);
+
+        // 「[Fable 5.2] Beside one that stays, one asked to end has the same time, and no more.」
+        auto beside = spawnProcess([path ~ "/" ~ NEXT ~ "/bin/other", "hold"]);
+        Thread.sleep(500.msecs);
+        asked = endBefore(path, LAST);
+        st = stays(path, LAST, 1, 3, asked.asked);
+        check(st.stayed && st.forced == 1 && wait(beside) != 0, "beside one that stays, it is ended for sure too");
+
+        // 「[Fable 5.2] One that ends as asked is ended by nobody.」
+        auto ends = spawnProcess([path ~ "/" ~ NEXT ~ "/bin/other", "wait"]);
+        Thread.sleep(500.msecs);
+        asked = endBefore(path, LAST);
+        st = stays(path, LAST, 1, 3, asked.asked);
+        wait(ends);
+        check(st.stayed && st.forced == 0 && asked.asked.length == 1, "one that ends as asked is ended by nobody");
+    }
 
     // "and for Mycelia to be able to target a secondary branch for following besides main"
     // 「[Opus 5.5] A branch is asked on its own release; of two, the head written last wins.」

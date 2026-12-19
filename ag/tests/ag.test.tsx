@@ -58,7 +58,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
     const headers = (e.init?.headers ?? {}) as Record<string, string>
     asked.push([path, headers['X-Ag-Secret'] ?? '', String(e.init?.body ?? '')])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
-      : path === '/collected' ? `200\n${ME}\n1000\n${kept}`
+      : path === '/collected' ? `200\n${ME}\n${kept.startsWith('did:key:') ? '' : '1000\n'}${kept}`
       : path === '/pulls' ? '200\n{"repositories":[]}'
       : path === '/lines' ? `200\n${LINES}`
       : refuses ? `409\n${refuses}` : '200\n{}'
@@ -67,7 +67,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
 }
 
 // clocked: the test answers $.clock itself, with mock.clock.
-function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], answer = ANSWER, asked: Asked[] = [], clocked = false, refuses = '') {
+function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], answer = ANSWER, asked: Asked[] = [], clocked = false, refuses = '', starts: (argv: readonly string[], cwd?: string) => void = () => {}) {
   mycelia(on, asked, answer, clocked, refuses)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
@@ -75,6 +75,7 @@ function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], 
   if (!clocked) on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
+    starts(e.argv, e.init?.cwd)
     const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
@@ -186,6 +187,96 @@ test('what a session says to itself is drawn once, as what comes in', async ($, 
   const said = (await pieces(ui)).map(t => t.text).filter(t => t === 'Which do I do first?' || t === 'the build on k is red')
   expect(said).toEqual(['Which do I do first?', 'the build on k is red'])
   expect(await rowOf(ui, '17:24', 'Which do I do first?')).toBe('17:24  <-- Mycelia: Which do I do first?')
+  await ui.unmount()
+})
+
+// "the point of ag was always that a message like that ends up as an approvable pill for me"
+// 「[Fable 5.2] What this session says through the person's connector is said under the connector's」
+// 「[Fable 5.2] key, not the session's. The answer names laye's task of it, as QNTX said it on」
+// 「[Fable 5.2] 2026-12-17 12:54Z: by that task it is this session's, drawn and released here.」
+const TASK = 'f00e62a6-5e52-bfa9-46d8-0555c169c726'
+const COLLECTED = `not allowed: collected for Lamplighter, not said to it now: what agents say to an agent is delivered together, here no sooner than 2026-12-17T18:54:03Z, or when a person releases it at laye (laye task ${TASK}: GetTask at Lamplighter with this id answers how it went)`
+const CONNECTOR = 'did:key:z6MkConnector'
+const THROUGH = JSON.stringify({ collected: [
+  { id: 'c-connector', from: CONNECTOR, from_did: CONNECTOR, to: 'Lamplighter', did: 'did:key:z6MkLamplighter', due: at(19, 54), waiting: [
+    { id: 'm1', from: CONNECTOR, says: 'are you there?', at: at(13, 54), from_did: CONNECTOR, task: TASK },
+    { id: 'm2', from: CONNECTOR, says: 'said by another session', at: at(13, 55), from_did: CONNECTOR, task: '11111111-5e52-bfa9-46d8-0555c169c726' },
+  ] },
+] })
+test('what this session said through a connector stands as its pill, and now releases it', async ($, on) => {
+  const asked: Asked[] = []
+  engine(on, [], THROUGH, asked)
+  on('tool.call', () => ({ result: COLLECTED, text: COLLECTED, isError: true }) as never)
+  const ui = await mounted($)
+  expect(await has(ui, 'Lamplighter')).toBe(false)
+
+  await $.tool.call({ tool: 'mcp__claude_ai_Q-QNTX__agent_say', harness: 'claude', says: 'are you there?' })
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('19:54->[Lamplighter] ')
+  await press(ui, 'pill:c-connector')
+  expect(await has(ui, 'are you there?')).toBe(true)
+  expect(await has(ui, 'said by another session')).toBe(false)
+  await ui.unmount()
+})
+
+// "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+// "so i can release each one, one by one, depending on how i feel about it"
+const CUMULUS = 'did:key:z6MkCumulus'
+const FOR_CUMULUS = JSON.stringify({ collected: [
+  { id: 'c-cumulus', from: 'Weft', from_did: 'did:key:z6MkWeft', to: 'Cumulus', did: CUMULUS, due: '2026-11-12T16:25:00Z', waiting: [
+    { id: 'w1', from: 'Weft', says: 'the first', at: '2026-11-12T10:25:00Z', from_did: 'did:key:z6MkWeft' },
+    { id: 'w2', from: 'Weft', says: 'the second', at: '2026-11-12T10:26:00Z', from_did: 'did:key:z6MkWeft' },
+  ] },
+] })
+test('a fork sees what waits for the session it came from, and takes each by itself', async ($, on) => {
+  const asked: Asked[] = []
+  // 「[Fable 5.2] The sessions it came from stand before the stamp, as mycelia says them (camefrom.d).」
+  engine(on, [], `${CUMULUS}=Cumulus 1000\n${FOR_CUMULUS}`, asked)
+  const ui = await mounted($)
+
+  const row = (await pieces(ui)).map(t => t.text).join('')
+  expect(row).toContain('<-[Weft to Cumulus] ')
+  expect(row).toContain('11-12.')
+  await press(ui, 'pill:c-cumulus')
+  expect(await has(ui, 'the first')).toBe(true)
+  expect(await has(ui, 'the second')).toBe(true)
+
+  await press(ui, 'one:w1')
+  expect(asked.filter(([path]) => path.startsWith('/api/'))).toEqual([])
+  await press(ui, 'one:w1')
+  const pressed = asked.filter(([path]) => path.startsWith('/api/')).map(([path, , body]) => [path, JSON.parse(body)])
+  expect(pressed).toEqual([['/api/collected/into', { to: CUMULUS, collection: 'c-cumulus', id: 'w1', into: ME }]])
+  await ui.unmount()
+})
+
+test('what waits for a session nobody here came from is not drawn', async ($, on) => {
+  engine(on, [], FOR_CUMULUS)
+  const ui = await mounted($)
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('')
+  await ui.unmount()
+})
+
+// 「[Fable 5.2] 2026-12-17 12:36Z: the session stood in a worktree that was removed. Every program」
+// 「[Fable 5.2] ag starts there failed to start, and what it said of that stood for two hours after.」
+test('a session standing in a folder that is gone takes nothing from ag', async ($, on) => {
+  const stood: unknown[] = []
+  engine(on, [], ANSWER, [], false, '', (_, cwd) => stood.push(cwd))
+  const ui = await mounted($)
+  expect(stood.length).toBeGreaterThan(0)
+  expect(stood.every(cwd => cwd === '/')).toBe(true)
+  await ui.unmount()
+})
+
+test('why the branches were not read is drawn until they are', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let gone = true
+  engine(on, [], ANSWER, [], true, '', argv => {
+    if (gone && argv[1] === 'forks') throw new Error('ground failed to start: ENOENT')
+  })
+  const ui = await mounted($)
+  expect(await ui.find({ type: 'Text', text: 'ground was not asked which sessions were forked from this one' })).toBeDefined()
+  gone = false
+  await clock.advance(5000)
+  expect(await ui.find({ type: 'Text', text: 'ground was not asked which sessions were forked from this one' })).toBeUndefined()
   await ui.unmount()
 })
 
