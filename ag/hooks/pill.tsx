@@ -45,6 +45,14 @@ export type Given = {
   open: (p: Pull) => unknown
 }
 
+// 「[Opus 5.5] Whether a press on an approval is not answered yet.」
+export const underWay = (d: { said: Decided['said'] }) => d.said === 'approving' || d.said === 'denying'
+// 「[Opus 5.5] A moment as this clock reads it: HH:MM.」
+export function hourOf(at: number): string {
+  const d = new Date(at)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 // How long an armed press waits for its second (elements ARMED_FOR_MS).
 export const ARMED_FOR_MS = 5000
 // What an armed press wears: green sends, red cannot be undone.
@@ -226,10 +234,15 @@ export function pills(given: Given): Drawn {
   // 「[Opus 5.5] search still listed a pull request merged from here.」
   const answered = given.decided
   const waiting = given.lines.filter(l => l.way === 'approve' && !answered.some(d => d.line.id === l.id))
-  const approvals = [...waiting.map(line => ({ line, said: undefined as Decided['said'] | undefined })), ...answered.map(d => ({ line: d.line, said: d.said }))]
-  for (const { line, said } of approvals.sort((a, b) => arrived(b.line) - arrived(a.line))) {
+  const approvals = [...waiting.map(line => ({ line, said: undefined as Decided['said'] | undefined, at: 0 })), ...answered.map(d => ({ line: d.line, said: d.said, at: d.at }))]
+  for (const { line, said, at } of approvals.sort((a, b) => arrived(b.line) - arrived(a.line))) {
     if (said) {
-      rows.push([{ text: said.padEnd(16), dim: true }, gap(2), { text: line.says, dim: true, rest: true }])
+      // 「[Opus 5.5] Under way, how long it has been; answered, when. laye answers a reach approved」
+      // 「[Opus 5.5] only once the node has it written, so approved says that it is.」
+      const going = underWay({ said })
+      const text = `${said} ${going ? `${Math.max(0, Math.round((now - at) / 1000))}s` : hourOf(at)}`
+      const worn: Partial<Piece> = going ? { bold: true } : { dim: true }
+      rows.push([{ text: text.padEnd(16), ...worn }, gap(2), { text: line.says, ...worn, rest: true }])
       continue
     }
     rows.push([

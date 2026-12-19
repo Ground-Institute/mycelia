@@ -47,6 +47,9 @@ type Asked = [string, string, string]
 // This clock while the tests run: the day of what is kept, at 15:00.
 const NOW = new Date(2026, 10, 14, 15, 0).getTime()
 
+// 「[Opus 5.5] What a press meets in place of mycelia: why the fetch failed, or undefined where mycelia has it.」
+let meets: () => string | undefined = () => undefined
+
 // refuses: what mycelia answers a press with, in place of doing it.
 function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], kept = KEPT, clocked = false, refuses = '') {
   if (!clocked) on('clock.now', () => ({ value: NOW }))
@@ -55,6 +58,8 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
   on('fs.read', () => ({ value: '' }))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://mycelia', '')
+    const failed = path === '/api/collected/release' ? meets() : undefined
+    if (failed !== undefined) return { deny: failed }
     const headers = (e.init?.headers ?? {}) as Record<string, string>
     asked.push([path, headers['X-Ag-Secret'] ?? '', String(e.init?.body ?? '')])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
@@ -692,10 +697,48 @@ test('an approval is the thing itself: approve twice approves it, deny twice den
   expect(asked).toContainEqual(['/api/collected/release', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"r1"}'])
   // "you would think it would be more usefull if that approval also lingered, for like 30min"
   // 「[Opus 5.5] Approved here, it stands on, saying so, though the node no longer holds it.」
-  expect(await has(ui, 'approved        ')).toBe(true)
+  expect(await has(ui, 'approved 15:00  ')).toBe(true)
   await press(ui, 'deny:k1')
   await press(ui, 'deny:k1')
   expect(asked).toContainEqual(['/api/collected/cancel', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"k1"}'])
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] One approval waiting, as mycelia keeps it.」
+const ONE_TO_APPROVE = JSON.stringify({ collected: [{ id: 'c-ramen', from: 'ramen', from_did: 'did:key:z6MkRamen', to: 'ramen', did: 'did:key:z6MkRamen', due: '', waiting: [
+  { id: 'r1', from: 'ramen', says: 'admit the key of ramen', at: at(9, 40), from_did: 'did:key:z6MkRamen', admit: {} },
+] }] })
+
+test('a refused approval has its presses back', async ($, on) => {
+  engine(on, [], ONE_TO_APPROVE, [], false, refusal('it was not done on kapteyn', ''))
+  const ui = await mounted($)
+  await press(ui, 'approve:r1')
+  await press(ui, 'approve:r1')
+  expect(await ui.find({ type: 'Text', text: 'it was not done on kapteyn' })).toBeTruthy()
+  expect((await pieces(ui)).some(t => t.text.startsWith('approv'))).toBe(false)
+  expect(await has(ui, '[deny]')).toBe(true)
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] mycelia putting its own new version in its place refuses for a moment: the press is made all the same.」
+test('a press while nobody listens at the socket is asked again, and made', async ($, on) => {
+  const asked: Asked[] = []
+  let refusals = 0
+  on('clock.sleep', () => ({ value: undefined }))
+  meets = () => {
+    if (refusals === 2) return undefined
+    refusals++
+    return 'ECONNREFUSED: Was there a typo in the url or port?'
+  }
+  engine(on, [], ANSWER, asked)
+  const ui = await mounted($)
+  await press(ui, `pill:${IN}`)
+  await press(ui, `now:${IN}`)
+  await press(ui, `now:${IN}`)
+  meets = () => undefined
+  expect(refusals).toBe(2)
+  expect(asked.filter(a => a[0] === '/api/collected/release').length).toBe(1)
+  expect(await ui.find({ type: 'Text', text: 'was not reached' })).toBeFalsy()
   await ui.unmount()
 })
 
