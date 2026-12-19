@@ -86,6 +86,55 @@ string paxPath(const(char)[] records) {
     return null;
 }
 
+// "no, nothing matters in comparison to healhy k, to k up"
+//
+// 「[Opus 5.5] What mycelia writes of a tree goes to the disk in pieces, and after each the disk is」
+// 「[Opus 5.5] left to others for as long as the piece took. Written at once, the kernel kept it and」
+// 「[Opus 5.5] wrote it in one go: on 2026-12-19 a tree put 130 MB on k's disk within ten seconds, a」
+// 「[Opus 5.5] commit of k's node took 29 s in it, and k answered nobody at 01:57:12.」
+struct Pieces {
+    enum PIECE = 4 << 20;
+    private size_t owed;
+
+    import std.stdio : File;
+
+    // 「[Opus 5.5] `n` bytes more were written to `f`.」
+    void wrote(ref File f, size_t n) {
+        import core.thread : Thread;
+        import core.time : MonoTime;
+        owed += n;
+        if (owed < PIECE) return;
+        owed = 0;
+        auto began = MonoTime.currTime;
+        toDisk(f);
+        Thread.sleep(MonoTime.currTime - began);
+    }
+
+    // 「[Opus 5.5] `f` is whole and will be closed: what is left of it starts on its way.」
+    void ends(ref File f) {
+        f.flush();
+        version (linux) sync_file_range(f.fileno, 0, 0, SYNC_FILE_RANGE_WRITE);
+    }
+
+    private static void toDisk(ref File f) {
+        f.flush();
+        version (linux)
+            sync_file_range(f.fileno, 0, 0,
+                SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
+        else {
+            import core.sys.posix.unistd : fsync;
+            fsync(f.fileno);
+        }
+    }
+}
+
+version (linux) private {
+    extern (C) int sync_file_range(int fd, long offset, long nbytes, uint flags) nothrow @nogc;
+    enum SYNC_FILE_RANGE_WAIT_BEFORE = 1;
+    enum SYNC_FILE_RANGE_WRITE = 2;
+    enum SYNC_FILE_RANGE_WAIT_AFTER = 4;
+}
+
 // 「[Fable 5.2] Opens the tree `archive` into the folder `into`, which is made and must not be」
 // 「[Fable 5.2] there. Null where the whole tree stands in it; else why not, in words, and」
 // 「[Fable 5.2] what was written of it is the caller's to take away.」
@@ -123,6 +172,7 @@ string unpack(string archive, string into) {
         ubyte[65_536] buf = void;
         string longName;
         size_t entries;
+        Pieces pieces;
         while (true) {
             if (!whole(header[])) return entries ? "the tree is cut off: " ~ said() : "it is no tree: " ~ said();
             bool empty = true;
@@ -172,8 +222,10 @@ string unpack(string archive, string into) {
                     auto n = left < buf.length ? cast(size_t) left : buf.length;
                     if (!whole(buf[0 .. n])) return "the tree is cut off in " ~ name ~ ": " ~ said();
                     f.rawWrite(buf[0 .. n]);
+                    pieces.wrote(f, n);
                     left -= n;
                 }
+                pieces.ends(f);
                 f.close();
                 setAttributes(to_, mode ? mode : octal!644);
                 auto pad = cast(size_t)(padded - size);
