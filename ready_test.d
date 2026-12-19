@@ -37,3 +37,12 @@ static assert(says(a(Unread.battery | Unread.charger, true, false)) == Says("i a
 static assert(says(a(Unread.battery | Unread.charger, true, true)) == Says("I am ready for work"));
 // 「[Opus 5.5] Not read yet, it says nothing.」
 static assert(says(Machine()) == Says());
+// "i am overloaded"
+private Machine tight(bool connected) {
+    Machine m = a(SERVER, connected, false);
+    m.tight.overloaded = true;
+    return m;
+}
+static assert(says(tight(true)) == Says("i am overloaded", "work stands still for memory"));
+static assert(says(tight(true), null, "mycelia puts K").says == "i am overloaded");
+static assert(says(tight(false)) == Says("i am overloaded", "work stands still for memory; i am disconnected"));

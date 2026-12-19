@@ -6,8 +6,9 @@ module ready;
 // "i am not ready for work"
 // "i am disconnected"
 // "i am low on battery"
+// "i am overloaded"
 //
-// 「[Opus 5.5] mycelia knows what its machine has and what it does, and says one of the three. Who」
+// 「[Opus 5.5] mycelia knows what its machine has and what it does, and says one of the four. Who」
 // 「[Opus 5.5] hands out work reads that, and works nothing out from the numbers itself.」
 
 import machine : Machine, Unread;
@@ -15,6 +16,7 @@ import machine : Machine, Unread;
 enum READY = "I am ready for work";
 enum WORKING = "i am working";
 enum NOT_READY = "i am not ready for work";
+enum OVERLOADED = "i am overloaded";
 
 struct Says {
     string says;
@@ -36,6 +38,9 @@ Says saysOf(ref const Machine m, string held, string work) {
     // 「[Opus 5.5] Where the kernel says when the person last touched it, as a Mac's does. k's and t's」
     // 「[Opus 5.5] say none: nobody sits at them to be in the way of.」
     if (!(m.unread & (Unread.away | Unread.idle)) && !m.locked) add("its person is using it");
+    // "i am overloaded"
+    // 「[Opus 5.5] Said before anything else: it asks for less, where the others ask to wait.」
+    if (m.tight.overloaded) return Says(OVERLOADED, "work stands still for memory" ~ (why.length ? "; " ~ why : ""));
     if (why.length) return Says(NOT_READY, why);
     if (work.length) return Says(WORKING, work);
     return Says(READY);
