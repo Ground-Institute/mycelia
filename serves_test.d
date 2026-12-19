@@ -86,6 +86,27 @@ extern (C) int main() {
         // "i would want to have longer healthy time between deploys on k, namely not the 5m of healthy but like 9m."
         assert(all[1].healthyFor == 540 && all[0].healthyFor == 0);
 
+        // "It defaults to 5% when not set."
+        // 「[Opus 5.5] max_steal is mycelia's own to say, for the machine: another's is refused, not passed over.」
+        assert(mine.maxSteal == 5, "not said, it is 5%");
+        put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  service mycelia {\n    max_steal: \"12%\"\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made, why.why);
+        assert(f.serves && mine.maxSteal == 12 && mine.follows == ["main"]);
+        put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  service mycelia {\n    max_steal: 0%\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made && mine.maxSteal == 0, "0% is said, and is not the default");
+        put("e.pbt", "project {\n  origin: \"o/other\"\n  service x {\n    path: \"/x\"\n    max_steal: \"9%\"\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(all is null && why.made && same(why.why, "max_steal is said by mycelia's own service, for the machine"), why.why);
+        assert(same(why.raw, "x"), why.raw);
+        why.release();
+        why = SacredError.init;
+        drop("e.pbt");
+        put("c.pbt", "project {\n  origin: \"Ground-Institute/mycelia\"\n  serve {\n  }\n}\n");
+        all = entriesIn(dir.ptr, f, mine, why);
+        assert(!why.made && mine.maxSteal == 5, "a serve has none to say");
+
         // 「[Opus 5.5] A requirement that says no health: ran is what stayed running.」
         put("s.pbt", "project {\n  origin: \"o/thing\"\n  service layedev {\n    path: \"/a\"\n  }\n"
             ~ "  service T {\n    path: \"/b\"\n    requires {\n      service_ran_hash layedev {\n      }\n    }\n  }\n}\n");

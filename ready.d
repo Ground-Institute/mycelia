@@ -26,8 +26,9 @@ struct Says {
 
 // 「[Opus 5.5] What machine `m` says. `held` is why its services hold work back (room.d heldBy), null」
 // 「[Opus 5.5] where they do not; `work` is what mycelia does on it now, null where nothing. Nothing is」
-// 「[Opus 5.5] said of a machine not read yet.」
-Says saysOf(ref const Machine m, string held, string work) {
+// 「[Opus 5.5] said of a machine not read yet. `stolen` is why its hypervisor keeps too much of its time」
+// 「[Opus 5.5] from it (puts.d timeStolen), null where it does not.」
+Says saysOf(ref const Machine m, string held, string work, string stolen = null) {
     import backlog : lowWithoutCharger;
     if (m.at == 0) return Says();
     string why = held;
@@ -40,7 +41,9 @@ Says saysOf(ref const Machine m, string held, string work) {
     if (!(m.unread & (Unread.away | Unread.idle)) && !m.locked) add("its person is using it");
     // "i am overloaded"
     // 「[Opus 5.5] Said before anything else: it asks for less, where the others ask to wait.」
-    if (m.tight.overloaded) return Says(OVERLOADED, "work stands still for memory" ~ (why.length ? "; " ~ why : ""));
+    string over = m.tight.overloaded ? "work stands still for memory" : null;
+    if (stolen.length) over = over.length ? over ~ "; " ~ stolen : stolen;
+    if (over.length) return Says(OVERLOADED, over ~ (why.length ? "; " ~ why : ""));
     if (why.length) return Says(NOT_READY, why);
     if (work.length) return Says(WORKING, work);
     return Says(READY);

@@ -161,6 +161,35 @@ double stolenOf(ulong stolenBefore, ulong ticksBefore, ulong stolenAfter, ulong 
     return cast(double)(stolenAfter - stolenBefore) / (ticksAfter - ticksBefore);
 }
 
+// "If steal is occurring, Mycelia prefers not to deploy."
+// 「[Opus 5.5] Whether it is occurring is said over the last STEAL_OVER seconds: one reading is over」
+// 「[Opus 5.5] the few since the one before, and over less after a press.」
+enum STEAL_OVER = 60;
+
+// 「[Opus 5.5] The ticks as they were read over those seconds, oldest first, STEAL_APART apart at least.」
+struct StealReads {
+    enum STEAL_APART = 4;
+    private static struct Read {
+        double at = 0;
+        ulong stolen, ticks;
+    }
+    private Read[STEAL_OVER / STEAL_APART + 2] reads;
+    private size_t count;
+
+    // 「[Opus 5.5] The part stolen since the oldest of them, with what was read at `at`. No part」
+    // 「[Opus 5.5] from the first, or from ticks that stand lower than they did: they are read anew.」
+    double read(double at, ulong stolen, ulong ticks) {
+        if (count > 0 && (stolen < reads[count - 1].stolen || ticks < reads[count - 1].ticks)) count = 0;
+        while (count > 1 && (count == reads.length || at - reads[1].at >= STEAL_OVER)) {
+            foreach (i; 1 .. count) reads[i - 1] = reads[i];
+            count--;
+        }
+        auto part = count > 0 ? stolenOf(reads[0].stolen, reads[0].ticks, stolen, ticks) : NO_RATE;
+        if (count == 0 || at - reads[count - 1].at >= STEAL_APART) reads[count++] = Read(at, stolen, ticks);
+        return part;
+    }
+}
+
 // 「[Fable 5.2] The part of `seconds` a counter of microseconds waited moved over. No part when」
 // 「[Fable 5.2] no time passed, or the counter stands lower than it did.」
 double waitingOf(ulong before, ulong after, double seconds) {
@@ -312,6 +341,28 @@ private __gshared MachineRead last;
 private __gshared uint lastUnread;
 private __gshared double lastSeconds;
 private __gshared bool hadLast;
+private __gshared StealReads stealReads;
+private __gshared double stealLast = double.nan;
+
+// 「[Opus 5.5] The part of the machine's time stolen lately, 0 to 1. NO_RATE where its kernel keeps」
+// 「[Opus 5.5] none, and no number before there are two readings to say it from.」
+double stealLately() {
+    return stealLast;
+}
+
+// 「[Opus 5.5] Steal lately after one reading, from what it was. A kernel that keeps no steal says」
+// 「[Opus 5.5] NO_RATE. A reading in which the kernel's ticks were not read leaves the readings」
+// 「[Opus 5.5] before it, and what they said, as they were: the counters count on since boot, so」
+// 「[Opus 5.5] the next reading says the minute it missed with them.」
+double stealAfter(ref StealReads reads, double was, uint unread, double at, ulong stolen, ulong ticks) {
+    if (unread & Unread.cpu) return was;
+    if (unread & Unread.steal) {
+        reads = StealReads.init;
+        return NO_RATE;
+    }
+    auto part = reads.read(at, stolen, ticks);
+    return part == NO_RATE ? double.nan : part;
+}
 
 // 「[Fable 5.2] What the machine had at the last beat. `at` is 0 before the first.」
 Machine machineNow() {
@@ -365,6 +416,7 @@ void beat(const(char)[] home, long now) {
             next.unread |= Unread.diskFree;
         }
     }
+    stealLast = stealAfter(stealReads, stealLast, unread, seconds, got.cpuStolen, got.cpuBusy + got.cpuIdle);
     processesBeat(now);
     held = next;
     last = got;

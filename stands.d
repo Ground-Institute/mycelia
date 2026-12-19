@@ -83,7 +83,8 @@ const(char)[] commitUnder(const(char)[] root, const(char)[] exe) {
 // 「[Fable 5.2] that stood before, where one did.」
 // 「[Opus 5.5] A commit is put only where `allowed` says so, when there is one: why it is not is said.」
 Outcome putTree(const Where where, const(char)[] origin, string path, long pull = 0, int letBe = 0,
-                const(char)[] branch = "main", string delegate(string commit) allowed = null, int healthyFor = 0) {
+                const(char)[] branch = "main", string delegate(string commit) allowed = null, int healthyFor = 0,
+                string stolen = null) {
     import http : httpGetToFile;
     import std.conv : to;
     import std.file : dirEntries, exists, isDir, mkdirRecurse, read, remove, rename, rmdirRecurse, SpanMode, symlink;
@@ -179,6 +180,14 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
                 ~ " s, and is let be until it has for " ~ healthyFor.to!string ~ " s";
             return o;
         }
+    }
+    // "If steal is occurring, Mycelia prefers not to deploy."
+    // 「[Opus 5.5] `stolen` is why, where it is (puts.d stolenOver). Starting a commit costs the time」
+    // 「[Opus 5.5] the machine is short of. Where nothing stands it is put: there is nothing to let be.」
+    if (stolen.length && stood.length) {
+        o.came = Came.held;
+        o.why = stolen;
+        return o;
     }
 
     auto archive = buildPath(path, ".next.tar.gz");

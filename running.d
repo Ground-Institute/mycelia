@@ -113,11 +113,11 @@ private __gshared {
 // 「[Opus 5.5] What the machine has now, as the socket answers it.」
 private string readingNow() {
     import machine : machineNow, saidInto;
-    import puts : puttingNow, servicesHold;
+    import puts : puttingNow, servicesHold, timeStolen;
     import ready : saysOf;
     char[1024] text = void;
     auto has = machineNow();
-    auto now = saysOf(has, servicesHold(), puttingNow() ? "mycelia asks what to put, and puts it" : null);
+    auto now = saysOf(has, servicesHold(), puttingNow() ? "mycelia asks what to put, and puts it" : null, timeStolen());
     return readingJson(text[0 .. saidInto(has, text[])], now.says, now.why);
 }
 
@@ -161,11 +161,12 @@ bool asking() { return going; }
 void pass(long now) {
     import camefrom : runningHere;
     import machine : machineNow;
+    import puts : timeStolen;
     if (endpoints_.length == 0 || going) return;
     // "i am overloaded"
     // 「[Opus 5.5] That does not wait for its turn: k stopped answering 35 s after gaze's model was」
     // 「[Opus 5.5] started on it (2026-12-19 00:34:58).」
-    auto overloaded = machineNow().tight.overloaded;
+    auto overloaded = machineNow().tight.overloaded || timeStolen().length > 0;
     if (now - last < EVERY && overloaded == saidOverloaded) return;
     saidOverloaded = overloaded;
     last = now;

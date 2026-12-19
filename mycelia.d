@@ -1308,8 +1308,10 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // "Sure we keep that beat"
         // 「[Fable 5.2] The machine is read once a pass, and what it has is held (machine.d).」
         {
-            import machine : beat;
+            import machine : beat, stealLately;
+            import puts : stealSaid;
             beat(home, now);
+            stealSaid(stealLately());
         }
         // "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog"
         // 「[Fable 5.2] Asked of what was just read: whether this machine carries work now (backlog.d).」
