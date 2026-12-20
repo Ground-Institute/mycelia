@@ -8,6 +8,7 @@ import { from, pass, type SacredError } from './sacred-error'
 import { heldOf, toItsEnd } from './end'
 import { GROUND, groundPressed } from './ground'
 import { rowsOf } from './lines'
+import { behindArgv, behindOf, skyPill } from './sky'
 import { heightOf } from './band'
 import { cancelArgv, keyOf, mergeArgv, moveArgv, onItArgv, pullsArgv, pullsOf, readyArgv, sessionPulls } from './pulls'
 
@@ -425,6 +426,23 @@ async function askLines($: EngineInterface, sessionId: string) {
   }
 }
 
+// "it is a state change"
+// "it is not an error like other sessions tried to make it"
+// "where we exhaust the entire sentry budget in a second"
+// 「[Opus 5.5] How far behind sky is, asked of ground and drawn. What it last said stands while it」
+// 「[Opus 5.5] does not say, with why beside it; none of it is told to Sentry.」
+async function askBehind($: EngineInterface) {
+  try {
+    const r = await ran($, behindArgv(), { timeoutMs: 10000 })
+    if (r.exitCode !== 0) throw new Error((r.stderr || r.stdout).trim() || `it exited ${r.exitCode}`)
+    const now = behindOf(r.stdout)
+    await update($, behind, () => now)
+  } catch (unsaid) {
+    const why = `ground did not say how far behind sky is: ${unsaid instanceof Error ? unsaid.message : String(unsaid)}`
+    await update($, behind, was => ({ days: was?.days ?? 0, why }))
+  }
+}
+
 // 「[Opus 5.5] A list not asked stood as a press refused: red over the approval it had nothing to do」
 // 「[Opus 5.5] with, until the next press (2026-12-19).」
 async function notListed($: EngineInterface, why: string) {
@@ -485,6 +503,10 @@ const landed = atom({ plugin: 'ag', key: 'landed' } as const, null)
 const decided = atom({ plugin: 'ag', key: 'decided' } as const, null)
 // 「[Opus 5.5] This session's line, kept for the pane ⏚ opens.」
 const lined = atom({ plugin: 'ag', key: 'lined' } as const, null)
+// "think of one ] as a day"
+// 「[Opus 5.5] How far behind sky is, as ground last said it.」
+const behind = atom({ plugin: 'ag', key: 'behind' } as const, null)
+const BEHIND_EVERY_MS = 60 * 1000
 // 「[Opus 5.5] Provenance draws the lines again at most once a minute (scening.go sceneFresh).」
 const LINES_EVERY_MS = 60 * 1000
 const HALF_AN_HOUR_MS = 30 * 60 * 1000
@@ -596,6 +618,7 @@ async function drawn($: EngineInterface, sessionId: string) {
     decided: ((await read($, decided)) ?? []).filter(k => at - k.at < HALF_AN_HOUR_MS),
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
+    sky: skyPill(await read($, behind)),
   })
 }
 
@@ -621,6 +644,8 @@ export const register: Register = on => {
     await askPulls($, sessionId)
     $.clock.every(PULLS_EVERY_MS, () => askPulls($, sessionId))
     $.clock.every(1000, () => moved($, sessionId))
+    await askBehind($)
+    $.clock.every(BEHIND_EVERY_MS, () => askBehind($))
     // 「[Opus 5.5] While the pane ⏚ opens is open, the lines are asked again as Provenance redraws them.」
     $.clock.every(LINES_EVERY_MS, async () => ((await read($, view))?.ground ? askLines($, sessionId) : undefined))
     return started
@@ -682,10 +707,11 @@ export const register: Register = on => {
     // 「[Opus 5.5] ⏚ is always drawn, so the band is, whatever else waits or went wrong.」
     const { Box, Text, Client, Input, Button } = $.ui.resolve(e)
     bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
+    const days = await read($, behind)
     const band = await drawn($, sessionId)
     // 「[Opus 5.5] Taller than its room, and holding something new: its window goes to its end, where the row of pills is (end.ts).」
     const seen = (await read($, view)) ?? {}
-    const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (why === null ? 0 : 1) + (late === null ? 0 : 1)
+    const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (why === null ? 0 : 1) + (late === null ? 0 : 1) + (days?.why === undefined ? 0 : 1)
     toItsEnd($, e.requestId, heldOf(seen.open, seen.editing, high), high, (e.props as { maxRows?: number }).maxRows ?? high, failure => errored($, failure, sessionId))
     // "i tried, not seeing it"
     // 「[Opus 5.5] ⏚ is the engine's own plain Button, beside the band's last line: a Client's click is」
@@ -709,6 +735,7 @@ export const register: Register = on => {
         {now !== null && !now.ok && now.over ? <Text backgroundColor="red" color="white" bold>{` ${now.text.split('\n')[0]} `}</Text> : null}
         {now !== null && !now.ok && now.over && now.text.includes('\n') ? <Text color="red">{now.text.split('\n').slice(1).join('\n')}</Text> : null}
         {late === null ? null : <Text color="red">{`${hourOf(late.at)} the pull requests were not listed, and are asked for again: ${late.why}`}</Text>}
+        {days?.why === undefined ? null : <Text color="red">{days.why}</Text>}
         {why === null ? null : <Text color="red">{why}</Text>}
         {/* 「[Fable 5.2] Edited, a collection is two columns: who, the time and its +- on the left, the words in their fields on the right, over the row of pills.」 */}
         {band.over > 0 ? <Client key="over" module="./band.tsx" props={{ rows: band.rows.slice(0, band.over) }} /> : null}

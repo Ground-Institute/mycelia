@@ -24,7 +24,7 @@ const PULLS: Pull[] = [
   pull(46, 'a draft', { draft: true, base: 'b47' }),
 ]
 
-type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean; decided?: Decided[] }
+type Has = { lines?: Line[]; view?: View; pulls?: Pull[]; forks?: boolean; decided?: Decided[]; sky?: string }
 function band(has: Has) {
   const nothing = () => undefined
   return pills({
@@ -43,6 +43,7 @@ function band(has: Has) {
     decided: has.decided ?? [],
     pull: nothing,
     open: nothing,
+    sky: has.sky ?? '',
   })
 }
 
@@ -84,6 +85,8 @@ const SITUATIONS: Record<string, Has> = {
   'two things to approve': { lines: [approve('r1', "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen"), approve('k1', 'admit the key of ramen')] },
   'a session that branched from this one': { forks: true },
   'a repository beside a collection, in the one row': { lines: [IN], pulls: PULLS },
+  'sky behind by nine days: the last pill of the one row': { lines: [IN], pulls: PULLS, sky: '[SKY]]]]]]]]]' },
+  'sky behind by two days, and nothing else': { sky: '[SKY]]' },
   'a repository open, under the one row': { lines: [IN], pulls: PULLS, view: { open: 'repo:Ground-Institute/laye' } },
   'three messages in a collection: its +- and presses stay on the line over the pills': { lines: [IN, IN2, IN3, OUT], view: { open: 'c-in' } },
   'something to approve, and pills: the row stays last, next to the prompt': { lines: [approve('k1', 'admit the key of ramen'), IN, OUT] },

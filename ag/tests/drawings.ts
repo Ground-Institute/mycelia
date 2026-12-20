@@ -50,6 +50,12 @@ export const DRAWINGS = {
   'a repository beside a collection, in the one row': `
 15:40<-[Shiitake] [laye]
 `,
+  'sky behind by nine days: the last pill of the one row': `
+15:40<-[Shiitake] [laye] [SKY]]]]]]]]]
+`,
+  'sky behind by two days, and nothing else': `
+[SKY]]
+`,
   'a repository open, under the one row': `
   [merge] [cancel]  [██] #48 A wake in the person's night rolls over to their 08:00
   [MERGE] [cancel]  [▒█] #47 What is done to a Live Activity is told to Provenance
@@ -159,6 +165,12 @@ export const WORN = {
 `,
   'a repository beside a collection, in the one row': `
 
+`,
+  'sky behind by nine days: the last pill of the one row': `
+"[SKY]]]]]]]]]" #ff0000 - bold
+`,
+  'sky behind by two days, and nothing else': `
+"[SKY]]" #ff0000 - bold
 `,
   'a repository open, under the one row': `
 "█" green -

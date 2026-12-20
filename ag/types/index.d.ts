@@ -43,6 +43,9 @@ export type Said = { ok: boolean; text: string; lines: Line[]; over?: boolean }
 // id, and the name it holds, empty for none.
 export type Fork = { session: string; name: string; title: string; holds: boolean; running?: boolean }
 
+// 「[Opus 5.5] How many days of transcripts the node was not sent, as `ground behind` says it, or why ground did not say (hooks/sky.ts).」
+export type Behind = { days: number; why?: string }
+
 // This session's own name, and the sessions that branched from it.
 export type Forks = { name: string; here: boolean; forks: Fork[] }
 
@@ -88,6 +91,6 @@ export type Lined = { rows: LineRow[]; why?: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; unread: string | null; unlisted: Unlisted | null; sent: string[] | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
+    ag: { said: Said | null; refused: string | null; unread: string | null; unlisted: Unlisted | null; sent: string[] | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null; behind: Behind | null }
   }
 }
