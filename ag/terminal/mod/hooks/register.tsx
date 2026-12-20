@@ -31,6 +31,7 @@ const drawn = () => pills({
   decided: [],
   pull: () => undefined,
   open: () => undefined,
+  sky: '',
 })
 
 export const register: Register = on => {

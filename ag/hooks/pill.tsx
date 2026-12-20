@@ -43,6 +43,8 @@ export type Given = {
   // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
   pull: (what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull) => unknown
   open: (p: Pull) => unknown
+  // 「[Opus 5.5] What sky is behind with, as its pill says it; empty for nothing (sky.ts).」
+  sky: string
 }
 
 // 「[Opus 5.5] Whether a press on an approval is not answered yet.」
@@ -440,18 +442,22 @@ export function pills(given: Given): Drawn {
   const pillRow = (list: PillOf[]): Pick<Band, 'row' | 'held'> => {
     if (list.length === 0) return { row: null, held: [] }
     const row = list.flatMap(pill => {
+      if (!pill.holds) return [{ text: pill.title, ...pill.worn }, gap()]
       const open = view.open === pill.key
       // "and [mycelia] if everything is merged, should not look bright"
       // 「[Opus 5.5] A quiet pill is dim, and open, dim and inverse rather than bold.」
       return [once(`pill:${pill.key}`, pill.title, () => set(open ? {} : { open: pill.key }), pill.quiet ? { dim: true, inverse: open } : { bold: open, inverse: open }), gap()]
     })
-    return { row: row as PillRow, held: list.find(pill => pill.key === view.open)?.holds() ?? [] }
+    return { row: row as PillRow, held: list.find(pill => pill.key === view.open)?.holds?.() ?? [] }
   }
   const band: Band = {
     above,
     ...pillRow([
       ...all.map(c => ({ key: c.key, title: titleOf(c, now), holds: () => heldRows(collectionHeld(c)) })),
       ...repos.map(r => ({ key: `repo:${r.repo}`, title: `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, holds: () => repoHeld(r), quiet: r.pulls.every(({ pull }) => pull.landed) })),
+      // "12-08.01:08<-[Window to Vision] [SBVH] [SKY]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+      // "on the right side, so rightmost"
+      ...(given.sky ? [{ key: 'sky', title: given.sky, worn: { color: 'red', bold: true } }] : []),
     ]),
   }
 
@@ -461,7 +467,8 @@ export function pills(given: Given): Drawn {
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
-type PillOf = { key: string; title: string; holds: () => Piece[][]; quiet?: boolean }
+// 「[Opus 5.5] One that holds nothing is worn as it says, and is no press.」
+type PillOf = { key: string; title: string; holds?: () => Piece[][]; quiet?: boolean; worn?: Partial<Piece> }
 
 // 「[Fable 5.2] A time moved by months, RFC3339 in and out, the day of the month kept.」
 function monthed(at: string, months: number): string {

@@ -618,6 +618,7 @@ async function drawn($: EngineInterface, sessionId: string) {
     decided: ((await read($, decided)) ?? []).filter(k => at - k.at < HALF_AN_HOUR_MS),
     pull: (what, p) => onPull($, what, p, sessionId),
     open: p => openPull($, p, sessionId),
+    sky: skyPill(await read($, behind)),
   })
 }
 
@@ -705,11 +706,8 @@ export const register: Register = on => {
     const late = await read($, unlisted)
     // 「[Opus 5.5] ⏚ is always drawn, so the band is, whatever else waits or went wrong.」
     const { Box, Text, Client, Input, Button } = $.ui.resolve(e)
+    bandWidth = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
     const days = await read($, behind)
-    const sky = skyPill(days)
-    // 「[Opus 5.5] The pills have what SKY, and the space before and after it, leave them.」
-    const columns = (e.props as { bodyColumns?: number }).bodyColumns ?? 0
-    bandWidth = sky === '' || columns === 0 ? columns : Math.max(1, columns - sky.length - 2)
     const band = await drawn($, sessionId)
     // 「[Opus 5.5] Taller than its room, and holding something new: its window goes to its end, where the row of pills is (end.ts).」
     const seen = (await read($, view)) ?? {}
@@ -756,8 +754,6 @@ export const register: Register = on => {
         })}
         <Client key={band.fields.length > 0 ? 'row' : 'pills'} module="./band.tsx" props={{ rows: band.rows.slice(band.over) }} />
       </Box>
-        {/* "on the right side, so rightmost" */}
-        {sky === '' ? null : <Box flexShrink={0}><Text color="red" bold>{` ${sky} `}</Text></Box>}
         {/* "i want it to always be present rightmost side dim" */}
         <Button key={GROUND} plain dimColor={seen.ground !== true} onPress={ground}>⏚</Button>
       </Box>

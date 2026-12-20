@@ -817,7 +817,7 @@ test('nothing waiting draws ⏚ alone, dim', async ($, on) => {
 // "in RED"
 // "and less ] as it becomes less"
 // "think of one ] as a day"
-const skyOf = async (ui: Ui) => (await ui.findAll({ type: 'Text' })).filter(t => t.text.includes('[SKY'))
+const skyOf = async (ui: Ui) => (await pieces(ui)).filter(t => t.text.includes('[SKY'))
 const behindBy = (days: number) => `{"days":${days},"files":86,"bytes":2312983655,"oldest":1795115852}\n`
 test('sky behind by nine days is [SKY and nine ], red and bold', async ($, on) => {
   engine(on, [], '{"collected":[]}', [], false, '', undefined, () => behindBy(9))
