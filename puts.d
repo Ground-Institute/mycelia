@@ -339,7 +339,7 @@ string lineOf(const(char)[] origin, const(char)[] runs, const Outcome o, long pu
                 ~ "; it is not put, and what runs stays").idup;
         case Came.put:
             return (origin ~ ": " ~ o.head ~ " put in place of " ~ was ~ ", from " ~ releaseOf(pull, branch) ~ ": " ~ o.why).idup;
-        // 「[Opus 5.5] mycelia's own build is held by steal alone.」
+        // 「[Opus 5.5] mycelia's own build is held by steal and by memory alone.」
         case Came.held:
             return (origin ~ ": " ~ o.head ~ " is not put yet: " ~ o.why ~ "; what runs stays").idup;
         // 「[Fable 5.2] Said of trees (stands.d); mycelia's own build is not watched.」
@@ -534,6 +534,26 @@ void stealSaid(double part) @nogc nothrow {
     atomicStore(steal_, part);
 }
 
+// "right, but. then you would say, why not make Mycelia mem pressure aware"
+// 「[Opus 5.5] Whether the machine says work stands still for memory, as it was read last (ready.d).」
+private shared bool tight_;
+void memorySaid(bool overloaded) @nogc nothrow {
+    import core.atomic : atomicStore;
+    atomicStore(tight_, overloaded);
+}
+
+// 「[Opus 5.5] Why nothing is put now: work standing still for memory, and `stolen`. Null where neither.」
+string holdsOf(bool tight, string stolen) {
+    if (!tight) return stolen;
+    return stolen.length ? "work stands still for memory; " ~ stolen : "work stands still for memory";
+}
+
+// 「[Opus 5.5] What holds a put now, by the max_steal `most`.」
+private string heldNow(int most) {
+    import core.atomic : atomicLoad;
+    return holdsOf(atomicLoad(tight_), stolenOver(stealNow(), most));
+}
+
 // "It defaults to 5% when not set."
 // 「[Opus 5.5] The max_steal the machine's pbt said when it was read last.」
 private shared int maxSteal_ = () { import serves : MAX_STEAL; return MAX_STEAL; }();
@@ -722,7 +742,7 @@ private void round() {
             string passed;
             auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_, passed);
             // 「[Opus 5.5] A person who asked for it is not made to wait, as for the others.」
-            auto stolen = atomicExchange(&askedSelf_, false) ? null : stolenOver(stealNow(), mine.maxSteal);
+            auto stolen = atomicExchange(&askedSelf_, false) ? null : heldNow(mine.maxSteal);
             auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch, stolen);
             auto waited = pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFile()) : 0;
             if (pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
@@ -848,7 +868,7 @@ private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
         string passed;
         auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", passed);
         auto healthyFor = asked ? 0 : e.healthyFor;
-        auto stolen = asked ? null : stolenOver(stealNow(), maxSteal);
+        auto stolen = asked ? null : heldNow(maxSteal);
         auto o = putTree(where, origin, path, s.pull, letBe, branch, allowed, healthyFor, stolen);
         auto waited = s.pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFileAt(path)) : 0;
         if (s.pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {

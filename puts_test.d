@@ -86,3 +86,10 @@ static assert(lineOf("o/thing", "aaa", Outcome(Came.same, HEAD), 81)
     == "o/thing: what runs is the head of pull request 81 GitHub built, " ~ HEAD);
 static assert(lineOf("o/thing", "aaa", Outcome(Came.put, HEAD, "thing " ~ HEAD ~ " (x)"), 81)
     == "o/thing: " ~ HEAD ~ " put in place of aaa, from built-pull-81: thing " ~ HEAD ~ " (x)");
+
+// "right, but. then you would say, why not make Mycelia mem pressure aware"
+static assert(holdsOf(false, null) is null);
+static assert(holdsOf(false, "steal over the last minute is 9.0%, over max_steal, 5%") == "steal over the last minute is 9.0%, over max_steal, 5%");
+static assert(holdsOf(true, null) == "work stands still for memory");
+static assert(holdsOf(true, "steal over the last minute is 9.0%, over max_steal, 5%")
+    == "work stands still for memory; steal over the last minute is 9.0%, over max_steal, 5%");

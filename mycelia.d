@@ -1313,6 +1313,17 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             beat(home, now);
             stealSaid(stealLately());
         }
+        // "right, but. then you would say, why not make Mycelia mem pressure aware"
+        // 「[Opus 5.5] Where work stands still for memory, nothing is put, and what the machine names stands」
+        // 「[Opus 5.5] still (stills.d).」
+        {
+            import machine : machineNow;
+            import puts : memorySaid;
+            import stills : stillsPass = pass;
+            auto tight = machineNow().tight.overloaded;
+            memorySaid(tight);
+            stillsPass(tight, now);
+        }
         // "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog"
         // 「[Fable 5.2] Asked of what was just read: whether this machine carries work now (backlog.d).」
         {
