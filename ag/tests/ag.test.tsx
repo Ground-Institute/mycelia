@@ -72,7 +72,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
 }
 
 // clocked: the test answers $.clock itself, with mock.clock.
-function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], answer = ANSWER, asked: Asked[] = [], clocked = false, refuses = '', starts: (argv: readonly string[], cwd?: string) => void = () => {}) {
+function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], answer = ANSWER, asked: Asked[] = [], clocked = false, refuses = '', starts: (argv: readonly string[], cwd?: string) => void = () => {}, behind: () => string = () => '{"days":0,"files":0,"bytes":0,"oldest":0}\n') {
   mycelia(on, asked, answer, clocked, refuses)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
@@ -81,7 +81,7 @@ function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], 
   on('process.run', (_, e) => {
     ran.push([...e.argv])
     starts(e.argv, e.init?.cwd)
-    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    const stdout = e.argv[1] === 'behind' ? behind() : e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
 }
@@ -130,8 +130,8 @@ test('what waits stands as a line of pills above the prompt: when, which way, wh
   expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
   // Asked of mycelia, by the session's own id; ground is asked only for the forks.
   expect(asked).toContainEqual(['/collected', SECRET, '{"session":"sid"}'])
-  // 「[Opus 5.5] ground is asked only for the forks, and gh only for the open pull requests.」
-  expect(ran.every(argv => argv[1] === 'forks' || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
+  // 「[Opus 5.5] ground is asked only for the forks and how far behind sky is, and gh only for the open pull requests.」
+  expect(ran.every(argv => argv[1] === 'forks' || (argv[0] === 'ground' && argv[1] === 'behind') || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
   await ui.unmount()
 })
 
@@ -809,6 +809,54 @@ test('nothing waiting draws ⏚ alone, dim', async ($, on) => {
   const ui = await mounted($)
   expect((await groundOf(ui))?.props.dimColor).toBe(true)
   expect((await groundOf(ui))?.props.plain).toBe(true)
+  await ui.unmount()
+})
+
+// "on the right side, so rightmost, a pill that when we have issues its like this:"
+// "[SKY]]]]]]]]]"
+// "in RED"
+// "and less ] as it becomes less"
+// "think of one ] as a day"
+const skyOf = async (ui: Ui) => (await ui.findAll({ type: 'Text' })).filter(t => t.text.includes('[SKY'))
+const behindBy = (days: number) => `{"days":${days},"files":86,"bytes":2312983655,"oldest":1795115852}\n`
+test('sky behind by nine days is [SKY and nine ], red and bold', async ($, on) => {
+  engine(on, [], '{"collected":[]}', [], false, '', undefined, () => behindBy(9))
+  const ui = await mounted($)
+  const [sky, ...more] = await skyOf(ui)
+  expect(more).toEqual([])
+  expect(sky?.text.trim()).toBe('[SKY]]]]]]]]]')
+  expect(sky?.props.color).toBe('red')
+  expect(sky?.props.bold).toBe(true)
+  await ui.unmount()
+})
+test('it is as many ] as days, fewer as it becomes less, and gone when sky is not behind', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let days = 30
+  engine(on, [], '{"collected":[]}', [], true, '', undefined, () => behindBy(days))
+  const ui = await mounted($)
+  expect((await skyOf(ui))[0]?.text.trim()).toBe(`[SKY${']'.repeat(30)}`)
+  days = 1
+  await clock.advance(60_000)
+  expect((await skyOf(ui))[0]?.text.trim()).toBe('[SKY]')
+  days = 0
+  await clock.advance(60_000)
+  expect(await skyOf(ui)).toEqual([])
+  await ui.unmount()
+})
+// 「[Opus 5.5] A ground from before it knew the word answers with its version: that is shown, the」
+// 「[Opus 5.5] days it last said stand, and nothing of it is told to Sentry.」
+test('ground not saying how far behind sky is, is said, and the days it last said stand', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const ran: string[][] = []
+  let answer = behindBy(3)
+  engine(on, ran, '{"collected":[]}', [], true, '', undefined, () => answer)
+  const ui = await mounted($)
+  answer = 'ground 0bd87ca built 2026-12-20T12:08:53Z — Ground Control for Agentic AI\n'
+  await clock.advance(60_000)
+  expect((await skyOf(ui))[0]?.text.trim()).toBe('[SKY]]]')
+  const why = (await ui.findAll({ type: 'Text' })).find(t => t.text.startsWith('ground did not say how far behind sky is'))
+  expect(why?.text).toContain('ground 0bd87ca built')
+  expect(ran.some(argv => argv[1] === 'errored')).toBe(false)
   await ui.unmount()
 })
 
