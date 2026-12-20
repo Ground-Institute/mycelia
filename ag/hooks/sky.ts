@@ -17,8 +17,8 @@ export function behindOf(stdout: string): Behind {
   let said: Partial<Behind>
   try {
     said = JSON.parse(stdout) as Partial<Behind>
-  } catch {
-    throw new Error(`it answered "${stdout.trim()}"`)
+  } catch (unread) {
+    throw new Error(`it answered "${stdout.trim()}": ${unread instanceof Error ? unread.message : String(unread)}`, { cause: unread })
   }
   if (typeof said.days !== 'number') throw new Error(`it named no days: ${stdout.trim()}`)
   return { days: said.days }
