@@ -825,7 +825,7 @@ test('sky behind by nine days is [SKY and nine ], red and bold', async ($, on) =
   const [sky, ...more] = await skyOf(ui)
   expect(more).toEqual([])
   expect(sky?.text.trim()).toBe('[SKY]]]]]]]]]')
-  expect(sky?.props.color).toBe('red')
+  expect(sky?.props.color).toBe('#ff0000')
   expect(sky?.props.bold).toBe(true)
   await ui.unmount()
 })

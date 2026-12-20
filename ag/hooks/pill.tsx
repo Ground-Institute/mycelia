@@ -457,7 +457,9 @@ export function pills(given: Given): Drawn {
       ...repos.map(r => ({ key: `repo:${r.repo}`, title: `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, holds: () => repoHeld(r), quiet: r.pulls.every(({ pull }) => pull.landed) })),
       // "12-08.01:08<-[Window to Vision] [SBVH] [SKY]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
       // "on the right side, so rightmost"
-      ...(given.sky ? [{ key: 'sky', title: given.sky, worn: { color: 'red', bold: true } }] : []),
+      // "in RED"
+      // 「[Opus 5.5] The engine's own 'red' is drawn pinkish (seen in a terminal, 2026-12-20).」
+      ...(given.sky ? [{ key: 'sky', title: given.sky, worn: { color: '#ff0000', bold: true } }] : []),
     ]),
   }
 

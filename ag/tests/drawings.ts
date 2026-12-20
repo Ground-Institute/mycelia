@@ -167,10 +167,10 @@ export const WORN = {
 
 `,
   'sky behind by nine days: the last pill of the one row': `
-"[SKY]]]]]]]]]" red - bold
+"[SKY]]]]]]]]]" #ff0000 - bold
 `,
   'sky behind by two days, and nothing else': `
-"[SKY]]" red - bold
+"[SKY]]" #ff0000 - bold
 `,
   'a repository open, under the one row': `
 "█" green -
