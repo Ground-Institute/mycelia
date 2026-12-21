@@ -200,23 +200,24 @@ double waitingOf(ulong before, ulong after, double seconds) {
 // "i am overloaded"
 // "right, so it should jus tbe one loop. and Pulse as the resource aware owner right?"
 //
-// 「[Opus 5.5] How tight memory is over more than one reading. `ten` and `sixty` are how much of about」
-// 「[Opus 5.5] the last ten and sixty seconds work waited on memory, 0 to 1, weighed as the kernel weighs」
-// 「[Opus 5.5] its own avg10 and avg60. The limits are the ones QNTX held for its yielding plugins」
-// 「[Opus 5.5] (server/plugin_yield.go), which read the same kernel count beside mycelia.」
+// "but two minutes is probably too long though."
+// "but calm, is like / silent sea calm"
+// "you would say there has to be somethine between calm and / I am overloaded"
+// 「[Opus 5.5] How tight memory is over more than one reading. `ten` is how much of about the last ten」
+// 「[Opus 5.5] seconds work waited on memory, 0 to 1, weighed as the kernel weighs its own avg10.」
+// 「[Opus 5.5] Overloaded once it was pressed for PRESSED_FOR, and no longer once it was under the same」
+// 「[Opus 5.5] line for EASED_FOR: a machine that is busy and not pressed is not held.」
 struct Tight {
     double ten = 0;
-    double sixty = 0;
-    // 「[Opus 5.5] Since when it has been pressed, and since when calm; 0 where it is not.」
+    // 「[Opus 5.5] Since when it has been pressed, and since when not; 0 where it is not.」
     long pressedSince;
-    long calmSince;
+    long easedSince;
     bool overloaded;
 }
 
 enum PRESSED = 0.10;
 enum PRESSED_FOR = 5;
-enum CALM = 0.01;
-enum CALM_FOR = 120;
+enum EASED_FOR = 30;
 
 // 「[Opus 5.5] `was`, after `seconds` in which work waited on memory `waited` of the time. Where the」
 // 「[Opus 5.5] kernel did not say it, what was held stays.」
@@ -230,11 +231,10 @@ Tight tightOf(Tight was, double waited, double seconds, long now) {
     }
     Tight t = was;
     t.ten = over(was.ten, 10);
-    t.sixty = over(was.sixty, 60);
     t.pressedSince = t.ten < PRESSED ? 0 : was.pressedSince ? was.pressedSince : now;
-    t.calmSince = t.sixty >= CALM ? 0 : was.calmSince ? was.calmSince : now;
+    t.easedSince = t.ten >= PRESSED ? 0 : was.easedSince ? was.easedSince : now;
     if (t.pressedSince && now - t.pressedSince >= PRESSED_FOR) t.overloaded = true;
-    else if (t.calmSince && now - t.calmSince >= CALM_FOR) t.overloaded = false;
+    else if (t.easedSince && now - t.easedSince >= EASED_FOR) t.overloaded = false;
     return t;
 }
 
