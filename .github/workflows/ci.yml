@@ -6,11 +6,13 @@ on:
     branches: [main]
 
 jobs:
+  # "make macOS no longer block us, make it run post merhe from now on,"
+  # 「[Opus 5.5] A pull request is tested on Linux; on a Mac once it is merged, on main.」
   test:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v30

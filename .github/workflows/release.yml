@@ -36,39 +36,9 @@ jobs:
           path: mycelia-x86_64-linux
           if-no-files-found: error
 
-  # "Mycelia owned in the way that Mycelia will update itself, and the rest without needing the rest"
-  # 「[Opus 5.5] mycelia for an arm64 Mac (release/macos), built at the pull request's head and」
-  # 「[Opus 5.5] proven on that Mac as a Mac puts it: an app that says another commit puts it as」
-  # 「[Opus 5.5] an app signed as it was, and runs as it (release/app).」
-  build-macos:
-    if: github.event_name == 'pull_request' && github.event.action != 'closed'
-    runs-on: macos-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - uses: cachix/install-nix-action@v30
-      - name: mycelia for an arm64 Mac
-        run: nix develop .#macos --command sh release/macos "${{ github.event.pull_request.head.sha }}"
-      - name: an app of mycelia puts it as the app is made
-        run: sh release/app "$PWD/mycelia-aarch64-macos"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mycelia-aarch64-macos
-          path: mycelia-aarch64-macos
-          if-no-files-found: error
-      - name: on built-pull-${{ github.event.pull_request.number }}
-        if: github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE: built-pull-${{ github.event.pull_request.number }}
-          COMMIT: ${{ github.event.pull_request.head.sha }}
-        run: |
-          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --target "$COMMIT" --title "mycelia as pull request ${{ github.event.pull_request.number }} has it" || gh release view "$RELEASE" >/dev/null
-          mv mycelia-aarch64-macos "mycelia-aarch64-macos-$COMMIT"
-          gh release upload "$RELEASE" "mycelia-aarch64-macos-$COMMIT" --clobber
+  # "make macOS no longer block us, make it run post merhe from now on,"
+  # 「[Opus 5.5] mycelia for an arm64 Mac is built once merged, by stack-macos on main, and not at a」
+  # 「[Opus 5.5] pull request's head.」
 
   # 「[Opus 5.5] Unreleased: the built binary started in clean containers, as a release would be.」
   starts:
