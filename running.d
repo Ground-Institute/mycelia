@@ -248,6 +248,36 @@ void runningFrom(const(char)[] home) {
 // 「[Fable 5.2] Whether a round is out.」
 bool asking() { return going; }
 
+// "a thump could work as well"
+// "ramen will play it"
+// "myceali should own it,"
+// "RAMEN OWNS THE MACHINE IT RUNS ON"
+// "[[Mycelia]] INFORMS RAMEN ABOUT SYSTEM RESOURCES AND USE"
+// 「[Opus 5.5] (sbvh-nl/ramen SPEC.md.) On the turn to saying it is overloaded, mycelia runs what」
+// 「[Opus 5.5] MYCELIA_OVERLOADED names (on k, ramen thump), and waits for none of it. Where nothing is」
+// 「[Opus 5.5] named, nothing runs.」
+private void sayHere(bool overloaded) {
+    import std.process : Config, environment, spawnProcess;
+    import std.stdio : File;
+    import stills : unitsOf;
+    if (!overloaded || saidOverloaded) return;
+    string named;
+    try {
+        named = environment.get("MYCELIA_OVERLOADED", "");
+    } catch (Exception) {
+    }
+    auto command = unitsOf(named);
+    if (command.length == 0) return;
+    try {
+        auto devnull = File("/dev/null", "r+");
+        spawnProcess(command, devnull, devnull, devnull, null, Config.detached);
+    } catch (Exception e) {
+        import said : said;
+        said("mycelia: %.*s did not run on the turn to overloaded: %.*s\n",
+            cast(int) named.length, named.ptr, cast(int) e.msg.length, e.msg.ptr);
+    }
+}
+
 // 「[Fable 5.2] Once a pass: a round every EVERY seconds, while none is out.」
 void pass(long now) {
     import camefrom : runningHere;
@@ -259,6 +289,7 @@ void pass(long now) {
     // 「[Opus 5.5] started on it (2026-12-19 00:34:58).」
     auto overloaded = machineNow().tight.overloaded || timeStolen().length > 0;
     if (now - last < EVERY && overloaded == saidOverloaded) return;
+    sayHere(overloaded);
     saidOverloaded = overloaded;
     last = now;
     changes(runningHere(home_), said_, come_, gone_);
