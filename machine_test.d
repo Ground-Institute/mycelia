@@ -398,8 +398,9 @@ static assert(!after([0.5]).overloaded);
 static assert(after([0.5, 0.5]).overloaded);
 // 「[Opus 5.5] A little waiting, however long, is not it.」
 static assert(!after(times(0.05, 100)).overloaded);
-// 「[Opus 5.5] It stays said until the last minute was calm for two.」
-static assert(after([0.5, 0.5] ~ times(0, 24)).overloaded);
-static assert(!after([0.5, 0.5] ~ times(0, 70)).overloaded);
+// "but two minutes is probably too long though."
+// 「[Opus 5.5] It stays said until the last ten seconds were calm for thirty: about a minute after.」
+static assert(after([0.5, 0.5] ~ times(0, 12)).overloaded);
+static assert(!after([0.5, 0.5] ~ times(0, 13)).overloaded);
 // 「[Opus 5.5] A reading without it changes nothing.」
 static assert(after([0.5, 0.5, NO_RATE]).overloaded);
