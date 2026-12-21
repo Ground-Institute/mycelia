@@ -78,6 +78,18 @@ string[3][] slots() {
     return all;
 }
 
+// 「[Opus 5.5] The revision a key was last written at; 0 where it is not there.」
+long writtenAt(string key) {
+    import deploys : b64;
+    import std.conv : to;
+    import std.json : parseJSON;
+    auto said = parseJSON(asked(`/v3/kv/range`, `{"key":"` ~ b64(key) ~ `"}`));
+    if (auto kvs = `kvs` in said)
+        foreach (kv; kvs.array)
+            return kv[`mod_revision`].str.to!long;
+    return 0;
+}
+
 void rounds(int n = 4) {
     import asks : turn, waitAsks;
     foreach (_; 0 .. n) {
@@ -154,6 +166,7 @@ int main() {
         }
         check(slots().length == 1 && slots()[0][0] == `0` && slots()[0][1] == first[0], `and kept in the first slot`);
         check(slots().length == 1 && slots()[0][2].length == 0, `under no lease`);
+        check(writtenAt(READING ~ `T`) > 0 && writtenAt(READING ~ `T`) == writtenAt(READING ~ `T/0`), `in the one write that said it`);
         beat(home, was + 15);
         rounds();
         check(parseJSON(reading()[0])[`at`].integer == was, `a reading that says the same is not put again`);
@@ -163,6 +176,7 @@ int main() {
         rounds();
         check(reading()[0].length > 0, "and says it again when it is back");
         check(slots().length == 2 && slots()[1][0] == `1`, `kept in the next slot, the first still there`);
+        check(writtenAt(READING ~ `T`) == writtenAt(READING ~ `T/1`), `again in one write`);
     }
 
     write(file, text(`{"pid":`, getpid(), `,"sessionId":"aa"}`));

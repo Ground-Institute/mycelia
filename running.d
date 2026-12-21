@@ -111,9 +111,15 @@ string slotKey(const(char)[] machine, long slot) {
     return text(READING, machine, `/`, slot);
 }
 
-string slotBody(const(char)[] machine, long slot, const(char)[] reading) {
+// "Should I change mycelia so the reading and its ring slot go into etcd as one write?"
+// "Yes"
+// 「[Opus 5.5] What /v3/kv/txn is asked: the reading at /machine/<machine> under the lease, and in」
+// 「[Opus 5.5] its slot under none. One transaction is one revision: etcd keeps one write for both.」
+string bothBody(const(char)[] machine, const(char)[] reading, const(char)[] lease, long slot) {
     import deploys : b64;
-    return (`{"key":"` ~ b64(slotKey(machine, slot)) ~ `","value":"` ~ b64(reading) ~ `"}`).idup;
+    return (`{"success":[{"request_put":{"key":"` ~ b64(READING ~ machine) ~ `","value":"` ~ b64(reading)
+        ~ `","lease":"` ~ lease ~ `"}},{"request_put":{"key":"` ~ b64(slotKey(machine, slot)) ~ `","value":"`
+        ~ b64(reading) ~ `"}}]}`).idup;
 }
 
 // 「[Opus 5.5] What /v3/kv/range is asked: the slot written last, by when it was written.」
@@ -191,8 +197,7 @@ private __gshared {
     bool saidOverloaded; // what the last round said of it
     string put_, putting_; // the reading put last, and the one being put
     bool leaseNew;         // the lease is new: nothing stands under it yet
-    bool slotOwed;         // the reading put last is yet to be kept in its slot
-    string slotReading_;
+    bool slotting_;        // the reading being put goes into its slot with it
     long slot_ = -1;       // the slot it goes to; -1 until the one written last is read
 }
 
@@ -359,15 +364,13 @@ private void next() {
     if (readingOwed) {
         readingOwed = false;
         auto reading = readingNow();
-        if (reading.length && (leaseNew || owed(put_, reading))) {
-            putting_ = reading;
-            going = ask("/v3/kv/put", readingBody(machine_, reading, lease_), &gotReading);
-            return;
-        }
+        if (reading.length && (leaseNew || owed(put_, reading))) putting_ = reading;
     }
-    if (slotOwed) {
-        if (slot_ < 0) { going = ask("/v3/kv/range", lastSlotBody(machine_), &gotSlot); return; }
-        going = ask("/v3/kv/put", slotBody(machine_, slot_, slotReading_), &gotKept_);
+    if (putting_.length) {
+        slotting_ = putting_.length <= LONGEST;
+        if (slotting_ && slot_ < 0) { going = ask("/v3/kv/range", lastSlotBody(machine_), &gotSlot); return; }
+        going = slotting_ ? ask("/v3/kv/txn", bothBody(machine_, putting_, lease_, slot_), &gotReading)
+            : ask("/v3/kv/put", readingBody(machine_, putting_, lease_), &gotReading);
         return;
     }
     going = false;
@@ -376,32 +379,30 @@ private void next() {
 
 // 「[Opus 5.5] Said last in a round: where it is refused, the sessions stand as they were said.」
 private void gotReading(ref const Http r, void*) {
-    if (!answered(r, "what the machine has was not said")) return;
-    put_ = putting_;
-    leaseNew = false;
-    if (put_.length <= LONGEST) {
-        slotReading_ = put_;
-        slotOwed = true;
+    if (!answered(r, "what the machine has was not said")) {
+        putting_ = null;
+        return;
     }
+    put_ = putting_;
+    putting_ = null;
+    leaseNew = false;
+    if (slotting_) slot_ = (slot_ + 1) % RING;
     next();
 }
 
 private void gotSlot(ref const Http r, void*) {
-    if (!answered(r, "the slot written last was not read")) return;
+    if (!answered(r, "the slot written last was not read")) {
+        putting_ = null;
+        return;
+    }
     auto after = slotAfter(answer[0 .. r.len], machine_);
     if (after < 0) {
+        putting_ = null;
         going = false;
         sayOnce("the slot written last was not read: etcd answered no range");
         return;
     }
     slot_ = after;
-    next();
-}
-
-private void gotKept_(ref const Http r, void*) {
-    if (!answered(r, "what the machine had was not kept in its slot")) return;
-    slot_ = (slot_ + 1) % RING;
-    slotOwed = false;
     next();
 }
 
