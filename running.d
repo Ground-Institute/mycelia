@@ -248,6 +248,18 @@ void runningFrom(const(char)[] home) {
 // 「[Fable 5.2] Whether a round is out.」
 bool asking() { return going; }
 
+// 「[Opus 5.5] What this machine says of being overloaded, beside its room (room.d).」
+private void sayHere(bool overloaded) {
+    import room : saysBeside, wordOf, write;
+    import std.process : environment;
+    string room;
+    try {
+        room = environment.get("MYCELIA_ROOM", "");
+    } catch (Exception) {
+    }
+    write(saysBeside(room), wordOf(overloaded));
+}
+
 // 「[Fable 5.2] Once a pass: a round every EVERY seconds, while none is out.」
 void pass(long now) {
     import camefrom : runningHere;
@@ -259,6 +271,7 @@ void pass(long now) {
     // 「[Opus 5.5] started on it (2026-12-19 00:34:58).」
     auto overloaded = machineNow().tight.overloaded || timeStolen().length > 0;
     if (now - last < EVERY && overloaded == saidOverloaded) return;
+    sayHere(overloaded);
     saidOverloaded = overloaded;
     last = now;
     changes(runningHere(home_), said_, come_, gone_);

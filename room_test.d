@@ -3,7 +3,7 @@ module room_test;
 // 「[Fable 5.2] CTFE tests — failure shows as a compile error.」
 
 // "Mycelia could just say, I am going to deploy this soon, but not now, because of reason xyz"
-import room : Held, heldBy, saidBy, saidOf;
+import room : Held, heldBy, saidBy, saidOf, saysBeside, wordOf;
 
 enum healthy = saidOf(1797600000, 41, false, [Held("devkq", 900, 0), Held("K", 540, 540)]);
 static assert(healthy == "at 1797600000\npid 41\nservice devkq 900 0\nservice K 540 540\n");
@@ -44,3 +44,9 @@ static assert(heldBy(saidOf(1797600000, 41, false, []), false) is null);
 // 「[Fable 5.2] A line that is not mycelia's holds nothing and frees nothing.」
 static assert(heldBy("at 1\npid 2\nservice K many 540\n", false) == "K does not answer healthy, and has to for 540 s");
 static assert(saidBy("nothing") == 0);
+
+// 「[Opus 5.5] The word is beside the room, and nowhere without one; nothing is said while it is not overloaded.」
+static assert(saysBeside("/run/mycelia/room") == "/run/mycelia/room.says");
+static assert(saysBeside("") is null);
+static assert(wordOf(true) == "i am overloaded\n");
+static assert(wordOf(false) == "");

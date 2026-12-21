@@ -165,3 +165,16 @@ int roomMain(const(char)[] forService, int every = 5) {
         Thread.sleep(every.seconds);
     }
 }
+
+// "it would be nice if it would just tell me, literally, over tts"
+// "I am overloaded"
+// "a thump could work as well"
+// 「[Opus 5.5] Beside the room, what the machine says of being overloaded, for what makes the sound」
+// 「[Opus 5.5] on it (ramen): its word while it is, and nothing while it is not. No room, no file.」
+string saysBeside(const(char)[] room) {
+    return room.length ? (room ~ ".says").idup : null;
+}
+
+string wordOf(bool overloaded) {
+    return overloaded ? "i am overloaded\n" : "";
+}
