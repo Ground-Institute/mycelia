@@ -741,8 +741,11 @@ private void round() {
             pull = pullKept();
             string passed;
             auto branch = pull > 0 ? "main" : newestOf(where, ORIGIN, mine.follows, place_, passed);
-            // 「[Opus 5.5] A person who asked for it is not made to wait, as for the others.」
-            auto stolen = atomicExchange(&askedSelf_, false) ? null : heldNow(mine.maxSteal);
+            // "and Mycelia should take it's ability to self update probably very seriously even with a lot going on."
+            // 「[Opus 5.5] Nothing that holds the others holds mycelia itself: a build of it is what mends」
+            // 「[Opus 5.5] what holds them.」
+            atomicExchange(&askedSelf_, false);
+            string stolen = null;
             auto o = putHead(where, ORIGIN, RELEASED, place_, pull, branch, stolen);
             auto waited = pull > 0 && o.came == Came.unasked && o.gone ? waitedUntil(pullFile()) : 0;
             if (pull > 0 && o.came == Came.unasked && o.gone && waited == 0) {
