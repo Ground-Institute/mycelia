@@ -251,9 +251,11 @@ bool asking() { return going; }
 // "a thump could work as well"
 // "ramen will play it"
 // "myceali should own it,"
-// 「[Opus 5.5] Mycelia reads the machine; what makes a sound on it plays. On the turn to saying it is」
-// 「[Opus 5.5] overloaded, mycelia runs what MYCELIA_OVERLOADED names (on k, ramen thump), and waits」
-// 「[Opus 5.5] for none of it. Where nothing is named, nothing runs.」
+// "RAMEN OWNS THE MACHINE IT RUNS ON"
+// "[[Mycelia]] INFORMS RAMEN ABOUT SYSTEM RESOURCES AND USE"
+// 「[Opus 5.5] (sbvh-nl/ramen SPEC.md.) On the turn to saying it is overloaded, mycelia runs what」
+// 「[Opus 5.5] MYCELIA_OVERLOADED names (on k, ramen thump), and waits for none of it. Where nothing is」
+// 「[Opus 5.5] named, nothing runs.」
 private void sayHere(bool overloaded) {
     import std.process : Config, environment, spawnProcess;
     import std.stdio : File;
