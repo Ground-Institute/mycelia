@@ -248,16 +248,32 @@ void runningFrom(const(char)[] home) {
 // 「[Fable 5.2] Whether a round is out.」
 bool asking() { return going; }
 
-// 「[Opus 5.5] What this machine says of being overloaded, beside its room (room.d).」
+// "a thump could work as well"
+// "ramen will play it"
+// "myceali should own it,"
+// 「[Opus 5.5] Mycelia reads the machine; what makes a sound on it plays. On the turn to saying it is」
+// 「[Opus 5.5] overloaded, mycelia runs what MYCELIA_OVERLOADED names (on k, ramen thump), and waits」
+// 「[Opus 5.5] for none of it. Where nothing is named, nothing runs.」
 private void sayHere(bool overloaded) {
-    import room : saysBeside, wordOf, write;
-    import std.process : environment;
-    string room;
+    import std.process : Config, environment, spawnProcess;
+    import std.stdio : File;
+    import stills : unitsOf;
+    if (!overloaded || saidOverloaded) return;
+    string named;
     try {
-        room = environment.get("MYCELIA_ROOM", "");
+        named = environment.get("MYCELIA_OVERLOADED", "");
     } catch (Exception) {
     }
-    write(saysBeside(room), wordOf(overloaded));
+    auto command = unitsOf(named);
+    if (command.length == 0) return;
+    try {
+        auto devnull = File("/dev/null", "r+");
+        spawnProcess(command, devnull, devnull, devnull, null, Config.detached);
+    } catch (Exception e) {
+        import said : said;
+        said("mycelia: %.*s did not run on the turn to overloaded: %.*s\n",
+            cast(int) named.length, named.ptr, cast(int) e.msg.length, e.msg.ptr);
+    }
 }
 
 // 「[Fable 5.2] Once a pass: a round every EVERY seconds, while none is out.」
