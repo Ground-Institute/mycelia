@@ -18,6 +18,20 @@ enum READING = "/machine/";
 // 「[Fable 5.2] The lease, in seconds, and how often it is kept: three are missed before it ends.」
 enum LEASE = 60;
 enum EVERY = 15;
+// "the etcd part isnt about knowing really fast low delta changes."
+// "low delta's are fine to keep in mem"
+// 「[Opus 5.5] A reading is put when what it says changes, when the memory it could give moved by STEP,」
+// 「[Opus 5.5] or under a new lease; what moves less stays here. The lease is kept every EVERY seconds」
+// 「[Opus 5.5] all the same: keeping it writes nothing etcd keeps.」
+// "Too coarse, make it per 32 Mib"
+enum STEP = 32L << 20;
+// "we keep max a certain amount per reading"
+// "each writer get's at most 1 mb each."
+// 「[Opus 5.5] Each reading put is kept as well, at /machine/<machine>/<slot> under no lease: RING slots」
+// 「[Opus 5.5] of at most LONGEST bytes, written round, so a machine keeps at most MOST of them.」
+enum MOST = 1 << 20;
+enum LONGEST = 1280;
+enum RING = MOST / LONGEST;
 
 // 「[Fable 5.2] --- What etcd is asked, and what it answered ---」
 
@@ -58,6 +72,73 @@ string readingJson(const(char)[] answer, const(char)[] says = null, const(char)[
 string readingBody(const(char)[] machine, const(char)[] reading, const(char)[] lease) {
     import deploys : b64;
     return (`{"key":"` ~ b64(READING ~ machine) ~ `","value":"` ~ b64(reading) ~ `","lease":"` ~ lease ~ `"}`).idup;
+}
+
+// 「[Opus 5.5] What a reading says, and the memory it could give: -1 where it says none.」
+private struct Said {
+    string says, why;
+    long available = -1;
+}
+
+private Said saidOf(const(char)[] reading) {
+    import std.json : JSONType, parseJSON;
+    Said s;
+    try {
+        auto j = parseJSON(reading);
+        if (auto v = `says` in j) if (v.type == JSONType.string) s.says = v.str;
+        if (auto v = `why` in j) if (v.type == JSONType.string) s.why = v.str;
+        if (auto v = `mem_available` in j) {
+            if (v.type == JSONType.integer) s.available = v.integer;
+            else if (v.type == JSONType.uinteger) s.available = cast(long) v.uinteger;
+        }
+    } catch (Exception) {}
+    return s;
+}
+
+// 「[Opus 5.5] Whether now is put, where last is what was put before it; nothing put yet is null.」
+bool owed(const(char)[] last, const(char)[] now) {
+    if (now.length == 0) return false;
+    if (last.length == 0) return true;
+    auto was = saidOf(last), is_ = saidOf(now);
+    if (was.says != is_.says || was.why != is_.why) return true;
+    if ((was.available < 0) != (is_.available < 0)) return true;
+    auto moved = is_.available - was.available;
+    return (moved < 0 ? -moved : moved) >= STEP;
+}
+
+string slotKey(const(char)[] machine, long slot) {
+    import std.conv : text;
+    return text(READING, machine, `/`, slot);
+}
+
+string slotBody(const(char)[] machine, long slot, const(char)[] reading) {
+    import deploys : b64;
+    return (`{"key":"` ~ b64(slotKey(machine, slot)) ~ `","value":"` ~ b64(reading) ~ `"}`).idup;
+}
+
+// 「[Opus 5.5] What /v3/kv/range is asked: the slot written last, by when it was written.」
+string lastSlotBody(const(char)[] machine) {
+    import deploys : b64;
+    return (`{"key":"` ~ b64(READING ~ machine ~ `/`) ~ `","range_end":"` ~ b64(READING ~ machine ~ `0`)
+        ~ `","keys_only":true,"sort_order":"DESCEND","sort_target":"MOD","limit":1}`).idup;
+}
+
+// 「[Opus 5.5] The slot after the one written last: 0 where none is, -1 where the answer says no range.」
+long slotAfter(const(char)[] answer, const(char)[] machine) {
+    import std.base64 : Base64;
+    import std.conv : to;
+    import std.json : JSONType, parseJSON;
+    try {
+        auto said = parseJSON(answer);
+        if ((`header` in said) is null) return -1;
+        auto kvs = `kvs` in said;
+        if (kvs is null || kvs.type != JSONType.array || kvs.array.length == 0) return 0;
+        auto key = cast(const(char)[]) Base64.decode(kvs.array[0][`key`].str);
+        auto from = READING ~ machine ~ `/`;
+        if (key.length <= from.length || key[0 .. from.length] != from) return -1;
+        return (key[from.length .. $].to!long + 1) % RING;
+    } catch (Exception) {}
+    return -1;
 }
 
 string dropBody(const(char)[] did) {
@@ -108,6 +189,11 @@ private __gshared {
     string refusal;
     bool readingOwed;    // whether this round has yet to say the reading
     bool saidOverloaded; // what the last round said of it
+    string put_, putting_; // the reading put last, and the one being put
+    bool leaseNew;         // the lease is new: nothing stands under it yet
+    bool slotOwed;         // the reading put last is yet to be kept in its slot
+    string slotReading_;
+    long slot_ = -1;       // the slot it goes to; -1 until the one written last is read
 }
 
 // 「[Opus 5.5] What the machine has now, as the socket answers it.」
@@ -241,6 +327,7 @@ private bool kept() {
 private void gotLease(ref const Http r, void*) {
     if (!answered(r, "a lease was not given")) return;
     lease_ = leaseOf(answer[0 .. r.len]);
+    leaseNew = true;
     if (lease_.length == 0) {
         going = false;
         sayOnce("a lease was not given: etcd said no id for it");
@@ -272,7 +359,16 @@ private void next() {
     if (readingOwed) {
         readingOwed = false;
         auto reading = readingNow();
-        if (reading.length) { going = ask("/v3/kv/put", readingBody(machine_, reading, lease_), &gotReading); return; }
+        if (reading.length && (leaseNew || owed(put_, reading))) {
+            putting_ = reading;
+            going = ask("/v3/kv/put", readingBody(machine_, reading, lease_), &gotReading);
+            return;
+        }
+    }
+    if (slotOwed) {
+        if (slot_ < 0) { going = ask("/v3/kv/range", lastSlotBody(machine_), &gotSlot); return; }
+        going = ask("/v3/kv/put", slotBody(machine_, slot_, slotReading_), &gotKept_);
+        return;
     }
     going = false;
     sayOnce(null);
@@ -281,6 +377,31 @@ private void next() {
 // 「[Opus 5.5] Said last in a round: where it is refused, the sessions stand as they were said.」
 private void gotReading(ref const Http r, void*) {
     if (!answered(r, "what the machine has was not said")) return;
+    put_ = putting_;
+    leaseNew = false;
+    if (put_.length <= LONGEST) {
+        slotReading_ = put_;
+        slotOwed = true;
+    }
+    next();
+}
+
+private void gotSlot(ref const Http r, void*) {
+    if (!answered(r, "the slot written last was not read")) return;
+    auto after = slotAfter(answer[0 .. r.len], machine_);
+    if (after < 0) {
+        going = false;
+        sayOnce("the slot written last was not read: etcd answered no range");
+        return;
+    }
+    slot_ = after;
+    next();
+}
+
+private void gotKept_(ref const Http r, void*) {
+    if (!answered(r, "what the machine had was not kept in its slot")) return;
+    slot_ = (slot_ + 1) % RING;
+    slotOwed = false;
     next();
 }
 
