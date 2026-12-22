@@ -132,6 +132,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_test.o libnats.a
 	$(TEST_OUT)/refused-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/signed-test -I=. -I=$(LIBPBT) signed.d dq/sign.d sacred_error.d signed_test.d zbuf.d token.d -L-lsodium
 	$(TEST_OUT)/signed-test
+	ldc2 -unittest -main -of=$(TEST_OUT)/tmux-test -I=. -I=$(LIBPBT) tmux.d statusline.d json.d qntx.d tmux_test.d
+	$(TEST_OUT)/tmux-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/camefrom-test -I=. -I=$(LIBPBT) camefrom.d camefrom_test.d signed.d dq/sign.d sacred_error.d zbuf.d token.d -L-lsodium
 	$(TEST_OUT)/camefrom-test
 	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry.o carry_test.o libnats.a -L-lsodium -L-lsqlite3
