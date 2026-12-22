@@ -354,3 +354,24 @@ enum saidSecond = rowObject(said_, saidFirst.end);
 static assert(saidSecond.ok);
 static assert(said_[saidSecond.start .. saidSecond.end] == `{"id":"b","note":"} and {"}`);
 static assert(!rowObject(said_, saidSecond.end).ok);
+
+// 「[Opus 5.5] The row drawn from the JSON row as QNTX and laye draw it: the node's items by their」
+// 「[Opus 5.5] symbol, news by its id, what laye and C put on it plain.」
+unittest {
+    import tmux : drawnInto;
+    enum row = `{"items":[{"name":"QNTX","note":"ROOT","symbol":"+"},`
+        ~ `{"name":"wal-checkpoint","note":"blocked","symbol":"-"},`
+        ~ `{"id":"n-1","name":"Fia","note":"said\nhi #1","symbol":"+"},`
+        ~ `{"id":"c-2","name":"Maria","note":"a\nb#c"},`
+        ~ `{"name":"namespaced/handler.long.name","symbol":"+"}],"deploys":[]}`;
+    auto buf = new char[2048];
+    auto n = drawnInto(row, buf);
+    enum want = "#[range=user|QNTX]#[fg=colour34]QNTX#[default] #[fg=colour244]ROOT#[default]#[norange]"
+        ~ "  #[range=user|wal-checkpoint]#[fg=colour160]wal-checkpoint#[default] #[fg=colour244]blocked#[default]#[norange]"
+        ~ "  #[range=user|n-1]#[fg=colour34]Fia#[default] #[fg=colour244]said hi #1#[default]#[norange]"
+        ~ "  #[range=user|c-2]Maria a b c#[norange]"
+        ~ "  #[range=user|namespaced.hand]#[fg=colour34]namespaced/handler.long.name#[default]#[norange]";
+    assert(buf[0 .. n] == want, buf[0 .. n]);
+    assert(drawnInto(`{"items":[]}`, buf) == 0, "an empty row draws nothing");
+    assert(drawnInto(`not json`, buf) == 0);
+}

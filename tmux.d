@@ -135,6 +135,72 @@ size_t minutesInto(const(char)[] org, long used, long quota, char[] dest) {
     return o;
 }
 
+// 「[Opus 5.5] The row drawn from the JSON row, as each drew its own: an item with a symbol as」
+// 「[Opus 5.5] QNTX draws it (server/statusline renderLine), well in green and otherwise red; one」
+// 「[Opus 5.5] without, as laye draws what it and C put on the row (laye-front row_with). Each span」
+// 「[Opus 5.5] is named by the item's id, else its name, as tmux hands a click back.」
+// 「[Opus 5.5] tmux keeps the first line of a #(): a note's line breaks are spaces, so the row」
+// 「[Opus 5.5] is not cut short at the first.」
+size_t drawnInto(const(char)[] body_, char[] dest) {
+    import std.json : parseJSON, JSONType, JSONValue;
+    size_t o = 0;
+    void put(const(char)[] t) { foreach (c; t) if (o < dest.length) dest[o++] = c; }
+    JSONValue row;
+    try row = parseJSON(body_); catch (Exception) return 0;
+    if (row.type != JSONType.object) return 0;
+    auto items = "items" in row.objectNoRef;
+    if (items is null || items.type != JSONType.array) return 0;
+    string field(ref JSONValue item, string name) {
+        if (auto v = name in item.objectNoRef) if (v.type == JSONType.string) return v.str;
+        return "";
+    }
+    bool first = true;
+    foreach (ref item; items.arrayNoRef) {
+        if (item.type != JSONType.object) continue;
+        auto id = field(item, "id"), name = field(item, "name"), note = field(item, "note");
+        if (!first) put(SEP);
+        first = false;
+        put("#[range=user|");
+        put(rangeName(id.length > 0 ? id : name));
+        put("]");
+        if ("symbol" in item.objectNoRef) {
+            put(field(item, "symbol") == "+" ? GREEN : RED);
+            put(name);
+            put(PLAIN);
+            if (note.length > 0) {
+                put(" ");
+                put(DIM);
+                foreach (c; note) {
+                    if (c == '\n' || c == '\r') put(" ");
+                    else if (o < dest.length) dest[o++] = c;
+                }
+                put(PLAIN);
+            }
+        } else {
+            put(name);
+            put(" ");
+            foreach (c; note) {
+                if (c == '\n' || c == '\r' || c == '#') put(" ");
+                else if (o < dest.length) dest[o++] = c;
+            }
+        }
+        put("#[norange]");
+    }
+    return o;
+}
+
+// 「[Opus 5.5] tmux caps a user range at 15 bytes, and a slash would steer the ask a click」
+// 「[Opus 5.5] becomes: as QNTX names a span (server/statusline rangeName).」
+private const(char)[] rangeName(const(char)[] name) {
+    __gshared char[15] buf = void;
+    size_t n = 0;
+    foreach (c; name) {
+        if (n >= buf.length) break;
+        buf[n++] = c == '/' ? '.' : c;
+    }
+    return buf[0 .. n];
+}
+
 // Whether a body is the node's JSON row.
 bool isJson(const(char)[] body_) {
     foreach (c; body_) {

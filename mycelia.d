@@ -161,7 +161,11 @@ bool passStart(const(char)[] home, long now) {
     passing.home = home;
     passing.focus = readFocus(home);
     __gshared char[160] rowPath = void;
-    auto rp = rowPathInto(passing.focus, "tmux", rowPath[]);
+    // "but C was modified for a reaoson, the callers were being bad"
+    // 「[Opus 5.5] The row is asked as JSON and drawn here: at laye's name C answers the row as JSON」
+    // 「[Opus 5.5] whatever was asked, so a drawn row asked there was C's JSON, `{"items":[]}`, on the」
+    // 「[Opus 5.5] bar since 2026-12-17. One ask a pass: the news is read off the same answer.」
+    auto rp = rowPathInto(passing.focus, "json", rowPath[]);
     askRow(rowPath[0 .. rp]);
     return true;
 }
@@ -177,7 +181,7 @@ private void rowAnswered(Answer answer) {
     import probe : fetchThen;
     import qntx : State, standing;
     import statusline : lastAnswer, keepAnswer, QUIET;
-    import tmux : clearFocus, oneLineInto, statusInto, stateInto, sinceInto;
+    import tmux : clearFocus, drawnInto, isJson, oneLineInto, statusInto, stateInto, sinceInto;
 
     heard(answer);
     auto home = passing.home;
@@ -187,7 +191,7 @@ private void rowAnswered(Answer answer) {
     if (passing.focus !is null && answer.status == 404) {
         clearFocus(home);
         passing.focus = null;
-        askRow("/am/statusline?format=tmux");
+        askRow("/am/statusline?format=json");
         return;
     }
 
@@ -196,14 +200,15 @@ private void rowAnswered(Answer answer) {
     if (answer.state == State.ok) {
         // What is kept stands in for the node's row through a short silence,
         // so a plugin's row is not what gets kept.
-        if (passing.focus is null) keepAnswer(home, now, answer.body_);
-        passing.n = oneLineInto(answer.body_, dest);
+        passing.n = isJson(answer.body_) ? drawnInto(answer.body_, dest) : oneLineInto(answer.body_, dest);
+        if (passing.focus is null) keepAnswer(home, now, dest[0 .. passing.n]);
         // The node answered, so it can be asked what it left for this token,
         // and each deploy is drawn on its plugin's name.
         //
         // 「[Fable 5.2] Asked for as the row's own token. The node files news under the person」
         // 「[Fable 5.2] a token speaks for, so what the ground token's push earned is found by」
         // 「[Fable 5.2] this one; the ground token itself cannot read the row.」
+        if (passing.focus is null) return newsAnswered(answer);
         Answer notAsked;
         if (!fetchThen(home, "/am/statusline?format=json", &newsAnswered, notAsked)) newsAnswered(notAsked);
         return;
