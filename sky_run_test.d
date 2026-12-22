@@ -73,8 +73,13 @@ void main() {
         readText(kept));
     assert(rings() == 1);
 
-    asked(1240, answerOf(0), 0);
-    asked(1300, answerOf(85), 0);
+    // 「[Fable 5.2] A ground from before it said minutes: its answer is kept whole, and is no turn.」
+    asked(1240, `{"days":3,"files":2,"bytes":74,"oldest":1796428800}`, 0);
+    assert(readText(kept) == "1240\n" ~ `{"days":3,"files":2,"bytes":74,"oldest":1796428800}`, readText(kept));
+    assert(rings() == 1);
+
+    asked(1300, answerOf(0), 0);
+    asked(1360, answerOf(85), 0);
     assert(rings() == 2, "down again after it was up is a turn");
 
     writeln("sky: 0 failed");

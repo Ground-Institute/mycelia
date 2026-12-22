@@ -82,7 +82,7 @@ Word wordOf(long at, const(char)[] kept, long now) {
     if (now - at > 3 * EVERY)
         return Word(1, "what mycelia keeps of how far behind sky is, is " ~ (now - at).to!string
             ~ " seconds old: no mycelia asks ground here");
-    return Word(minutesOf(kept) < 0 ? 1 : 0, kept.idup);
+    return Word(kept[0] == '{' ? 0 : 1, kept.idup);
 }
 
 // 「[Fable 5.2] --- In mycelia's loop ---」
@@ -148,14 +148,20 @@ private void answered(const(char)[] home, int status, const(char)[] text) {
     import said : said;
     import std.string : strip;
     auto path = keptPathOf(home);
-    auto minutes = status == 0 ? minutesOf(text) : -1;
-    if (minutes < 0) {
+    if (status != 0) {
         auto why = unsaidOf(asked_, status, text);
         keepAt(path, last_, why);
         sayOnce(why);
         return;
     }
+    // 「[Fable 5.2] What ground answered is kept whole, for the days ag draws. One that names no」
+    // 「[Fable 5.2] minutes is said once, and whether sky is down is not known of it.」
     keepAt(path, last_, text.strip);
+    auto minutes = minutesOf(text);
+    if (minutes < 0) {
+        sayOnce(unsaidOf(asked_, 0, text));
+        return;
+    }
     sayOnce(null);
     auto says = saysOf(minutes);
     if (says.length && !down_) {
