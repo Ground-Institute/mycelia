@@ -167,6 +167,20 @@ project {
 "and ag asks it itself, in every session, every minute"
 "yeah, wrongly owned"
 
+"a live activity starts"
+"and the first ask is "T Sky down, start RCA ritual?""
+"like, maybe Mycelia owns the Starting and Stopping of it"
+"Right, and the way ramen communicates is using sound, its local, so, i say you do hear the Bad Bell when the 40min mark starts,"
+"and another slightly less Bad Bell sound on Approval and a worse Bad Bell on reject"
+
+「[Fable 5.2] Where `MYCELIA_RNS` names a remote-notification-service and `MYCELIA_PHONE` a phone, the」
+「[Fable 5.2] same turn starts a Live Activity named as the machine (`MYCELIA_NODE`) and asks it there,」
+「[Fable 5.2] signed by the key mycelia asks its node with: the service lists that did:key among its」
+「[Fable 5.2] callers. What was pressed is kept in `asked`; a yes runs what `MYCELIA_SKY_APPROVED` names,」
+「[Fable 5.2] a no what `MYCELIA_SKY_REJECTED` names, once. Sky up while the ask waits ends it. A mycelia」
+「[Fable 5.2] started again while sky is down takes it for no turn, and reads a waiting ask on」
+「[Fable 5.2] (`activity.d`, `asked.d`).」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 

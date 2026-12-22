@@ -6,7 +6,7 @@ module sky_run_test;
 import sky;
 import core.thread : Thread;
 import core.time : msecs;
-import std.conv : octal;
+import std.conv : octal, to;
 import std.file : exists, mkdirRecurse, readText, rmdirRecurse, setAttributes, tempDir, write;
 import std.path : buildPath;
 import std.process : environment;
@@ -27,6 +27,7 @@ void main() {
     setAttributes(ground, octal!755);
     write(bell, "#!/bin/sh\necho rang >> " ~ rang ~ "\n");
     setAttributes(bell, octal!755);
+    environment["HOME"] = home;
     environment["MYCELIA_GROUND"] = ground;
     environment["MYCELIA_SKY_DOWN"] = "/bin/sh " ~ bell;
 
@@ -81,6 +82,83 @@ void main() {
     asked(1300, answerOf(0), 0);
     asked(1360, answerOf(85), 0);
     assert(rings() == 2, "down again after it was up is a turn");
+
+    // "a live activity starts"
+    // "and the first ask is "T Sky down, start RCA ritual?""
+    // 「[Fable 5.2] Where a service is named, the turn to down also asks, through a mycelia of its own that」
+    // 「[Fable 5.2] is not waited for; here a script stands in for it, and keeps what a press would.」
+    auto asker = buildPath(dir, "asker");
+    auto args = buildPath(dir, "asked-args");
+    auto press = buildPath(dir, "press");
+    auto askedAt = buildPath(home, ".local/state/ug/asked");
+    write(asker, "#!/bin/sh\nIFS='|'; echo \"$*\" >> " ~ args ~ "\n[ \"$2\" = ask ] || exit 0\n"
+        ~ "printf '1\\n{\"start\":\"s1\",\"feed\":\"%s\",\"proposal\":\"%s\",\"ends\":9999999999,\"answer\":\"%s\",\"refused\":\"\",\"acted\":false}' "
+        ~ "\"$4\" \"$5\" \"$(cat " ~ press ~ ")\" > " ~ askedAt ~ "\n");
+    setAttributes(asker, octal!755);
+    asksWith(["/bin/sh", asker]);
+    auto did = buildPath(dir, "did");
+    foreach (which; ["approved", "rejected"]) {
+        write(buildPath(dir, which), "#!/bin/sh\necho " ~ which ~ " >> " ~ did ~ "\n");
+        setAttributes(buildPath(dir, which), octal!755);
+    }
+    string[] linesOf(string path) {
+        foreach (i; 0 .. 40) Thread.sleep(25.msecs);
+        return exists(path) ? readText(path).splitLines : null;
+    }
+    // 「[Fable 5.2] Passes within the minute, as the loop makes them: what was pressed is acted on in one of them.」
+    void passes(long now) {
+        foreach (i; 0 .. 20) {
+            pass(home, now);
+            Thread.sleep(25.msecs);
+        }
+    }
+
+    asked(1420, answerOf(0), 0);
+    environment["MYCELIA_RNS"] = "https://rns.example";
+    environment["MYCELIA_NODE"] = "T";
+    environment["MYCELIA_SKY_APPROVED"] = "/bin/sh " ~ buildPath(dir, "approved");
+    environment["MYCELIA_SKY_REJECTED"] = "/bin/sh " ~ buildPath(dir, "rejected");
+
+    write(press, "yes");
+    asked(1480, answerOf(50), 0);
+    assert(rings() == 3);
+    assert(linesOf(args) == ["activity|ask|sky|Sky down for 50 minutes|T Sky down, start RCA ritual?"], linesOf(args).to!string);
+    passes(1485);
+    assert(linesOf(did) == ["approved"], "a yes runs what the machine names for it, once: " ~ linesOf(did).to!string);
+    import asked : keptAsk = kept;
+    string why;
+    assert(keptAsk(home, why).acted);
+
+    // 「[Fable 5.2] A mycelia started again while sky is down: it is no turn, and what was answered is not asked again.」
+    anew();
+    asked(1540, answerOf(51), 0);
+    passes(1545);
+    assert(rings() == 3, "started again while down is no turn");
+    assert(linesOf(args).length == 1 && linesOf(did) == ["approved"]);
+
+    // 「[Fable 5.2] Started again while the ask still waits: the answer is read on, by a mycelia asked the same.」
+    asked(1600, answerOf(0), 0);
+    write(press, "");
+    asked(1660, answerOf(60), 0);
+    assert(rings() == 4 && linesOf(args).length == 2);
+    write(press, "no");
+    anew();
+    asked(1720, answerOf(61), 0);
+    assert(linesOf(args) == ["activity|ask|sky|Sky down for 50 minutes|T Sky down, start RCA ritual?",
+        "activity|ask|sky|Sky down for 60 minutes|T Sky down, start RCA ritual?",
+        "activity|ask|sky|Sky down for 60 minutes|T Sky down, start RCA ritual?"], linesOf(args).to!string);
+    passes(1725);
+    assert(rings() == 4);
+    assert(linesOf(did) == ["approved", "rejected"], linesOf(did).to!string);
+
+    // 「[Fable 5.2] Sky up while the ask waits: the ask is ended.」
+    asked(1780, answerOf(0), 0);
+    assert(linesOf(args).length == 3, "what was answered is not ended");
+    write(press, "");
+    asked(1840, answerOf(70), 0);
+    assert(linesOf(args).length == 4);
+    asked(1900, answerOf(0), 0);
+    assert(linesOf(args)[$ - 1] == "activity|end", linesOf(args).to!string);
 
     writeln("sky: 0 failed");
 }

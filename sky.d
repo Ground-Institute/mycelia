@@ -16,6 +16,17 @@ module sky;
 // 「[Fable 5.2] ag draws that. On the turn to a row of the stream having waited more than 40」
 // 「[Fable 5.2] minutes mycelia says so, and runs what MYCELIA_SKY_DOWN names, as it does on the」
 // 「[Fable 5.2] turn to overloaded (running.d). Where nothing is named, nothing runs.」
+//
+// "a live activity starts"
+// "and the first ask is "T Sky down, start RCA ritual?""
+// "like, maybe Mycelia owns the Starting and Stopping of it"
+// "Right, and the way ramen communicates is using sound, its local, so, i say you do hear the Bad Bell when the 40min mark starts,"
+// "and another slightly less Bad Bell sound on Approval and a worse Bad Bell on reject"
+//
+// 「[Fable 5.2] Where MYCELIA_RNS names a service, the same turn asks the person on the phone, through a」
+// 「[Fable 5.2] mycelia of its own that the loop does not wait for (activity.d). What was pressed is kept」
+// 「[Fable 5.2] (asked.d); on a yes what MYCELIA_SKY_APPROVED names is run, on a no what」
+// 「[Fable 5.2] MYCELIA_SKY_REJECTED names, once. Sky up while the ask still waits ends it.」
 
 // 「[Fable 5.2] As often as each ag asked it.」
 enum EVERY = 60;
@@ -53,6 +64,10 @@ long minutesOf(const(char)[] answer) {
         return v;
     }
     return -1;
+}
+
+string questionOf(const(char)[] node) {
+    return (node.length ? node.idup ~ " " : "") ~ "Sky down, start RCA ritual?";
 }
 
 string saysOf(long minutes) {
@@ -95,6 +110,98 @@ private __gshared {
     long last_;
     bool down_;
     string unsaid_;
+    bool restored_;
+    string[] self_;
+    string unread_;
+}
+
+// 「[Fable 5.2] The mycelia that asks: this one, started again with what it is to ask. A test names another.」
+void asksWith(string[] command) {
+    self_ = command;
+}
+
+// 「[Fable 5.2] As a mycelia started again holds it: nothing of what it knew.」
+void anew() {
+    going_ = false;
+    last_ = 0;
+    down_ = false;
+    unsaid_ = null;
+    restored_ = false;
+    unread_ = null;
+}
+
+private string named(string name) {
+    import std.process : environment;
+    try {
+        return environment.get(name, "");
+    } catch (Exception) {
+        return null;
+    }
+}
+
+private void asks(string[] words) {
+    import said : said;
+    import std.array : join;
+    import std.file : thisExePath;
+    import std.process : Config, spawnProcess;
+    import std.stdio : File, stderr;
+    string[] command;
+    try {
+        command = (self_.length ? self_ : [thisExePath()]) ~ words;
+        // 「[Fable 5.2] What it says is said in this mycelia's log.」
+        spawnProcess(command, File("/dev/null", "r"), stderr, stderr, null, Config.detached);
+    } catch (Exception e) {
+        auto line = command.join(" ");
+        said("mycelia: %.*s did not run: %.*s\n", cast(int) line.length, line.ptr, cast(int) e.msg.length, e.msg.ptr);
+    }
+}
+
+// 「[Fable 5.2] What a mycelia started again knows from what the one before it kept: whether sky was」
+// 「[Fable 5.2] down, so that being started is no turn, and an ask that still waits, which is read on.」
+private void restore(const(char)[] home, long now) {
+    import asked : asking, keptAsk = kept;
+    import std.conv : ConvException, to;
+    import std.file : exists, readText;
+    import std.string : indexOf;
+    try {
+        auto path = keptPathOf(home);
+        if (!path.exists) return;
+        auto text = readText(path);
+        auto nl = text.indexOf('\n');
+        if (nl <= 0) return;
+        const at = text[0 .. nl].to!long;
+        if (now - at > 3 * EVERY) return;
+        down_ = saysOf(minutesOf(text[nl + 1 .. $])).length > 0;
+    } catch (Exception) {
+        return;
+    }
+    if (!down_ || named("MYCELIA_RNS").length == 0) return;
+    string why;
+    auto a = keptAsk(home, why);
+    if (asking(a, now)) asks(["activity", "ask", "sky", a.feed, a.proposal]);
+}
+
+// 「[Fable 5.2] Once a pass: what was pressed since is acted on, once.」
+private void acts(const(char)[] home, long now) {
+    import asked : keep, keptAsk = kept;
+    import said : said;
+    if (named("MYCELIA_RNS").length == 0) return;
+    string why;
+    auto a = keptAsk(home, why);
+    if (why != unread_) {
+        unread_ = why;
+        if (why.length) said("mycelia: %.*s\n", cast(int) why.length, why.ptr);
+    }
+    if (a.answer.length == 0 || a.acted) return;
+    a.acted = true;
+    if (auto unkept = keep(home, now, a)) {
+        if (unkept != unread_) said("mycelia: %.*s\n", cast(int) unkept.length, unkept.ptr);
+        unread_ = unkept;
+        return;
+    }
+    said("mycelia: %.*s was answered %.*s\n", cast(int) a.proposal.length, a.proposal.ptr, cast(int) a.answer.length, a.answer.ptr);
+    if (a.answer == "yes") runNamed("MYCELIA_SKY_APPROVED", "sky's ask was answered yes");
+    else if (a.answer == "no") runNamed("MYCELIA_SKY_REJECTED", "sky's ask was answered no");
 }
 
 private void sayOnce(string line) {
@@ -104,25 +211,21 @@ private void sayOnce(string line) {
     if (line.length) said("mycelia: %.*s\n", cast(int) line.length, line.ptr);
 }
 
-// 「[Fable 5.2] On the turn to down, what MYCELIA_SKY_DOWN names is run, and none of it waited for.」
-private void runNamed() {
+// 「[Fable 5.2] What the machine names for a moment is run, and none of it waited for.」
+private void runNamed(string name, string when) {
     import said : said;
-    import std.process : Config, environment, spawnProcess;
+    import std.process : Config, spawnProcess;
     import std.stdio : File;
     import stills : unitsOf;
-    string named;
-    try {
-        named = environment.get("MYCELIA_SKY_DOWN", "");
-    } catch (Exception) {
-    }
-    auto command = unitsOf(named);
+    auto what = named(name);
+    auto command = unitsOf(what);
     if (command.length == 0) return;
     try {
         auto devnull = File("/dev/null", "r+");
         spawnProcess(command, devnull, devnull, devnull, null, Config.detached);
     } catch (Exception e) {
-        said("mycelia: %.*s did not run on the turn to sky down: %.*s\n",
-            cast(int) named.length, named.ptr, cast(int) e.msg.length, e.msg.ptr);
+        said("mycelia: %.*s did not run when %.*s: %.*s\n",
+            cast(int) what.length, what.ptr, cast(int) when.length, when.ptr, cast(int) e.msg.length, e.msg.ptr);
     }
 }
 
@@ -166,9 +269,14 @@ private void answered(const(char)[] home, int status, const(char)[] text) {
     auto says = saysOf(minutes);
     if (says.length && !down_) {
         said("mycelia: %.*s\n", cast(int) says.length, says.ptr);
-        runNamed();
-    } else if (says.length == 0 && down_)
+        runNamed("MYCELIA_SKY_DOWN", "sky turned down");
+        if (named("MYCELIA_RNS").length) asks(["activity", "ask", "sky", says, questionOf(named("MYCELIA_NODE"))]);
+    } else if (says.length == 0 && down_) {
+        import asked : asking, keptAsk = kept;
         said("mycelia: Sky is up: no row of its stream has waited for more than %d minutes\n", DOWN_PAST);
+        string why;
+        if (named("MYCELIA_RNS").length && asking(keptAsk(home, why), last_)) asks(["activity", "end"]);
+    }
     down_ = says.length > 0;
 }
 
@@ -176,6 +284,11 @@ private void answered(const(char)[] home, int status, const(char)[] text) {
 // 「[Fable 5.2] that finds it ended.」
 void pass(const(char)[] home, long now) {
     import std.process : environment, kill, pipeProcess, Redirect, tryWait, wait;
+    if (!restored_) {
+        restored_ = true;
+        restore(home, now);
+    }
+    acts(home, now);
     if (going_) {
         try {
             auto ended = tryWait(out_.pid);

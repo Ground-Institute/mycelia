@@ -39,6 +39,9 @@ static assert(due(100, 160));
 static assert(wordOf(1000, `{"days":0,"minutes":85}`, 1100).says == `{"days":0,"minutes":85}`);
 static assert(wordOf(1000, `{"days":0,"minutes":85}`, 1100).status == 0);
 static assert(wordOf(0, "", 1100).status == 1);
+// "and the first ask is "T Sky down, start RCA ritual?""
+static assert(questionOf("T") == "T Sky down, start RCA ritual?");
+static assert(questionOf("") == "Sky down, start RCA ritual?");
 // 「[Fable 5.2] A ground from before it said minutes still says its days, and ag draws those.」
 static assert(wordOf(1000, `{"days":3,"files":2,"bytes":74,"oldest":1796428800}`, 1100).status == 0);
 // 「[Fable 5.2] What was kept in ground's answer's place is said as it is, and is no answer.」

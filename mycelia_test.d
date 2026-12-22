@@ -94,6 +94,7 @@ import mycelia : verbOf, Verb;
 
 static assert(verbOf(null) == Verb.ask);
 static assert(verbOf("behind") == Verb.behind);
+static assert(verbOf("activity") == Verb.activity);
 static assert(verbOf("connect") == Verb.connect);
 static assert(verbOf("serves") == Verb.serves);
 static assert(verbOf("runs") == Verb.runs);

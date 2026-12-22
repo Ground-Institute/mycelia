@@ -26,7 +26,7 @@ else
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
 SOURCES = bin/mycelia.d mycelia.d camefrom.d running.d carried.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
-          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d stills.d sky.d $(PBT)
+          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
 # "Just use NATS"
@@ -155,8 +155,10 @@ test: $(MACHINE) machine_weight.o carry.o carry_test.o libnats.a
 	$(TEST_OUT)/puts-run-test
 	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. -I=$(LIBPBT) puts.d room.d app.d stands.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-deploy-test
-	ldc2 -of=$(TEST_OUT)/sky-run-test -I=. -I=$(LIBPBT) sky.d said.d stills.d sky_run_test.d
+	ldc2 -of=$(TEST_OUT)/sky-run-test -I=. -I=$(LIBPBT) sky.d asked.d said.d stills.d sky_run_test.d
 	$(TEST_OUT)/sky-run-test
+	ldc2 -of=$(TEST_OUT)/activity-run-test -I=. -I=$(LIBPBT) activity.d asked.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d said.d activity_run_test.d -L-lcurl -L-lsodium
+	$(TEST_OUT)/activity-run-test
 	ldc2 -of=$(TEST_OUT)/tree-run-test -I=. -I=$(LIBPBT) tree.d tree_run_test.d -L-lz
 	$(TEST_OUT)/tree-run-test
 	ldc2 -of=$(TEST_OUT)/seal-run-test -I=. -I=$(LIBPBT) seal.d tree.d seal_run_test.d -L-lsodium -L-lz
