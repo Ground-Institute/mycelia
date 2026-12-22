@@ -153,7 +153,7 @@ project {
 
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
-""Sky down for N minutes""
+「[Fable 5.2] ""Sky down for N minutes""」
 "where N is more than 40"
 "so Mycelia is the trigger"
 
