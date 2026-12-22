@@ -68,7 +68,7 @@ final class Far {
             }
             Heard h;
             auto lines = got[0 .. head].splitLines;
-            // POST /rns.v1.ActivityService/Start HTTP/1.1
+            // 「[Fable 5.2] POST /rns.v1.ActivityService/Start HTTP/1.1」
             auto path = lines[0][5 .. lines[0].indexOf(" HTTP")];
             h.rpc = path[path.indexOf("ActivityService/") + 16 .. $];
             h.headers = lines[1 .. $].dup;
