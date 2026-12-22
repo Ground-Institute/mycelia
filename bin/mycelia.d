@@ -1210,6 +1210,31 @@ extern (C) int main(int argc, char** argv) {
         }
         case Verb.runs:
             return runsMain(h[0 .. hl]);
+        case Verb.behind: {
+            // 「[Fable 5.2] What mycelia keeps of how far behind sky is, as ground said it (sky.d).」
+            import core.stdc.stdio : fprintf, printf, stderr;
+            import core.stdc.time : time;
+            import mycelia : keptOf;
+            import sky : keptPathOf, wordOf;
+            import std.file : exists, readText;
+            auto path = keptPathOf(h[0 .. hl]);
+            string text;
+            try {
+                if (path.exists) text = readText(path);
+            } catch (Exception e) {
+                fprintf(stderr, "mycelia behind: %.*s would not read: %.*s\n",
+                    cast(int) path.length, path.ptr, cast(int) e.msg.length, e.msg.ptr);
+                return 1;
+            }
+            auto kept = keptOf(text);
+            auto word = wordOf(kept.at, kept.line, cast(long) time(null));
+            if (word.status != 0) {
+                fprintf(stderr, "mycelia behind: %.*s\n", cast(int) word.says.length, word.says.ptr);
+                return word.status;
+            }
+            printf("%.*s\n", cast(int) word.says.length, word.says.ptr);
+            return 0;
+        }
         case Verb.room: {
             // 「[Fable 5.2] A service after it is the service the work is for: mycelia room K.」
             import room : roomMain;

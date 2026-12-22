@@ -151,6 +151,22 @@ project {
 「[Opus 5.5] neither is a service of which nothing stands yet. mycelia's own service says it for the」
 「[Opus 5.5] whole machine. A Mac's kernel keeps no steal, so there it holds nothing.」
 
+"on piece 2, sky or ground knows this about itself right?"
+"Mycelia should just say this about itself, like"
+""Sky down for N minutes""
+"where N is more than 40"
+"so Mycelia is the trigger"
+
+「[Fable 5.2] How far behind sky is, is ground's to say (`ground behind`). mycelia asks the ground」
+「[Fable 5.2] `MYCELIA_GROUND` names, else `~/.local/bin/ground`, once a minute, and keeps its answer」
+「[Fable 5.2] whole in `behind`; `mycelia behind` says what is kept, which ag draws as its sky pill.」
+「[Fable 5.2] On the turn to a row of ground's stream having waited more than 40 minutes, mycelia」
+「[Fable 5.2] says "Sky down for N minutes" and runs what `MYCELIA_SKY_DOWN` names, waiting for none」
+「[Fable 5.2] of it (`sky.d`).」
+
+"and ag asks it itself, in every session, every minute"
+"yeah, wrongly owned"
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 

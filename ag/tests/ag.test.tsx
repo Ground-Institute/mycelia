@@ -130,8 +130,8 @@ test('what waits stands as a line of pills above the prompt: when, which way, wh
   expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
   // Asked of mycelia, by the session's own id; ground is asked only for the forks.
   expect(asked).toContainEqual(['/collected', SECRET, '{"session":"sid"}'])
-  // 「[Opus 5.5] ground is asked only for the forks and how far behind sky is, and gh only for the open pull requests.」
-  expect(ran.every(argv => argv[1] === 'forks' || (argv[0] === 'ground' && argv[1] === 'behind') || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
+  // 「[Opus 5.5] ground is asked only for the forks, mycelia only for how far behind sky is, and gh only for the open pull requests.」
+  expect(ran.every(argv => (argv[0] === 'ground' && argv[1] === 'forks') || (argv[0] === 'mycelia' && argv[1] === 'behind') || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
   await ui.unmount()
 })
 
@@ -845,7 +845,7 @@ test('it is as many ] as days, fewer as it becomes less, and gone when sky is no
 })
 // 「[Opus 5.5] A ground from before it knew the word answers with its version: that is shown, the」
 // 「[Opus 5.5] days it last said stand, and nothing of it is told to Sentry.」
-test('ground not saying how far behind sky is, is said, and the days it last said stand', async ($, on) => {
+test('mycelia not saying how far behind sky is, is said, and the days it last said stand', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const ran: string[][] = []
   let answer = behindBy(3)
@@ -854,7 +854,7 @@ test('ground not saying how far behind sky is, is said, and the days it last sai
   answer = 'ground 0bd87ca built 2026-12-20T12:08:53Z — Ground Control for Agentic AI\n'
   await clock.advance(60_000)
   expect((await skyOf(ui))[0]?.text.trim()).toBe('[SKY]]]')
-  const why = (await ui.findAll({ type: 'Text' })).find(t => t.text.startsWith('ground did not say how far behind sky is'))
+  const why = (await ui.findAll({ type: 'Text' })).find(t => t.text.startsWith('mycelia did not say how far behind sky is'))
   expect(why?.text).toContain('ground 0bd87ca built')
   expect(ran.some(argv => argv[1] === 'errored')).toBe(false)
   await ui.unmount()
