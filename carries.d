@@ -56,6 +56,41 @@ private long rowsOf(const(char)[] list) {
     }
 }
 
+// "If K refuses one, tell me the literal answer."
+// 「[Fable 5.2] On t, 2026-12-23, the first lists went to k through q, and k answered 401: "the signature was not」
+// 「[Fable 5.2] admitted: the signature is for [did:key:z6Mkh24w5VtGRLhZ3HWCKMyDQuY4VtvmmxWp8HC2toKgNLed], and this」
+// 「[Fable 5.2] node is did:key:z6MkqdYXAX6w86NfwcfShUJEweGBSGMHP3YJXXRbpSYhTTXX". laye stands before q and puts」
+// 「[Fable 5.2] its own signature, for q alone, in place of a key's (laye-front `carried`); q held no grant for」
+// 「[Fable 5.2] mycelia's key and passed that on as it came (QNTX server/auth/peers.go). So a list goes to the」
+// 「[Fable 5.2] node itself, and a node admits a key's own signature only for the origin it holds itself at」
+// 「[Fable 5.2] (QNTX server/auth/signed.go), which is not always where it is reached: the node is asked.」
+enum SAYS_WHAT_IT_IS = "/.well-known/oauth-authorization-server";
+
+// 「[Fable 5.2] The origin node holds itself at, as it says it; null with why, in the node's words, where it says none.」
+private string heldAt(string node, ref string why) {
+    import http : httpGet;
+    import std.conv : to;
+    import std.json : JSONType, parseJSON;
+    auto dest = new char[64 * 1024];
+    auto r = httpGet(node ~ SAYS_WHAT_IT_IS, "", dest, ANSWERS_WITHIN);
+    if (r.code != 0 || r.overran || r.status != 200) {
+        why = node ~ SAYS_WHAT_IT_IS ~ " did not say the origin the node holds itself at: "
+            ~ (r.code != 0 ? "curl " ~ r.code.to!string ~ ": " ~ r.why().idup
+                : r.overran ? "its answer was larger than mycelia reads"
+                : r.status.to!string ~ ": " ~ dest[0 .. r.len].idup);
+        return null;
+    }
+    try {
+        auto said = parseJSON(dest[0 .. r.len]);
+        if (said.type == JSONType.object && "issuer" in said && said["issuer"].type == JSONType.string
+            && said["issuer"].str.length)
+            return said["issuer"].str;
+    } catch (Exception) {
+    }
+    why = node ~ SAYS_WHAT_IT_IS ~ " names no issuer: " ~ dest[0 .. r.len].idup;
+    return null;
+}
+
 // 「[Fable 5.2] Lists are carried until the ground hands out an empty one. It stops at the first the」
 // 「[Fable 5.2] node did not serve, with why whole: that ground was answered nothing and keeps its rows.」
 Carried carry(const(string)[] ground, string node, int most, int passesMost = PASSES_MOST) {
@@ -67,6 +102,7 @@ Carried carry(const(string)[] ground, string node, int most, int passesMost = PA
 
     Carried c;
     auto dest = new char[4 * 1024 * 1024];
+    string signedFor;
     foreach (pass; 0 .. passesMost) {
         auto command = ground ~ ["handed", most.to!string];
         char[] list;
@@ -83,9 +119,14 @@ Carried carry(const(string)[] ground, string node, int most, int passesMost = PA
                     c.why = command.join(" ") ~ " handed out no list: it exited " ~ status.to!string ~ ": " ~ list.strip.idup;
                 return c;
             }
+            if (signedFor is null && (signedFor = heldAt(node, c.why)) is null) {
+                p.stdin.close();
+                wait(p.pid);
+                return c;
+            }
             c.passes++;
             c.rows += rows;
-            auto r = httpPostInto(node ~ "/api/attestations", list, ToNode(), dest, ANSWERS_WITHIN);
+            auto r = httpPostInto(node ~ "/api/attestations", list, ToNode(null, signedFor), dest, ANSWERS_WITHIN);
             if (r.code != 0 || r.overran || r.status != 200) {
                 p.stdin.close();
                 wait(p.pid);

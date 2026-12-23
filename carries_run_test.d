@@ -25,6 +25,9 @@ final class Node {
     TcpSocket listener;
     ushort port;
     Heard[] heard;
+    // 「[Fable 5.2] The origin this node holds itself at, as it says it where a node says what it is. Empty: it says none.」
+    string origin;
+    int askedWhatItIs;
     int[] statuses;
     string[] answers;
     Thread serving;
@@ -65,7 +68,16 @@ final class Node {
             }
             Heard h;
             auto lines = got[0 .. head].splitLines;
-            h.path = lines[0][5 .. lines[0].indexOf(" HTTP")];
+            h.path = lines[0][lines[0].indexOf(" ") + 1 .. lines[0].indexOf(" HTTP")];
+            if (lines[0].startsWith("GET ")) {
+                askedWhatItIs++;
+                const says = h.path == "/.well-known/oauth-authorization-server" && origin.length
+                    ? `{"issuer":"` ~ origin ~ `","did":"did:key:z6Mknode"}` : `{"error":"not found"}`;
+                one.send("HTTP/1.1 " ~ (origin.length ? "200" : "404") ~ " X\r\ncontent-type: application/json\r\ncontent-length: "
+                    ~ says.length.to!string ~ "\r\nconnection: close\r\n\r\n" ~ says);
+                one.close();
+                continue;
+            }
             h.headers = lines[1 .. $].dup;
             h.said = got[head + 4 .. head + 4 + length];
             const at = heard.length;
@@ -101,6 +113,20 @@ string groundAt(string dir, string[] lists) {
     return path;
 }
 
+// 「[Fable 5.2] Who the signature a request went with is for, as its claims say it.」
+string[] signedFor(Heard h) {
+    import std.algorithm.iteration : map;
+    import std.array : array, split;
+    import std.base64 : Base64URLNoPadding;
+    import std.json : parseJSON;
+    foreach (l; h.headers)
+        if (l.toLower.startsWith("authorization: signed ")) {
+            auto claims = parseJSON(cast(string) Base64URLNoPadding.decode(l[22 .. $].strip.split(".")[1]));
+            return claims["aud"].array.map!(a => a.str).array;
+        }
+    return null;
+}
+
 void main() {
     import sacred_error : SacredError;
     static import dq.sign;
@@ -128,6 +154,11 @@ void main() {
     {
         auto node = new Node;
         scope (exit) node.stop();
+        // 「[Fable 5.2] On t, 2026-12-23, k answered a list that came through q: 401, "the signature was not」
+        // 「[Fable 5.2] admitted: the signature is for [did:key:z6Mkh24w...], and this node is did:key:z6MkqdYX...".」
+        // 「[Fable 5.2] A node admits a key's own signature only for the origin it holds itself at, and k is」
+        // 「[Fable 5.2] reached at another: the node is asked that origin once, and each list is signed for it.」
+        node.origin = "http://k.localhost:8770";
         node.answers = [stored2, stored1];
         auto g = buildPath(dir, "g1");
         auto ground = groundAt(g, [one, two]);
@@ -139,7 +170,9 @@ void main() {
         foreach (h; node.heard) {
             assert(h.path == "/api/attestations", h.path);
             assert(h.headers.canFind!(l => l.toLower.startsWith("authorization: signed ")), "it goes signed by mycelia's key");
+            assert(signedFor(h) == ["http://k.localhost:8770"], signedFor(h).to!string);
         }
+        assert(node.askedWhatItIs == 1, "asked once for both lists");
         assert(readText(buildPath(g, "asked.1")).strip == "handed 64");
         assert(readText(buildPath(g, "answer.1")) == stored2 && readText(buildPath(g, "answer.2")) == stored1);
         assert(readText(buildPath(g, "answer.3")) == "", "a ground with nothing waiting is answered nothing");
@@ -151,6 +184,7 @@ void main() {
     {
         auto node = new Node;
         scope (exit) node.stop();
+        node.origin = "http://k.localhost:8770";
         node.statuses = [503];
         node.answers = [`{"error":"busy"}`];
         auto g = buildPath(dir, "g2");
@@ -168,6 +202,7 @@ void main() {
         enum mixed = `{"results":[{"status":201,"answer":{"id":"a","status":"created"}},{"status":403,"answer":{"error":"this key does not write Stop in ground"}}]}`;
         auto node = new Node;
         scope (exit) node.stop();
+        node.origin = "http://k.localhost:8770";
         node.answers = [mixed];
         auto g = buildPath(dir, "g3");
         auto ground = groundAt(g, [one]);
@@ -176,6 +211,19 @@ void main() {
         assert(c.rows == 2 && c.stored == 1);
         assert(c.refused == [`b: 403 {"error":"this key does not write Stop in ground"}`], c.refused.to!string);
         assert(readText(buildPath(g, "answer.1")) == mixed);
+    }
+
+    // 「[Fable 5.2] A node that does not say the origin it holds itself at is sent no list: a signature for」
+    // 「[Fable 5.2] the wrong origin is one it refuses. Ground is answered nothing, and what the node said is told.」
+    {
+        auto node = new Node;
+        scope (exit) node.stop();
+        auto g = buildPath(dir, "g5");
+        auto ground = groundAt(g, [one]);
+        auto c = carry([ground], "http://127.0.0.1:" ~ node.port.to!string, 64);
+        assert(c.why.canFind("404") && c.why.canFind(`{"error":"not found"}`), c.why);
+        assert(node.heard.length == 0 && c.stored == 0);
+        assert(readText(buildPath(g, "answer.1")) == "");
     }
 
     // 「[Fable 5.2] No node reached: said as curl said it, and ground is answered nothing.」
