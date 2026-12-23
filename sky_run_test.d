@@ -160,5 +160,16 @@ void main() {
     asked(1900, answerOf(0), 0);
     assert(linesOf(args)[$ - 1] == "activity|end", linesOf(args).to!string);
 
+    // "can you at least make sure we have K side obs into T rituals ?"
+    // 「[Fable 5.2] Where MYCELIA_CARRIES_TO names a node and ground says rows wait, each asking starts a」
+    // 「[Fable 5.2] carry of that ground to that node (carries.d). Where no row waits, none is started.」
+    const before = linesOf(args).length;
+    environment["MYCELIA_CARRIES_TO"] = "https://node.example/n/K";
+    asked(1960, answerOf(0), 0);
+    assert(linesOf(args).length == before + 1, linesOf(args).to!string);
+    assert(linesOf(args)[$ - 1] == "carry|https://node.example/n/K|" ~ ground, linesOf(args)[$ - 1]);
+    asked(2020, `{"days":0,"files":0,"bytes":0,"oldest":0,"minutes":0,"rows":0,"since":0}`, 0);
+    assert(linesOf(args).length == before + 1, "no row waits, nothing is carried");
+
     writeln("sky: 0 failed");
 }

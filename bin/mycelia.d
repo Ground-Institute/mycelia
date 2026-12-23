@@ -1247,6 +1247,18 @@ extern (C) int main(int argc, char** argv) {
             }
             return activityMain(words, h[0 .. hl]);
         }
+        case Verb.carry: {
+            // 「[Fable 5.2] What waits in a ground that reaches no node is carried to one, signed by mycelia's key (carries.d).」
+            import carries : carryMain;
+            string[] words;
+            foreach (i; 2 .. argc) {
+                if (argv[i] is null) break;
+                size_t wl = 0;
+                while (argv[i][wl] != 0) wl++;
+                words ~= argv[i][0 .. wl].idup;
+            }
+            return carryMain(words);
+        }
         case Verb.room: {
             // 「[Fable 5.2] A service after it is the service the work is for: mycelia room K.」
             import room : roomMain;

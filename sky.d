@@ -53,7 +53,15 @@ string[] commandOf(const(char)[] named, const(char)[] home) {
 // 「[Fable 5.2] The whole minutes ground says the oldest row of its stream has waited; -1 where its」
 // 「[Fable 5.2] answer names none, as a ground from before it said them does.」
 long minutesOf(const(char)[] answer) {
-    enum key = `"minutes":`;
+    return numberOf(answer, `"minutes":`);
+}
+
+// 「[Fable 5.2] How many rows ground says wait; -1 where its answer names none.」
+long rowsOf(const(char)[] answer) {
+    return numberOf(answer, `"rows":`);
+}
+
+private long numberOf(const(char)[] answer, string key) {
     if (answer.length < key.length + 1) return -1;
     foreach (i; 0 .. answer.length - key.length) {
         if (answer[i .. i + key.length] != key) continue;
@@ -260,6 +268,11 @@ private void answered(const(char)[] home, int status, const(char)[] text) {
     // 「[Fable 5.2] What ground answered is kept whole, for the days ag draws. One that names no」
     // 「[Fable 5.2] minutes is said once, and whether sky is down is not known of it.」
     keepAt(path, last_, text.strip);
+    // "can you at least make sure we have K side obs into T rituals ?"
+    // 「[Fable 5.2] Rows that wait in a ground that reaches no node are carried to the node」
+    // 「[Fable 5.2] MYCELIA_CARRIES_TO names, by a mycelia of its own that the loop does not wait for (carries.d).」
+    if (rowsOf(text) > 0 && named("MYCELIA_CARRIES_TO").length && asked_.length > 1)
+        asks(["carry", named("MYCELIA_CARRIES_TO")] ~ asked_[0 .. $ - 1]);
     auto minutes = minutesOf(text);
     if (minutes < 0) {
         sayOnce(unsaidOf(asked_, 0, text));

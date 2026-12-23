@@ -10,6 +10,8 @@ static assert(minutesOf(`{"days":0,"files":1,"bytes":3065,"oldest":1797946470,"m
 // 「[Fable 5.2] A ground from before it said minutes, and one that said something else, name none.」
 static assert(minutesOf(`{"days":3,"files":2,"bytes":74,"oldest":1796428800}`) == -1);
 static assert(minutesOf("ground built-main-12\n") == -1);
+static assert(rowsOf(`{"days":0,"files":0,"bytes":0,"oldest":0,"minutes":85,"rows":774,"since":1797941336}`) == 774);
+static assert(rowsOf(`{"days":3,"files":2,"bytes":74,"oldest":1796428800}`) == -1);
 static assert(minutesOf(`{"minutes":"85"}`) == -1);
 static assert(minutesOf("") == -1);
 
