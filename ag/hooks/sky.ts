@@ -9,10 +9,15 @@ import type { Behind } from '../types'
 //
 // "why isnt sky the thing managing this"
 // 「[Opus 5.5] How far behind is ground's to say (ground behind); ag draws what it said.」
-export const behindArgv = (): string[] => ['ground', 'behind']
+// "and ag asks it itself, in every session, every minute"
+// "yeah, wrongly owned"
+// 「[Fable 5.2] mycelia asks ground, once for the machine, and keeps it (sky.d): ag asks mycelia for」
+// 「[Fable 5.2] what is kept.」
+export const behindArgv = (): string[] => ['mycelia', 'behind']
 
 // 「[Opus 5.5] What ground said. A ground from before it knew the word says its version in place」
 // 「[Opus 5.5] of an answer, so what is no answer is thrown and shown, never taken for no days.」
+// 「[Fable 5.2] mycelia keeps that in the answer's place, and says it with an exit that is not 0.」
 export function behindOf(stdout: string): Behind {
   let said: Partial<Behind>
   try {

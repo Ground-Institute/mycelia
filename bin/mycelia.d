@@ -1210,6 +1210,67 @@ extern (C) int main(int argc, char** argv) {
         }
         case Verb.runs:
             return runsMain(h[0 .. hl]);
+        case Verb.behind: {
+            // 「[Fable 5.2] What mycelia keeps of how far behind sky is, as ground said it (sky.d).」
+            import core.stdc.stdio : fprintf, printf, stderr;
+            import core.stdc.time : time;
+            import mycelia : keptOf;
+            import sky : keptPathOf, wordOf;
+            import std.file : exists, readText;
+            auto path = keptPathOf(h[0 .. hl]);
+            string text;
+            try {
+                if (path.exists) text = readText(path);
+            } catch (Exception e) {
+                fprintf(stderr, "mycelia behind: %.*s would not read: %.*s\n",
+                    cast(int) path.length, path.ptr, cast(int) e.msg.length, e.msg.ptr);
+                return 1;
+            }
+            auto kept = keptOf(text);
+            auto word = wordOf(kept.at, kept.line, cast(long) time(null));
+            if (word.status != 0) {
+                fprintf(stderr, "mycelia behind: %.*s\n", cast(int) word.says.length, word.says.ptr);
+                return word.status;
+            }
+            printf("%.*s\n", cast(int) word.says.length, word.says.ptr);
+            return 0;
+        }
+        case Verb.activity: {
+            // 「[Fable 5.2] What the mycelia in the loop asks the person on the phone, and ends (activity.d).」
+            import activity : activityMain;
+            string[] words;
+            foreach (i; 2 .. argc) {
+                if (argv[i] is null) break;
+                size_t wl = 0;
+                while (argv[i][wl] != 0) wl++;
+                words ~= argv[i][0 .. wl].idup;
+            }
+            return activityMain(words, h[0 .. hl]);
+        }
+        case Verb.carry: {
+            // 「[Fable 5.2] What waits in a ground that reaches no node is carried to one, signed by mycelia's key (carries.d).」
+            import carries : carryMain;
+            string[] words;
+            foreach (i; 2 .. argc) {
+                if (argv[i] is null) break;
+                size_t wl = 0;
+                while (argv[i][wl] != 0) wl++;
+                words ~= argv[i][0 .. wl].idup;
+            }
+            return carryMain(words);
+        }
+        case Verb.incident: {
+            // 「[Fable 5.2] An incident's note is brought to the node that keeps the vault, signed by mycelia's key (incident.d).」
+            import incident : incidentMain;
+            string[] words;
+            foreach (i; 2 .. argc) {
+                if (argv[i] is null) break;
+                size_t wl = 0;
+                while (argv[i][wl] != 0) wl++;
+                words ~= argv[i][0 .. wl].idup;
+            }
+            return incidentMain(words, h[0 .. hl]);
+        }
         case Verb.room: {
             // 「[Fable 5.2] A service after it is the service the work is for: mycelia room K.」
             import room : roomMain;
@@ -1338,6 +1399,9 @@ enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia connect   sign in at the node with your passkey; the session is kept behind Touch ID
        mycelia version   which release this is
        mycelia runs      what runs on this machine as mycelia put it: the project, its commit, since when, from where
+       mycelia behind    how far behind sky is, as this machine's mycelia keeps what ground said
+       mycelia activity ask <word> <what it displays> <yes or no question>  ask the person on the phone as this machine (MYCELIA_RNS, MYCELIA_PHONE, MYCELIA_NODE); mycelia activity end ends what still waits
+       mycelia incident <node> <command>  bring the incident's note <command> hands out to the node that keeps the vault, signed by this machine's key; the node's answer goes back to <command>
        mycelia pull <n>  run pull request <n> of mycelia on this machine, its head, while it is open; mycelia pull main follows main again
        mycelia pull <n> <owner/project>  the same for another project this machine serves
        mycelia room [service]  wait until this machine's mycelia says it has room for heavy work, saying what holds it; work for a service is not held by that service

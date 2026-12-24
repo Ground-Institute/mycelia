@@ -437,7 +437,7 @@ Http httpPost(const(char)[] url, const(char)[] body_, const(char)[] token,
 // The same, to a node.
 Http httpPost(const(char)[] url, const(char)[] body_, ToNode node,
               int timeoutSec = 10, const(char)[] contentType = "application/json") {
-    return perform(url, body_, true, null, true, contentType, null, timeoutSec, WEB, Abort.init, node.key);
+    return perform(url, body_, true, null, true, contentType, null, timeoutSec, WEB, Abort.init, node.key, node.audience);
 }
 
 // The same, keeping the reply in dest. For a caller that owes somebody the
@@ -452,7 +452,7 @@ Http httpPostInto(const(char)[] url, const(char)[] body_, const(char)[] token, c
 // The same, to a node.
 Http httpPostInto(const(char)[] url, const(char)[] body_, ToNode node, char[] dest,
                   int timeoutSec = 10, const(char)[] contentType = "application/json", Abort abort = Abort.init) {
-    return perform(url, body_, true, null, true, contentType, dest, timeoutSec, WEB, abort, node.key);
+    return perform(url, body_, true, null, true, contentType, dest, timeoutSec, WEB, abort, node.key, node.audience);
 }
 
 // The HTTP status, or 0 when there was none. For a caller that reads only the

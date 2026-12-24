@@ -429,7 +429,7 @@ async function askLines($: EngineInterface, sessionId: string) {
 // "it is a state change"
 // "it is not an error like other sessions tried to make it"
 // "where we exhaust the entire sentry budget in a second"
-// 「[Opus 5.5] How far behind sky is, asked of ground and drawn. What it last said stands while it」
+// 「[Opus 5.5] How far behind sky is, asked of mycelia, which keeps what ground said, and drawn. What it last said stands while it」
 // 「[Opus 5.5] does not say, with why beside it; none of it is told to Sentry.」
 async function askBehind($: EngineInterface) {
   try {
@@ -438,7 +438,7 @@ async function askBehind($: EngineInterface) {
     const now = behindOf(r.stdout)
     await update($, behind, () => now)
   } catch (unsaid) {
-    const why = `ground did not say how far behind sky is: ${unsaid instanceof Error ? unsaid.message : String(unsaid)}`
+    const why = `mycelia did not say how far behind sky is: ${unsaid instanceof Error ? unsaid.message : String(unsaid)}`
     await update($, behind, was => ({ days: was?.days ?? 0, why }))
   }
 }
@@ -504,7 +504,7 @@ const decided = atom({ plugin: 'ag', key: 'decided' } as const, null)
 // 「[Opus 5.5] This session's line, kept for the pane ⏚ opens.」
 const lined = atom({ plugin: 'ag', key: 'lined' } as const, null)
 // "think of one ] as a day"
-// 「[Opus 5.5] How far behind sky is, as ground last said it.」
+// 「[Opus 5.5] How far behind sky is, as mycelia last kept ground saying it.」
 const behind = atom({ plugin: 'ag', key: 'behind' } as const, null)
 const BEHIND_EVERY_MS = 60 * 1000
 // 「[Opus 5.5] Provenance draws the lines again at most once a minute (scening.go sceneFresh).」

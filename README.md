@@ -151,6 +151,45 @@ project {
 「[Opus 5.5] neither is a service of which nothing stands yet. mycelia's own service says it for the」
 「[Opus 5.5] whole machine. A Mac's kernel keeps no steal, so there it holds nothing.」
 
+"on piece 2, sky or ground knows this about itself right?"
+"Mycelia should just say this about itself, like"
+「[Fable 5.2] ""Sky down for N minutes""」
+"where N is more than 40"
+"so Mycelia is the trigger"
+
+「[Fable 5.2] How far behind sky is, is ground's to say (`ground behind`). mycelia asks the ground」
+「[Fable 5.2] `MYCELIA_GROUND` names, else `~/.local/bin/ground`, once a minute, and keeps its answer」
+「[Fable 5.2] whole in `behind`; `mycelia behind` says what is kept, which ag draws as its sky pill.」
+「[Fable 5.2] On the turn to a row of ground's stream having waited more than 40 minutes, mycelia」
+「[Fable 5.2] says "Sky down for N minutes" and runs what `MYCELIA_SKY_DOWN` names, waiting for none」
+「[Fable 5.2] of it (`sky.d`).」
+
+"and ag asks it itself, in every session, every minute"
+"yeah, wrongly owned"
+
+"a live activity starts"
+「[Fable 5.2] "and the first ask is "T Sky down, start RCA ritual?""」
+"like, maybe Mycelia owns the Starting and Stopping of it"
+"Right, and the way ramen communicates is using sound, its local, so, i say you do hear the Bad Bell when the 40min mark starts,"
+"and another slightly less Bad Bell sound on Approval and a worse Bad Bell on reject"
+
+「[Fable 5.2] Where `MYCELIA_RNS` names a remote-notification-service and `MYCELIA_PHONE` a phone, the」
+「[Fable 5.2] same turn starts a Live Activity named as the machine (`MYCELIA_NODE`) and asks it there,」
+「[Fable 5.2] signed by the key mycelia asks its node with: the service lists that did:key among its」
+「[Fable 5.2] callers. What was pressed is kept in `asked`; a yes runs what `MYCELIA_SKY_APPROVED` names,」
+「[Fable 5.2] a no what `MYCELIA_SKY_REJECTED` names, once. Sky up while the ask waits ends it. A mycelia」
+「[Fable 5.2] started again while sky is down takes it for no turn, and reads a waiting ask on」
+「[Fable 5.2] (`activity.d`, `asked.d`).」
+
+"Create Obsidian vault note using teranos/chronograph"
+"for this i would allow the RCA agent to write into an Incidents folder in the Obsidian"
+
+「[Fable 5.2] Where `MYCELIA_INCIDENT` names what hands an incident's note out and `MYCELIA_INCIDENT_TO`」
+「[Fable 5.2] the node that keeps the vault, each asking brings that note there, signed by the key mycelia」
+「[Fable 5.2] asks its node with, and gives the node's answer back to what handed it out: the note's」
+「[Fable 5.2] place in the vault and the link that opens it in Obsidian. `mycelia incident <node> <command>`」
+「[Fable 5.2] is the same by hand (`incident.d`).」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 
