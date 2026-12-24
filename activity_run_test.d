@@ -122,7 +122,7 @@ void main() {
     auto far = new Far;
     scope (exit) far.stop();
     auto to = To("http://127.0.0.1:" ~ far.port.to!string, "operator", "T");
-    auto quick = Pace(0.msecs, 10.msecs, LASTS);
+    auto quick = Pace(0.msecs, 10.msecs, 50.msecs, LASTS);
 
     // 「[Fable 5.2] Asked and answered yes: a start, a feed, the ask of that feed, and the answer read until it holds a press.」
     far.answers["Start"] = [`{"start":"` ~ started ~ `","at":"2026-12-22T16:00:00Z"}`];
@@ -154,6 +154,38 @@ void main() {
     assert(approval["options"][0]["label"].str == "yes" && approval["options"][1]["label"].str == "no");
     assert(approval["action"]["event"]["context"]["proposal"].str == question, "a press says the proposal it was made on");
 
+    // "Mycelia would be able to say multiple things about this, including that the ritual is approved"
+    // "so, will it also 'feed' ?"
+    // 「[Opus 5.6] On a yes, what the work says of itself is fed until the service ends the activity: approved」
+    // 「[Opus 5.6] first, then each line that is not the one fed before it. The work is asked since the press.」
+    {
+        import core.stdc.time : time;
+        import std.file : readText, write;
+        far.heard = null;
+        remove(keptPathOf(home));
+        auto works = buildPath(dir, "works");
+        write(works, "echo \"$1\" > " ~ dir ~ "/since\necho x >> " ~ dir ~ "/asked\n"
+            ~ "case $(wc -l < " ~ dir ~ "/asked | tr -d ' ') in 1) ;; 2|3) echo 'NOTE, 1 of 7' ;; 4) exit 1 ;; *) echo 'Done: it is in the vault' ;; esac\n");
+        const before = time(null);
+        far.answers["Answer"] = [`{"start":"` ~ started ~ `","proposal":"` ~ question ~ `","answer":{"option":"yes","closes":"`
+            ~ stampOf(before + 2) ~ `"}}`];
+        assert(ask(to, home, "sky", feed, question, 1500, quick, ["/bin/sh", works]) == 0);
+        string[] fed;
+        foreach (h; far.heard) if (h.rpc == "Feed") fed ~= h.said["name"].str;
+        assert(fed == [feed, "Approved", "NOTE, 1 of 7", "Done: it is in the vault"], fed.to!string);
+        assert(far.heard[$ - 1].said["a2ui"][0]["createSurface"]["dataModel"]["title"].str == "Done: it is in the vault");
+        assert(readText(dir ~ "/since").strip_.to!long >= before, "the work is asked since the press");
+        assert(kept(home, why).answer == "yes", "the press is kept before anything is fed");
+
+        // 「[Opus 5.6] Answered no, nothing works and nothing is fed after it.」
+        far.heard = null;
+        remove(keptPathOf(home));
+        far.answers["Answer"] = [`{"start":"` ~ started ~ `","proposal":"` ~ question ~ `","answer":{"option":"no","closes":"`
+            ~ stampOf(time(null) + 2) ~ `"}}`];
+        assert(ask(to, home, "sky", feed, question, 1500, quick, ["/bin/sh", works]) == 0);
+        assert(far.heard[$ - 1].rpc == "Answer");
+    }
+
     // 「[Fable 5.2] Asked again while it waits, as a mycelia started again does: nothing is started, the answer is read.」
     far.heard = null;
     a.answer = null;
@@ -176,7 +208,7 @@ void main() {
     far.heard = null;
     remove(keptPathOf(home));
     far.answers["Answer"] = [`{"start":"` ~ started ~ `","proposal":"` ~ question ~ `"}`];
-    assert(ask(to, home, "sky", feed, question, 3000, Pace(0.msecs, 10.msecs, 0)) == 1);
+    assert(ask(to, home, "sky", feed, question, 3000, Pace(0.msecs, 10.msecs, 50.msecs, 0)) == 1);
     a = kept(home, why);
     assert(a.answer.length == 0 && a.refused.canFind("nothing was pressed"), textOf(a));
 
