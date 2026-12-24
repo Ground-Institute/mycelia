@@ -49,12 +49,21 @@ string putBody(const(char)[] did, const(char)[] machine, const(char)[] lease) {
 
 // 「[Opus 5.5] What the machine says of itself (ready.d), then the reading, from what the socket」
 // 「[Opus 5.5] answers `machine`: each name and its number. Null before the first reading.」
-string readingJson(const(char)[] answer, const(char)[] says = null, const(char)[] why = null) {
+//
+// "so QNTX is given 5m at least to do things before it get's killed again."
+// 「[Opus 5.6] While a service is let be, or mycelia asks what to put, its machine takes no work from」
+// 「[Opus 5.6] elsewhere. `itself` is what the machine says apart from that, where it is not the same,」
+// 「[Opus 5.6] and a node goes by it for its own work: on q on 2026-12-24 a node that was let be did」
+// 「[Opus 5.6] none for six minutes after each start, and received no mail.」
+string readingJson(const(char)[] answer, const(char)[] says = null, const(char)[] why = null,
+                   const(char)[] itself = null, const(char)[] itselfWhy = null) {
     import deploys : quoted;
     enum OK = "200\n";
     if (answer.length <= OK.length || answer[0 .. OK.length] != OK) return null;
     string o;
     if (says.length) o = `{"says":` ~ quoted(says) ~ (why.length ? `,"why":` ~ quoted(why) : "");
+    if (says.length && itself.length && itself != says)
+        o ~= `,"itself":` ~ quoted(itself) ~ (itselfWhy.length ? `,"itself_why":` ~ quoted(itselfWhy) : "");
     size_t from = OK.length;
     foreach (i; OK.length .. answer.length) {
         if (answer[i] != '\n') continue;
@@ -209,7 +218,8 @@ private string readingNow() {
     char[1024] text = void;
     auto has = machineNow();
     auto now = saysOf(has, servicesHold(), puttingNow() ? "mycelia asks what to put, and puts it" : null, timeStolen());
-    return readingJson(text[0 .. saidInto(has, text[])], now.says, now.why);
+    auto itself = saysOf(has, null, null, timeStolen());
+    return readingJson(text[0 .. saidInto(has, text[])], now.says, now.why, itself.says, itself.why);
 }
 
 // 「[Fable 5.2] Names the etcd, this machine and its home once, as deploys.d does, and says what it does.」
