@@ -110,32 +110,19 @@ static void drop(Agent *a, bool gone) {
     pthread_mutex_unlock(&held);
 }
 
+// "we need to move on to completely using NATS"
 // "regardless of policy, we are being terribly inefficient"
-// 「[Opus 5.6] What NATS knows of an agent may have been made by a mycelia that asked for another time, older」
-// 「[Opus 5.6] or newer. nats.c refuses to ask for it then (js.c, _checkConfig), and nothing would come to that」
-// 「[Opus 5.6] agent. It is given this one's time where it is: NATS keeps what the agent has (nats-server 2.14.6,」
-// 「[Opus 5.6] consumer.go, updateConfig). The whole of `as` is sent: what is left out NATS sets back.」
-// 「[Opus 5.6] False when its time is not what differs; and when NATS did not say or did not take it, which」
-// 「[Opus 5.6] `reason` then says after what it said already.」
-static bool given_time(jsCtx *js, Agent *a, const jsConsumerConfig *as, char *reason, size_t size) {
-    jsConsumerInfo *is = NULL;
-    jsErrCode code = 0;
-    const char *what = "; what NATS knows of it was not read: ";
-    natsStatus s = js_GetConsumerInfo(&is, js, STREAM, a->key, NULL, &code);
-    if (s == NATS_OK) {
-        bool differs = is->Config != NULL && is->Config->InactiveThreshold != as->InactiveThreshold;
-        jsConsumerInfo_Destroy(is);
-        if (!differs) return false;
-        jsConsumerConfig c = *as;
-        c.Durable = a->key;
-        what = "; it was not given this mycelia's time: ";
-        s = js_UpdateConsumer(NULL, js, STREAM, &c, NULL, &code);
-        if (s == NATS_OK) return true;
-    }
-    size_t n = strlen(reason);
-    n += (size_t) snprintf(reason + n, size - n, "%s", what);
-    if (n < size) refused(reason + n, size - n, s, code);
-    return false;
+// 「[Opus 5.6] mycelia makes what NATS keeps of an agent, and nats.c only asks for it. What nats.c made for an」
+// 「[Opus 5.6] ask it deletes as that ask ends (dispatch.c, natsSubscription_Unsubscribe; sub.c), before `drop`」
+// 「[Opus 5.6] is reached: on 2026-12-24 that was every five minutes, for six sessions, and what a session said」
+// 「[Opus 5.6] it has went with it.」
+// 「[Opus 5.6] One that is there and differs, made by an older mycelia or a newer, is given this one's where it」
+// 「[Opus 5.6] is: NATS keeps what the agent has (nats-server 2.14.6, consumer.go, updateConfig). The whole of」
+// 「[Opus 5.6] `as` is sent: what is left out NATS sets back.」
+static natsStatus made(jsCtx *js, Agent *a, const jsConsumerConfig *as, jsErrCode *code) {
+    jsConsumerConfig c = *as;
+    c.Durable = a->key;
+    return js_AddConsumer(NULL, js, STREAM, &c, NULL, code);
 }
 
 static void take(jsCtx *js, Agent *a) {
@@ -153,22 +140,31 @@ static void take(jsCtx *js, Agent *a) {
     o.PullSubscribeAsync.Heartbeat = 5000;
     o.PullSubscribeAsync.Timeout = ASK_LASTS;
     o.PullSubscribeAsync.FetchSize = 16;
+    // 「[Opus 5.6] Both named, it is asked for and never made by nats.c (js.c, consBound).」
     so.Stream = STREAM;
+    so.Consumer = a->key;
     so.ManualAck = true;
     so.Config.AckPolicy = js_AckExplicit;
     so.Config.AckWait = 30 * SECOND;
     so.Config.FilterSubject = under;
     // 「[Fable 5.2] What NATS knows of an agent that ran nowhere for a week is let go; what is said to it is not.」
     so.Config.InactiveThreshold = 7 * 24 * 3600 * SECOND;
-    natsStatus s = js_PullSubscribeAsync(&a->sub, js, under, a->key, came, NULL, &o, &so, &code);
+    natsStatus s = js_PullSubscribeAsync(&a->sub, js, under, NULL, came, NULL, &o, &so, &code);
     if (s == NATS_OK) return;
     char reason[1024];
     refused(reason, sizeof reason, s, code);
-    // 「[Opus 5.6] Refused by nats.c itself, and not by NATS: what is there differs from what is asked for.」
-    if (s == NATS_ERR && code == 0 && given_time(js, a, &so.Config, reason, sizeof reason)) {
-        s = js_PullSubscribeAsync(&a->sub, js, under, a->key, came, NULL, &o, &so, &code);
-        if (s == NATS_OK) return;
-        refused(reason, sizeof reason, s, code);
+    // 「[Opus 5.6] NATS has none, or nats.c itself refused, and not NATS: what is there differs from `so.Config`.」
+    if (code == JSConsumerNotFoundErr || (s == NATS_ERR && code == 0)) {
+        s = made(js, a, &so.Config, &code);
+        if (s != NATS_OK) {
+            size_t n = strlen(reason);
+            n += (size_t) snprintf(reason + n, sizeof reason - n, "; it was not made: ");
+            if (n < sizeof reason) refused(reason + n, sizeof reason - n, s, code);
+        } else {
+            s = js_PullSubscribeAsync(&a->sub, js, under, NULL, came, NULL, &o, &so, &code);
+            if (s == NATS_OK) return;
+            refused(reason, sizeof reason, s, code);
+        }
     }
     a->sub = NULL;
     // 「[Fable 5.2] Nothing was ever said to an agent: laye makes the stream at the first release.」
