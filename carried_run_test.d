@@ -13,6 +13,7 @@ extern (C) {
     alias Signs = int function(const(char)*, ubyte*) nothrow @nogc;
     long test_says(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* id, const(char)* what);
     long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
+    long test_lasts(const(char)* url, const(char)* nkey, Signs s, const(char)* key, long anew);
 }
 
 private __gshared {
@@ -145,4 +146,23 @@ void main() {
     assert(say("lc", a) >= 1);
     until(() => kept("lc") !is null, "what was said to a session that runs again never came");
     until(() => has(a) > had, "NATS does not say the session has what came once it ran again");
+
+    // "regardless of policy, we are being terribly inefficient"
+    // 「[Opus 5.6] How long NATS keeps it can change between two mycelias, and back. NATS's C client refuses」
+    // 「[Opus 5.6] to ask for what was made with another time (js.c), and nothing would come to that session:」
+    // 「[Opus 5.6] it is given this mycelia's time, and still says what it has.」
+    enum week = 7 * 24 * 3600, twoDays = 2 * 24 * 3600;
+    long lasts(long anew = 0) { return test_lasts(url.toStringz, nkey, &byLaye, a["did:key:".length .. $].toStringz, anew); }
+    until(() => holds() == 0, "what came is still on NATS");
+    had = has(a);
+    assert(lasts() == week, "what a session said it has is not kept a week: " ~ lasts().to!string);
+    remove(home ~ "/.claude/sessions/aa.json");
+    foreach (_; 0 .. 30) { pass(); Thread.sleep(100.msecs); }
+    assert(lasts(twoDays) == twoDays && lasts() == twoDays, "NATS did not take two days");
+    starts("aa");
+    until(() => lasts() == week, "a session whose time was another is not given this mycelia's");
+    assert(has(a) == had, "what a session said it has was lost as its time changed");
+    assert(say("ld", a) >= 1);
+    until(() => kept("ld") !is null, "what was said to a session whose time was another never came");
+    until(() => has(a) > had, "NATS does not say the session has what came after its time changed");
 }
