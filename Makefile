@@ -115,7 +115,7 @@ Mycelia.app: mycelia
 
 # CTFE tests compile or fail to; named's and signed's run.
 TEST_OUT = build
-test: $(MACHINE) machine_weight.o carry_short.o carry_test.o libnats.a
+test: $(MACHINE) machine_weight.o carry.o carry_short.o carry_test.o libnats.a
 	mkdir -p $(TEST_OUT)
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) json.d json_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) lasts.d json.d lasts_test.d
