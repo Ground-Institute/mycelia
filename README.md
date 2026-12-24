@@ -181,6 +181,12 @@ project {
 「[Fable 5.2] started again while sky is down takes it for no turn, and reads a waiting ask on」
 「[Fable 5.2] (`activity.d`, `asked.d`).」
 
+"Mycelia would be able to say multiple things about this, including that the ritual is approved"
+"so, will it also 'feed' ?"
+
+「[Opus 5.6] After a yes, what `MYCELIA_SKY_WORKS` names is asked how the work goes, with the moment of the」
+「[Opus 5.6] press, and each new line it says is fed until the service ends the activity.」
+
 "Create Obsidian vault note using teranos/chronograph"
 "for this i would allow the RCA agent to write into an Incidents folder in the Obsidian"
 
