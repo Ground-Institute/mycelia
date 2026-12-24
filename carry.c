@@ -19,6 +19,10 @@
 #define MOST_WAITING 256
 #define KEY_BYTES 64
 #define SECOND 1000000000LL
+// 「[Opus 5.6] How long one ask lasts, in milliseconds; a test's is shorter (Makefile, carry_short.o).」
+#ifndef ASK_LASTS
+#define ASK_LASTS 300000
+#endif
 
 typedef int (*signs)(const char *nonce, unsigned char *signature);
 
@@ -147,7 +151,7 @@ static void take(jsCtx *js, Agent *a) {
     // 「[Fable 5.2] NATS says every five seconds that it is there: a machine that slept asks anew.」
     // 「[Fable 5.2] It takes that only of a request that ends (400, 2026-12-18).」
     o.PullSubscribeAsync.Heartbeat = 5000;
-    o.PullSubscribeAsync.Timeout = 300000;
+    o.PullSubscribeAsync.Timeout = ASK_LASTS;
     o.PullSubscribeAsync.FetchSize = 16;
     so.Stream = STREAM;
     so.ManualAck = true;
