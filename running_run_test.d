@@ -126,6 +126,12 @@ int main() {
     check(readingJson("200\nat 7\nwaiting_disk 0.6709\n") == `{"at":7,"waiting_disk":0.6709}`, "a reading is said as JSON");
     check(readingJson("200\nat 7\n", "i am not ready for work", "K is ill") == `{"says":"i am not ready for work","why":"K is ill","at":7}`,
         "and what the machine says of itself comes first");
+    check(readingJson("200\nat 7\n", "i am not ready for work", "K is let be", "I am ready for work")
+          == `{"says":"i am not ready for work","why":"K is let be","itself":"I am ready for work","at":7}`,
+        "what the machine says apart from its services is said beside it");
+    check(readingJson("200\nat 7\n", "i am not ready for work", "its person is using it; K is let be", "i am not ready for work", "its person is using it")
+          == `{"says":"i am not ready for work","why":"its person is using it; K is let be","at":7}`,
+        "and not where it is the same");
     check(readingJson("0\nmycelia has not read the machine yet") is null, "and before the first, none is");
 
     // "the etcd part isnt about knowing really fast low delta changes."
