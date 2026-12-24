@@ -37,6 +37,8 @@ struct Pace {
     Duration firstFeedAfter = 6.seconds;
     // 「[Fable 5.2] How often the answer is read: each read is one call.」
     Duration readsEvery = 2.seconds;
+    // "feed after approval is allowed to happen immediately after. and continues with 6s cadence"
+    Duration feedsEvery = 6.seconds;
     long lasts = LASTS;
 }
 
@@ -161,10 +163,68 @@ private string strOf(JSONValue j, string key) {
     return v !is null && v.type == JSONType.string ? v.str : null;
 }
 
+// 「[Opus 5.6] The moment a Timestamp of the contract names, as unix seconds; 0 where it names none.」
+long unixOf(string stamp) {
+    import std.datetime.systime : SysTime;
+    if (stamp.length == 0) return 0;
+    try
+        return SysTime.fromISOExtString(stamp).toUnixTime();
+    catch (Exception)
+        return 0;
+}
+
+// 「[Opus 5.6] What the work says of itself now: the first line of what works prints, asked with the moment of」
+// 「[Opus 5.6] the press. Empty where it says nothing or did not run, and why says the last.」
+private string saysOf(const(string)[] works, long since, out string why) {
+    import std.conv : to_ = to;
+    import std.process : Config, execute;
+    import std.string : splitLines, strip;
+    try {
+        auto r = execute(works ~ since.to_!string, null, Config.stderrPassThrough, 4096);
+        if (r.status != 0) {
+            why = works[0] ~ " exited " ~ r.status.to_!string ~ " and did not say how the work goes";
+            return null;
+        }
+        auto lines = r.output.splitLines;
+        return lines.length ? lines[0].strip : null;
+    } catch (Exception e) {
+        why = works[0] ~ " did not run: " ~ e.msg;
+        return null;
+    }
+}
+
+// "Mycelia would be able to say multiple things about this, including that the ritual is approved"
+// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+// 「[Opus 5.6] After a yes, until the service ends the activity: that it is approved, and then each line the」
+// 「[Opus 5.6] work says that is not the one fed before it. The press is kept by then, so what is not fed is」
+// 「[Opus 5.6] said and changes nothing of it.」
+private void feedsOf(To to, const(string)[] works, long pressed, long closes, Pace pace) {
+    import core.stdc.time : time;
+    import core.thread : Thread;
+    JSONValue said;
+    string fed, unsaid;
+    auto line = "Approved";
+    while (true) {
+        if (line.length && line != fed) {
+            if (auto no = call(to, "Feed", feedOf(to, line, closes), said)) {
+                say(line ~ " was not fed: " ~ no);
+                return;
+            }
+            fed = line;
+        }
+        Thread.sleep(pace.feedsEvery);
+        if (time(null) >= closes) return;
+        string why;
+        line = saysOf(works, pressed, why);
+        if (why.length && why != unsaid) say(why);
+        unsaid = why;
+    }
+}
+
 // 「[Fable 5.2] Asks the person question on the phone, of what is fed first, and reads the answer until it」
 // 「[Fable 5.2] holds a press or the activity's time is up. 0 where a press was kept. Asked while the same」
 // 「[Fable 5.2] question still waits, as a mycelia started again asks, it starts nothing and reads on.」
-int ask(To to, const(char)[] home, string word, string feed, string question, long now, Pace pace = Pace.init) {
+int ask(To to, const(char)[] home, string word, string feed, string question, long now, Pace pace = Pace.init, const(string)[] works = null) {
     import core.stdc.time : time;
     import core.thread : Thread;
     import std.json : JSONType;
@@ -203,6 +263,8 @@ int ask(To to, const(char)[] home, string word, string feed, string question, lo
                         say(unkept);
                         return 1;
                     }
+                    if (option == "yes" && works.length)
+                        feedsOf(to, works, time(null), unixOf(strOf(*answer, "closes")), pace);
                     return 0;
                 }
             }
@@ -254,7 +316,11 @@ int activityMain(string[] args, const(char)[] home) {
         return 1;
     }
     const now = cast(long) time(null);
-    if (args.length == 4 && args[0] == "ask") return ask(to, home, args[1], args[2], args[3], now);
+    // 「[Opus 5.6] What MYCELIA_SKY_WORKS names says how the work a yes started goes; naming none, nothing is fed after a yes.」
+    if (args.length == 4 && args[0] == "ask") {
+        import std.array : split;
+        return ask(to, home, args[1], args[2], args[3], now, Pace.init, environment.get("MYCELIA_SKY_WORKS", "").split);
+    }
     if (args.length == 1 && args[0] == "end") return end(to, home, now);
     stderr.writeln(usage);
     return 2;
