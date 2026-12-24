@@ -1259,6 +1259,18 @@ extern (C) int main(int argc, char** argv) {
             }
             return carryMain(words);
         }
+        case Verb.incident: {
+            // 「[Fable 5.2] An incident's note is brought to the node that keeps the vault, signed by mycelia's key (incident.d).」
+            import incident : incidentMain;
+            string[] words;
+            foreach (i; 2 .. argc) {
+                if (argv[i] is null) break;
+                size_t wl = 0;
+                while (argv[i][wl] != 0) wl++;
+                words ~= argv[i][0 .. wl].idup;
+            }
+            return incidentMain(words, h[0 .. hl]);
+        }
         case Verb.room: {
             // 「[Fable 5.2] A service after it is the service the work is for: mycelia room K.」
             import room : roomMain;
@@ -1389,6 +1401,7 @@ enum USAGE = `usage: mycelia           ask the node, pass after pass
        mycelia runs      what runs on this machine as mycelia put it: the project, its commit, since when, from where
        mycelia behind    how far behind sky is, as this machine's mycelia keeps what ground said
        mycelia activity ask <word> <what it displays> <yes or no question>  ask the person on the phone as this machine (MYCELIA_RNS, MYCELIA_PHONE, MYCELIA_NODE); mycelia activity end ends what still waits
+       mycelia incident <node> <command>  bring the incident's note <command> hands out to the node that keeps the vault, signed by this machine's key; the node's answer goes back to <command>
        mycelia pull <n>  run pull request <n> of mycelia on this machine, its head, while it is open; mycelia pull main follows main again
        mycelia pull <n> <owner/project>  the same for another project this machine serves
        mycelia room [service]  wait until this machine's mycelia says it has room for heavy work, saying what holds it; work for a service is not held by that service

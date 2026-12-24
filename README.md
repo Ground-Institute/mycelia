@@ -181,6 +181,15 @@ project {
 「[Fable 5.2] started again while sky is down takes it for no turn, and reads a waiting ask on」
 「[Fable 5.2] (`activity.d`, `asked.d`).」
 
+"Create Obsidian vault note using teranos/chronograph"
+"for this i would allow the RCA agent to write into an Incidents folder in the Obsidian"
+
+「[Fable 5.2] Where `MYCELIA_INCIDENT` names what hands an incident's note out and `MYCELIA_INCIDENT_TO`」
+「[Fable 5.2] the node that keeps the vault, each asking brings that note there, signed by the key mycelia」
+「[Fable 5.2] asks its node with, and gives the node's answer back to what handed it out: the note's」
+「[Fable 5.2] place in the vault and the link that opens it in Obsidian. `mycelia incident <node> <command>`」
+「[Fable 5.2] is the same by hand (`incident.d`).」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 

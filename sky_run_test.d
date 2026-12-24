@@ -171,5 +171,20 @@ void main() {
     asked(2020, `{"days":0,"files":0,"bytes":0,"oldest":0,"minutes":0,"rows":0,"since":0}`, 0);
     assert(linesOf(args).length == before + 1, "no row waits, nothing is carried");
 
+    // "for this i would allow the RCA agent to write into an Incidents folder in the Obsidian"
+    // 「[Fable 5.2] Where MYCELIA_INCIDENT names what hands an incident's note out and MYCELIA_INCIDENT_TO the」
+    // 「[Fable 5.2] node that keeps the vault, each asking starts a bringing of it (incident.d), whatever」
+    // 「[Fable 5.2] ground answered. Where either is unnamed, nothing is brought.」
+    enum none = `{"days":0,"files":0,"bytes":0,"oldest":0,"minutes":0,"rows":0,"since":0}`;
+    environment["MYCELIA_INCIDENT_TO"] = "https://node.example/n/K";
+    asked(2080, none, 0);
+    assert(linesOf(args).length == before + 1, "nothing hands a note out, nothing is brought");
+    environment["MYCELIA_INCIDENT"] = "/run/hands the-box";
+    asked(2140, none, 0);
+    assert(linesOf(args).length == before + 2, linesOf(args).to!string);
+    assert(linesOf(args)[$ - 1] == "incident|https://node.example/n/K|/run/hands|the-box", linesOf(args)[$ - 1]);
+    asked(2200, "ground is gone", 1);
+    assert(linesOf(args).length == before + 3, "a ground that did not answer does not keep a note from being brought");
+
     writeln("sky: 0 failed");
 }

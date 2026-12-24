@@ -293,6 +293,17 @@ private void answered(const(char)[] home, int status, const(char)[] text) {
     down_ = says.length > 0;
 }
 
+// "for this i would allow the RCA agent to write into an Incidents folder in the Obsidian"
+// 「[Fable 5.2] Each asking, the incident's note MYCELIA_INCIDENT hands out is brought to the node」
+// 「[Fable 5.2] MYCELIA_INCIDENT_TO names, the one that keeps the vault, by a mycelia of its own that the loop」
+// 「[Fable 5.2] does not wait for (incident.d). Where either is unnamed, nothing is brought.」
+private void brings() {
+    import stills : unitsOf;
+    auto to = named("MYCELIA_INCIDENT_TO");
+    auto hands = unitsOf(named("MYCELIA_INCIDENT"));
+    if (to.length && hands.length) asks(["incident", to] ~ hands);
+}
+
 // 「[Fable 5.2] Once a pass. ground is started and the loop goes on; its answer is read on the pass」
 // 「[Fable 5.2] that finds it ended.」
 void pass(const(char)[] home, long now) {
@@ -325,6 +336,7 @@ void pass(const(char)[] home, long now) {
     }
     if (!due(last_, now)) return;
     last_ = now;
+    brings();
     try {
         asked_ = commandOf(environment.get("MYCELIA_GROUND", ""), home);
         out_ = pipeProcess(asked_, Redirect.stdout | Redirect.stderrToStdout);

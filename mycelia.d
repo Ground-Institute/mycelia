@@ -598,7 +598,7 @@ Kept readKept(const(char)[] home) {
 // "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
 // 「[Opus 5.5] version says which release this binary is, so a standard user, and the release」
 // 「[Opus 5.5] job proving its own asset, see it start.」
-enum Verb { ask, connect, serves, released, runs, behind, activity, carry, pull, room, sealKey, seal, unknown }
+enum Verb { ask, connect, serves, released, runs, behind, activity, carry, incident, pull, room, sealKey, seal, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
@@ -609,6 +609,7 @@ Verb verbOf(const(char)[] verb) {
     if (verb == "behind") return Verb.behind;
     if (verb == "activity") return Verb.activity;
     if (verb == "carry") return Verb.carry;
+    if (verb == "incident") return Verb.incident;
     if (verb == "pull") return Verb.pull;
     if (verb == "room") return Verb.room;
     if (verb == "seal-key") return Verb.sealKey;

@@ -67,7 +67,7 @@ private long rowsOf(const(char)[] list) {
 enum SAYS_WHAT_IT_IS = "/.well-known/oauth-authorization-server";
 
 // 「[Fable 5.2] The origin node holds itself at, as it says it; null with why, in the node's words, where it says none.」
-private string heldAt(string node, ref string why) {
+string heldAt(string node, ref string why) {
     import http : httpGet;
     import std.conv : to;
     import std.json : JSONType, parseJSON;
