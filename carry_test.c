@@ -138,3 +138,13 @@ long test_says(const char *url, const char *nkey, signs s, const char *under, co
     natsOptions_Destroy(o);
     return holds;
 }
+
+// 「[Opus 5.6] A message with nothing in it but where its answer goes: to nobody, and with a long name.」
+void *test_answered(void) {
+    char to[3001];
+    memset(to, 'x', sizeof to - 1);
+    memcpy(to, "m137.", 5);
+    to[sizeof to - 1] = 0;
+    natsMsg *m = NULL;
+    return natsMsg_Create(&m, "m137", to, "", 0) == NATS_OK ? m : NULL;
+}
