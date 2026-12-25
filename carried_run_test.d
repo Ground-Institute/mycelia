@@ -424,7 +424,7 @@ void main() {
     no("rf", asked("rf", a), "aa.json", "a session's file that does not read is said to be a session that does not run");
     starts("aa");
     write(home ~ "/.qntx/sessions/aa/key", "not a key\n");
-    no("rg", asked("rg", a), "aa/key", "a session's key that does not read is said to be a session that does not run");
+    no("rg", asked("rg", a), `aa\/key: the key was not read`, "a session's key that does not read is said to be a session that does not run");
     secret(home ~ "/.qntx/sessions/aa/key", "1");
     until(() => asked("rf", a) == yes("rf"), "what waited for a session's file to read never landed");
 

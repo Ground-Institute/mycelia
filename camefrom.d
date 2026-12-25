@@ -128,7 +128,7 @@ private void notRead(ref string unread, ref ZBuf at, ref const SacredError why) 
     if (unread.length || !at.slice().exists) return;
     ZBuf said;
     putError(said, why);
-    unread = at.slice().idup ~ " does not read: " ~ said.slice().idup;
+    unread = said.slice().idup;
 }
 
 // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
