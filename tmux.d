@@ -176,6 +176,14 @@ size_t drawnInto(const(char)[] body_, char[] dest) {
                 }
                 put(PLAIN);
             }
+            // 「[Opus 5.6] laye says why it is not with its session (laye-said, collected.rs, not_yet).」
+            auto notYet = field(item, "not_yet");
+            if (notYet.length > 0) {
+                put(" ");
+                put(RED);
+                foreach (c; notYet) put(c == '\n' || c == '\r' || c == '#' ? " " : [c]);
+                put(PLAIN);
+            }
         } else {
             put(name);
             put(" ");

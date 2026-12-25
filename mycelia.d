@@ -307,7 +307,7 @@ private void nextItem() {
         if (auto session = id in stays) if (!runs(home, *session)) continue;
         const(char)[] unread;
         if (newsSeen(home, id, unread)) {
-            if (unread.length > 0) lose(unread);
+            if (unread.length > 0) lose(unread.idup);
             continue;
         }
 
@@ -441,7 +441,8 @@ private void leaveItem(const(char)[] whole) {
     }
 
     // 「[Fable 5.2] A null slice is empty: no session names the project, no repo is none.」
-    if (!leaveNews(home, id, session, repo, detail[0 .. d])) lose("ground's store did not take a message");
+    const(char)[] why;
+    if (!leaveNews(home, id, session, repo, detail[0 .. d], why)) lose(why.idup);
 }
 
 private void passKept() {
@@ -1270,13 +1271,17 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     // "our gap is kv"
     // Where an etcd is named, what is collected is watched there (etcd.d),
     // and a thread of its own keeps it; the passes ask the node for it no more.
+    // "regardless of policy, we are being terribly inefficient"
+    // 「[Opus 5.6] Neither is asked before a session ran here or ag pressed: ag and ground read what is」
+    // 「[Opus 5.6] collected in one. A machine names an etcd for more than this (deploys.d, running.d), and」
+    // 「[Opus 5.6] two that nobody reads on asked for it every five seconds. At laye it is asked as before.」
     bool watched = false;
-    {
-        import etcd : etcdAt = endpoint, watchFrom;
-        auto at = etcdAt();
-        __gshared char[512] collectedPath = void;
-        auto cp = collectedPathInto(home, collectedPath[]);
-        if (!atLaye && at !is null && cp > 0) watched = watchFrom(at, collectedPath[0 .. cp]);
+    bool readHere = atLaye;
+    if (!readHere) {
+        import camefrom : anyRuns;
+        import etcd : forget;
+        __gshared char[512] old = void;
+        if (!anyRuns(home)) forget(old[0 .. collectedPathInto(home, old[])]);
     }
     {
         import backlog : placesFrom;
@@ -1374,10 +1379,24 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
         if (named && rowDue(passAt, now, nodeHeldUntil) && passStart(home, now)) passAt = now;
+        // 「[Opus 5.6] laye refused the watch: what is collected is asked for now, as after a press.」
+        {
+            import pushed : notHeldLately;
+            if (notHeldLately()) pressed = true;
+        }
         // 「[Fable 5.2] A press asks for what is collected again. While the ask before it is」
         // 「[Fable 5.2] still out it is not asked, and stays owed: that answer may be from before」
         // 「[Fable 5.2] the press.」
-        if (named && !watched && collectedDue(collectedAt, now, pressed) && (atLaye || now >= nodeHeldUntil)) {
+        if (!readHere) {
+            import camefrom : anyRuns;
+            import etcd : etcdAt = endpoint, watchFrom;
+            readHere = pressed || anyRuns(home);
+            auto at = etcdAt();
+            __gshared char[512] collectedPath = void;
+            auto cp = collectedPathInto(home, collectedPath[]);
+            if (readHere && at !is null && cp > 0) watched = watchFrom(at, collectedPath[0 .. cp]);
+        }
+        if (named && readHere && !watched && collectedDue(collectedAt, now, pressed) && (atLaye || now >= nodeHeldUntil)) {
             if (atLaye ? collects(home, now) : collectedPass(home, now)) {
                 collectedAt = now;
                 pressed = false;

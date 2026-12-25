@@ -10,6 +10,10 @@ jobs:
   # 「[Opus 5.5] A pull request is tested on Linux; on a Mac once it is merged, on main.」
   test:
     runs-on: ${{ matrix.os }}
+    # "and Mycelia simply wont run unobservable things"
+    # 「[Opus 5.6] GitHub gives no log of a run that has not ended, and ends one that hangs after six hours.」
+    # 「[Opus 5.6] Good runs took up to 8 minutes.」
+    timeout-minutes: 20
     strategy:
       matrix:
         os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
