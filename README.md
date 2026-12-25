@@ -30,6 +30,7 @@ revision it read, and keeps them again in `collected`, in the shape the
 node's answer has, each time one changes. A watch that ends, or that waited
 five minutes, is read again whole. What etcd did not answer is kept in
 `collected` in its place, as a refusal of the node's is.
+「[Opus 5.6] This begins once a session runs on the machine, and not where none does.」
 
 "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog, and it cares about resource utilisation and can deprioritise or prioritise processes running on the machine it runs on."
 
