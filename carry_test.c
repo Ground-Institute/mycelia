@@ -159,3 +159,13 @@ int test_answer(char *out, int size) {
     natsMsg_Destroy(m);
     return n;
 }
+
+// 「[Opus 5.6] A message with nothing in it but where its answer goes: to nobody, and with a long name.」
+void *test_answered(void) {
+    char to[3001];
+    memset(to, 'x', sizeof to - 1);
+    memcpy(to, "m137.", 5);
+    to[sizeof to - 1] = 0;
+    natsMsg *m = NULL;
+    return natsMsg_Create(&m, "m137", to, "", 0) == NATS_OK ? m : NULL;
+}

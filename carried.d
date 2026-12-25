@@ -16,7 +16,7 @@ extern (C) nothrow @nogc {
     private int carry_from(const(char)* at, const(char)* as, Signs by);
     private int carry_wants(const(char)* keys);
     private void* carry_next(const(char)** says, int* length);
-    private void carry_done(void* message, int landed, const(char)* what);
+    private void carry_done(void* message, int landed, const(char)* what, char* why, size_t size);
     private void carry_why(char* out_, size_t size);
 }
 
@@ -188,6 +188,8 @@ void pass() {
         if (over) said("mycelia: %d sessions more run here than NATS is asked for\n", over);
         asked_ = wanted;
     }
+    import core.stdc.string : strlen;
+    char[2048] buf = void;
     const(char)* says;
     int length;
     while (auto message = carry_next(&says, &length)) {
@@ -200,11 +202,12 @@ void pass() {
                 cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
             saidNot_[t.id] = why;
         }
-        carry_done(message, there, answerOf(t.id, there ? null : why, by_).toStringz);
+        carry_done(message, there, answerOf(t.id, there ? null : why, by_).toStringz, buf.ptr, buf.length);
+        auto untold = buf[0 .. strlen(buf.ptr)];
+        if (untold.length) said("mycelia: NATS was not told what became of %.*s: %.*s\n", cast(int) t.id.length, t.id.ptr,
+            cast(int) untold.length, untold.ptr);
     }
-    char[1280] buf = void;
     carry_why(buf.ptr, buf.length);
-    import core.stdc.string : strlen;
     auto now = buf[0 .. strlen(buf.ptr)];
     if (now != saidWhy_) {
         saidWhy_ = now.idup;
