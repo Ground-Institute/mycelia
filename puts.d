@@ -366,6 +366,15 @@ void startAgain(string place, char** argv) {
     execv(place.toStringz, argv);
 }
 
+// 「[Opus 5.6] The children that died under the mycelia this process was before: started again it keeps」
+// 「[Opus 5.6] them, and knows none of them to wait for. Asked before it starts any of its own.」
+int buryTheDead() {
+    import core.sys.posix.sys.wait : waitpid, WNOHANG;
+    int buried;
+    while (waitpid(-1, null, WNOHANG) > 0) buried++;
+    return buried;
+}
+
 // "like, mycelia woul define itself in pbt right?"
 // "but i dont want pinning, i just want it to always have the latest Mycelia, and this should be true for everything, including R, Q, T"
 // 「[Fable 5.2] The running mycelia does this for itself: where the machine's pbt says the」
