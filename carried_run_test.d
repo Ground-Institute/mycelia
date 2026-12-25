@@ -17,6 +17,7 @@ extern (C) {
     long test_made(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
     int test_asks(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* what);
     int test_answer(char* out_, int size);
+    int test_tells(const(char)* under, const(char)* what, int n);
     long test_given(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
 }
 
@@ -108,9 +109,9 @@ void main() {
     free.close();
     auto url = "nats://127.0.0.1:" ~ port;
     environment["MYCELIA_NATS"] = url;
-    void takes(string key, string more = "") {
+    void takes(string key, string more = "", string may = "") {
         write(home ~ "/nats.conf", "listen: \"127.0.0.1:" ~ port ~ "\"\njetstream { store_dir: \"" ~ home ~ "/nats\" }\n"
-            ~ "authorization { users: [ { nkey: " ~ key ~ " } ] }\n" ~ more);
+            ~ "authorization { users: [ { nkey: " ~ key ~ may ~ " } ] }\n" ~ more);
     }
     takes(nkeyOf(laye.public_));
 
@@ -139,8 +140,7 @@ void main() {
     // 「[Opus 5.6] What laye asks and is answered, with no stream made yet: nothing of it stays in NATS. An」
     // 「[Opus 5.6] ask is answered by a pass, or refused by NATS where nobody listens for the agent.」
     enum refused = "nobody listens";
-    string asked(string id, string did, string over_ = "2126-12-25T00:00:00Z") {
-        auto what = says(id, did)[0 .. $ - 1] ~ `,"until":"` ~ over_ ~ `"}`;
+    string askedAs(string did, string what) {
         char[2048] buf = void;
         // 「[Opus 5.6] An answer that came late to the ask before is not this one's.」
         while (test_answer(buf.ptr, buf.length) != 0) {}
@@ -154,6 +154,9 @@ void main() {
             Thread.sleep(20.msecs);
         }
         return "no answer";
+    }
+    string asked(string id, string did, string over_ = "2126-12-25T00:00:00Z") {
+        return askedAs(did, says(id, did)[0 .. $ - 1] ~ `,"until":"` ~ over_ ~ `"}`);
     }
     string yes(string id) { return answerOf(id, null, didOf(home ~ "/.qntx/key")); }
     until(() => asked("ha", a) == yes("ha"), "what was asked of a session that runs here was never answered as landed");
@@ -369,6 +372,139 @@ void main() {
         while (kept("m137c") is null && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
         if (kept("m137c") is null) never ~= "nothing came any more once NATS had stood still; it said: " ~ whyNot();
     }
+
+    // "make it so the system cannot lie"
+    // 「[Opus 5.6] What does not read is answered as that, and is not shown to a session as something else.」
+    void no(string id, string answer, string word, string what) {
+        if (!answer.canFind(`"landed":false`) || !answer.canFind(word)) never ~= what ~ ": " ~ answer;
+        if (kept(id) !is null) never ~= what ~ ", and it was put before its session: " ~ kept(id);
+    }
+    until(() => asked("ra", a) == yes("ra"), "what was asked after NATS stood still was never answered as landed");
+    foreach (i, time; [`1766660000`, `null`, `""`, `"tomorrow, at noon !!"`, `"2126-13-45T99:00:00Z"`]) {
+        auto id = "rb" ~ i.to!string;
+        no(id, askedAs(a, says(id, a)[0 .. $ - 1] ~ `,"until":` ~ time ~ `}`), "does not read", "a time that does not read, " ~ time ~ ", was taken for one");
+    }
+    foreach (i, more; [``, `,"name":"Fia to Maria"`, `,"name":"Fia to Maria","note":{"text":"send it"}`, `,"name":"","note":""`]) {
+        auto id = "rc" ~ i.to!string;
+        no(id, askedAs(a, `{"id":"` ~ id ~ `","did":"` ~ a ~ `"` ~ more ~ `}`), "what it says", "what says nothing that reads was taken for news, " ~ more);
+    }
+    // 「[Opus 5.6] laye has a message wait for its person again from the second its day ends (laye-said,」
+    // 「[Opus 5.6] collected.rs, waits_again): it is over here in that second too.」
+    {
+        import std.datetime.systime : Clock;
+        import std.datetime.timezone : UTC;
+        if (!over(Clock.currTime(UTC()).toISOExtString()[0 .. 19] ~ "Z")) never ~= "a day that ends in this second is not over";
+    }
+    // 「[Opus 5.6] Two ids that ground's store would cut to the same one are not one message.」
+    {
+        import std.array : replicate;
+        auto long_ = "f".replicate(300);
+        no(long_, asked(long_ ~ "1", a), "longer", "an id longer than ground's store is given was taken");
+    }
+
+    // "An **ERROR** is a first-class primitive. Error is data."
+    // 「[Opus 5.6] Why ground's store did not answer, or did not take it, is said in SQLite's own words. That」
+    // 「[Opus 5.6] it could not be read is not that the message is not there: `ra` landed.」
+    sql("ALTER TABLE attestations RENAME TO away");
+    sql("CREATE VIEW attestations AS SELECT abs(-9223372036854775808) AS id");
+    auto unasked = asked("ra", a);
+    sql("DROP VIEW attestations");
+    auto away = asked("rd", a);
+    sql("ALTER TABLE away RENAME TO attestations");
+    sql("CREATE TRIGGER full BEFORE INSERT ON attestations BEGIN SELECT RAISE(ABORT, 'no room left on it'); END");
+    auto untaken = asked("re", a);
+    sql("DROP TRIGGER full");
+    if (!unasked.canFind("integer overflow")) never ~= "a store that failed as it was read is not said to have: " ~ unasked;
+    no("rd", away, "no such table: attestations", "why ground's store did not take the question is not said");
+    no("re", untaken, "no room left on it", "why ground's store did not take a message is not said");
+
+    // 「[Opus 5.6] A session whose file or key does not read is not one that does not run.」
+    write(home ~ "/.claude/sessions/aa.json", `{"sessionId":`);
+    foreach (_; 0 .. 10) { pass(); Thread.sleep(100.msecs); }
+    no("rf", asked("rf", a), "aa.json", "a session's file that does not read is said to be a session that does not run");
+    starts("aa");
+    write(home ~ "/.qntx/sessions/aa/key", "not a key\n");
+    no("rg", asked("rg", a), "aa/key", "a session's key that does not read is said to be a session that does not run");
+    secret(home ~ "/.qntx/sessions/aa/key", "1");
+    until(() => asked("rf", a) == yes("rf"), "what waited for a session's file to read never landed");
+
+    // "It lands in front of the user, contextually at the exact point of interaction as it happens."
+    // 「[Opus 5.6] A no that laye was not told is in the log. mycelia has room for 256; what comes after says」
+    // 「[Opus 5.6] nowhere to answer.」
+    string logged(void delegate() run) {
+        import core.stdc.stdio : fflush, stderr;
+        import core.sys.posix.fcntl : open, O_CREAT, O_TRUNC, O_WRONLY;
+        import core.sys.posix.unistd : close, dup, dup2;
+        import std.file : readText;
+        auto at = home ~ "/said.log";
+        fflush(stderr);
+        auto was = dup(2), to_ = open(at.toStringz, O_CREAT | O_TRUNC | O_WRONLY, 384);
+        assert(was >= 0 && to_ >= 0);
+        dup2(to_, 2);
+        close(to_);
+        {
+            scope (exit) { fflush(stderr); dup2(was, 2); close(was); }
+            run();
+        }
+        return readText(at);
+    }
+    auto whole = logged({
+        assert(test_tells(("handed." ~ a["did:key:".length .. $]).toStringz, "{}", 300), "NATS did not take what is asked");
+        foreach (_; 0 .. 20) { Thread.sleep(100.msecs); pass(); }
+    });
+    if (!whole.canFind("as many messages as it has room for")) never ~= "what mycelia had no room for, and could not answer, is not in its log";
+
+    // 「[Opus 5.6] A NATS that does not let mycelia hear what is asked says so once, beside the asking, and」
+    // 「[Opus 5.6] nothing comes. It is said, and heard again once NATS lets it.」
+    takes(nkeyOf(laye.public_), "", ", permissions: { subscribe: { deny: [\"handed.>\"] } }");
+    again();
+    bool forbidden;
+    foreach (_; 0 .. 200) { pass(); if (whyNot().canFind("Permissions Violation")) { forbidden = true; break; } Thread.sleep(100.msecs); }
+    if (!forbidden) never ~= "that NATS forbids what is asked of a session here is not said; it said: " ~ whyNot();
+    takes(nkeyOf(laye.public_));
+    again();
+    until(() => asked("rh", a) == yes("rh"), "nothing asked was heard any more once NATS allowed it again");
+    until(() => whyNot().length == 0, "that NATS forbade it is said after it allowed it");
+
+    // 「[Opus 5.6] A NATS whose streams answer nothing holds up what is asked of no session: five start at」
+    // 「[Opus 5.6] once, and each of those waits its three seconds for the stream.」
+    string[] more_;
+    void another(string name, string last) {
+        mkdirRecurse(home ~ "/.qntx/sessions/" ~ name);
+        secret(home ~ "/.qntx/sessions/" ~ name ~ "/key", last);
+        more_ ~= didOf(home ~ "/.qntx/sessions/" ~ name ~ "/key");
+        starts(name);
+    }
+    takes(nkeyOf(laye.public_), "", ", permissions: { publish: { deny: [\"$JS.>\"] } }");
+    again();
+    until(() => asked("ri", a) == yes("ri"), "what was asked with no stream to be had was never answered as landed");
+    foreach (last; ["5", "6", "7", "8", "9"]) another("e" ~ last, last);
+    auto began = MonoTime.currTime;
+    foreach (i, did; more_) until(() => asked("rj" ~ i.to!string, did) == yes("rj" ~ i.to!string), "a session that started with no stream to be had was never listened for");
+    auto took_ = (MonoTime.currTime - began).total!"msecs";
+    if (took_ > 9000) never ~= "a stream that answers nothing held up what is asked of the sessions here for " ~ took_.to!string ~ " ms";
+    takes(nkeyOf(laye.public_));
+    again();
+    until(() => asked("rk", a) == yes("rk"), "NATS did not come back");
+
+    // 「[Opus 5.6] Here 8 are asked for on the stream and 10 are listened for (Makefile, carry_watched.o). With」
+    // 「[Opus 5.6] 11 that run, the ninth and the tenth are answered for as the others are; one is not, which」
+    // 「[Opus 5.6] laye is told by NATS, and mycelia's log says.」
+    auto over_ = logged({
+        foreach (last; ["a", "b", "c"]) another("e" ~ last, last);
+        foreach (_; 0 .. 60) { pass(); Thread.sleep(100.msecs); }
+    });
+    int answered_, refused_;
+    string other;
+    foreach (i, did; [a, b, c] ~ more_) {
+        auto id = "rl" ~ i.to!string, answer = asked(id, did);
+        if (answer == yes(id)) answered_++;
+        else if (answer == refused) refused_++;
+        else other ~= answer ~ " ";
+    }
+    if (answered_ != 10 || refused_ != 1)
+        never ~= "of 11 sessions " ~ answered_.to!string ~ " were answered for and " ~ refused_.to!string ~ " refused; " ~ other;
+    if (!over_.canFind("1 sessions more run here than")) never ~= "that one session more runs than mycelia has room for is not in its log";
     import std.array : join;
     assert(never.length == 0, never.join("\n"));
 }

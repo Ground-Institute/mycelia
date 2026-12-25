@@ -25,9 +25,14 @@
 #define STREAM "SAID"
 // 「[Opus 5.6] Not under `said.`, where the stream itself answers what is asked.」
 #define HANDED "handed."
+// 「[Opus 5.6] A test's are fewer (Makefile, carry_watched.o).」
+#ifndef MOST_AGENTS
 #define MOST_AGENTS 64
+#endif
 // 「[Opus 5.6] Those that run, and those that ended in the last day.」
+#ifndef MOST_HEARD
 #define MOST_HEARD 256
+#endif
 #define MOST_WAITING 256
 #define KEY_BYTES 64
 #define SECOND 1000000000LL

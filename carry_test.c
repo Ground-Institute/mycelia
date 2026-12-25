@@ -180,6 +180,14 @@ int test_answer(char *out, int size) {
     return n;
 }
 
+// 「[Opus 5.6] Says `what` under `under` `n` times over the link laye asks with, and names nowhere to answer.」
+int test_tells(const char *under, const char *what, int n) {
+    if (asks_over == NULL) return 0;
+    for (int i = 0; i < n; i++)
+        if (natsConnection_PublishString(asks_over, under, what) != NATS_OK) return 0;
+    return natsConnection_FlushTimeout(asks_over, 5000) == NATS_OK;
+}
+
 // 「[Opus 5.6] A message with nothing in it but where its answer goes: to nobody, and with a long name.」
 void *test_answered(void) {
     char to[3001];
