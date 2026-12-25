@@ -253,6 +253,8 @@ void main() {
     assert(say("lz", didOf(person ~ "/.qntx/sessions/ee/key")) >= 1);
     until(() => keptIn(there, "lz") !is null, "what was said to a session of a named home never came");
     assert(keptIn(there, "lz").canFind("ee") && kept("lz") is null && keptIn(there, "la") is null, "it is in the wrong home's store");
+    // 「[Opus 5.6] It ends, so that who runs below is counted in one home.」
+    remove(person ~ "/.claude/sessions/ee.json");
     until(() => holds() == 0, "what came is still on NATS");
 
     // "we need to move on to completely using NATS"
