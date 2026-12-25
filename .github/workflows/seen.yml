@@ -1,0 +1,12 @@
+# 「[Opus 5.6] Throwaway: a test, run on the code without its mend. The branch goes once it was seen to fail.」
+name: seen
+on:
+  push:
+    branches: [seen-to-fail]
+jobs:
+  seen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/install-nix-action@v30
+      - run: nix develop .#default --command make test
