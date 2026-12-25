@@ -18,6 +18,9 @@ extern (C) {
     long test_given(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
 }
 
+// 「[Opus 5.6] What mycelia has to say of NATS now (carry.c).」
+private extern (C) void carry_why(char* out_, size_t size);
+
 private __gshared {
     import dq.sign : Key;
     Key laye;
@@ -97,8 +100,11 @@ void main() {
     free.close();
     auto url = "nats://127.0.0.1:" ~ port;
     environment["MYCELIA_NATS"] = url;
-    write(home ~ "/nats.conf", "listen: \"127.0.0.1:" ~ port ~ "\"\njetstream { store_dir: \"" ~ home ~ "/nats\" }\n"
-        ~ "authorization { users: [ { nkey: " ~ nkeyOf(laye.public_) ~ " } ] }\n");
+    void takes(string key, string more = "") {
+        write(home ~ "/nats.conf", "listen: \"127.0.0.1:" ~ port ~ "\"\njetstream { store_dir: \"" ~ home ~ "/nats\" }\n"
+            ~ "authorization { users: [ { nkey: " ~ key ~ " } ] }\n" ~ more);
+    }
+    takes(nkeyOf(laye.public_));
 
     // 「[Fable 5.2] It begins with NATS off, and takes what comes once it is on.」
     carriedFrom(home);
@@ -225,9 +231,42 @@ void main() {
     // 「[Opus 5.6] NATS's client held of it is let go. That it landed is still said to NATS, and touches none of」
     // 「[Opus 5.6] that (Makefile, WATCHED). An ask here lasts 12 seconds; nobody passes for 20.」
     until(() => holds() == 1, "what came is still on NATS");
-    assert(say("lh", c) == 2);
+    assert(say("m136", c) == 2);
     Thread.sleep(20.seconds);
-    assert(kept("lh") is null, "it was handed on with nobody passing");
-    until(() => kept("lh") !is null, "what came before an ask ended was never handed on");
+    assert(kept("m136") is null, "it was handed on with nobody passing");
+    until(() => kept("m136") !is null, "what came before an ask ended was never handed on");
     until(() => holds() == 1, "what came before an ask ended is still on NATS after it landed");
+    // 「[Opus 5.6] A NATS that takes nothing of this mycelia for a while, and then does: once it does not know its」
+    // 「[Opus 5.6] key, and once it answers a subscription with an error NATS's client does not know. What it」
+    // 「[Opus 5.6] refused with is said meanwhile, and what is said to a session after it comes.」
+    void again() {
+        kill(server);
+        wait(server);
+        auto more = File(home ~ "/nats.log", "a");
+        server = spawnProcess([environment.get("NATS", "nats-server"), "-c", home ~ "/nats.conf"], File("/dev/null"), more, more);
+    }
+    string whyNot() {
+        char[2048] buf = 0;
+        carry_why(buf.ptr, buf.length);
+        return buf.ptr.fromStringz.idup;
+    }
+    string[] never;
+    void refusedFor(string id, string word) {
+        again();
+        bool said_;
+        foreach (_; 0 .. 150) { pass(); if (whyNot().canFind(word)) said_ = true; Thread.sleep(100.msecs); }
+        if (!said_) never ~= "why NATS refused was not said: " ~ word ~ "; it said: " ~ whyNot();
+        takes(nkeyOf(laye.public_));
+        again();
+        auto by = MonoTime.currTime + 40.seconds;
+        while (say(id, c) < 0) { assert(MonoTime.currTime < by, "NATS did not come back"); Thread.sleep(200.msecs); }
+        while (kept(id) is null && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
+        if (kept(id) is null) never ~= "nothing came any more once NATS had refused with: " ~ word ~ "; it said: " ~ whyNot();
+    }
+    takes(nkeyOf(first));
+    refusedFor("m137a", "Authorization Violation");
+    takes(nkeyOf(laye.public_), "max_subscriptions: 1\n");
+    refusedFor("m137b", "maximum subscriptions exceeded");
+    import std.array : join;
+    assert(never.length == 0, never.join("\n"));
 }
