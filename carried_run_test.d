@@ -229,6 +229,12 @@ void main() {
     long holds() { return test_says(url.toStringz, nkey, &byLaye, null, null, null); }
     until(() => say("la", a) >= 0, "NATS never took what is said");
 
+    // "is the issue we were using NATS as a database in a sense?"
+    // 「[Opus 5.6] The stream is there, and NATS keeps nothing in it of a session that runs: mycelia asks nothing」
+    // 「[Opus 5.6] there, and what a laye older than this puts on it stands there until its day is over.」
+    foreach (_; 0 .. 40) { pass(); Thread.sleep(100.msecs); }
+    assert(test_made(url.toStringz, nkey, &byLaye, a["did:key:".length .. $].toStringz) == -1, "NATS keeps something of a session that runs here");
+
     // 「[Opus 5.6] A laye that asks puts it on the stream too, for a mycelia that only pulls. Both come here:」
     // 「[Opus 5.6] it stands once, and is gone from NATS.」
     assert(say("ha", a) >= 1);
