@@ -77,12 +77,14 @@ void main() {
         putDID(did, key.public_);
         return did.slice().idup;
     }
-    foreach (d; ["/.qntx/sessions/aa", "/.qntx/sessions/bb", "/.qntx/sessions/cc", "/.qntx/sessions/dd", "/.claude/sessions", "/.local/share/ground", "/nats"]) mkdirRecurse(home ~ d);
+    foreach (d; ["/.qntx/sessions/aa", "/.qntx/sessions/bb", "/.qntx/sessions/cc", "/.qntx/sessions/dd", "/.qntx/sessions/fd", "/.qntx/sessions/fe", "/.claude/sessions", "/.local/share/ground", "/nats"]) mkdirRecurse(home ~ d);
     secret(home ~ "/.qntx/key", "0");
     secret(home ~ "/.qntx/sessions/aa/key", "1");
     secret(home ~ "/.qntx/sessions/bb/key", "2");
     secret(home ~ "/.qntx/sessions/cc/key", "3");
     secret(home ~ "/.qntx/sessions/dd/key", "4");
+    secret(home ~ "/.qntx/sessions/fd/key", "d");
+    secret(home ~ "/.qntx/sessions/fe/key", "e");
     void starts(string session) {
         write(home ~ "/.claude/sessions/" ~ session ~ ".json", `{"sessionId":"` ~ session ~ `","pid":` ~ thisProcessID.to!string ~ `}`);
     }
@@ -99,6 +101,13 @@ void main() {
         sqlite3_bind_text(s, 1, id.toStringz, -1, SQLITE_TRANSIENT);
         return sqlite3_step(s) == SQLITE_ROW ? sqlite3_column_text(s, 0).fromStringz.idup : null;
     }
+
+    // 「[Opus 5.6] What a mycelia before this one put down: for `fd` an hour ago, for `fe` two days ago. Neither」
+    // 「[Opus 5.6] session runs now.」
+    foreach (one; [["hx", "fd", "-1 hour"], ["hy", "fe", "-2 days"]])
+        assert(sqlite3_exec(db, (`INSERT INTO attestations (id, subjects, predicates, contexts, timestamp, source, attributes) VALUES ('immediate:news:`
+            ~ one[0] ~ `', '["ci"]', '["immediate:news"]', '["session:` ~ one[1] ~ `"]', strftime('%Y-%m-%dT%H:%M:%SZ','now','` ~ one[2]
+            ~ `'), 'ug', '{}')`).toStringz, null, null, null) == SQLITE_OK);
 
     SacredError why;
     assert(readKey((home ~ "/.qntx/key").toStringz, laye, why));
@@ -161,6 +170,14 @@ void main() {
     string yes(string id) { return answerOf(id, null, didOf(home ~ "/.qntx/key")); }
     until(() => asked("ha", a) == yes("ha"), "what was asked of a session that runs here was never answered as landed");
     assert(kept("ha").canFind("aa") && kept("ha").canFind(`Fia to Maria: send \"the\" export`), kept("ha"));
+    // "make it so the system cannot lie"
+    // 「[Opus 5.6] A mycelia that restarted still answers for a session that ended, for the day in which laye can」
+    // 「[Opus 5.6] ask: refused, laye would ask its person again about what was read.」
+    auto ended = didOf(home ~ "/.qntx/sessions/fd/key");
+    assert(asked("hx", ended) == yes("hx"), "what landed before mycelia restarted is not said to have, once its session ended");
+    auto never_ = asked("hz", ended);
+    assert(never_.canFind(`"landed":false`) && never_.canFind("does not run here any more"), never_);
+    assert(asked("hy", didOf(home ~ "/.qntx/sessions/fe/key")) == refused, "a session is listened for longer than what it was sent lasts");
     auto once = kept("ha");
     assert(asked("ha", a) == yes("ha"), "asked again, what landed is not said to have");
     assert(kept("ha") == once, "asked again, it was put there again");
