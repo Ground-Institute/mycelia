@@ -41,6 +41,9 @@ libnats.a:
 	ar rcs $@ nats-o/*.o
 carry.o: carry.c
 	$(CC) -c -O2 $(NATSC_FLAGS) -I$(NATSC)/src -o $@ carry.c
+# 「[Opus 5.6] An ask ends after 12 seconds, and not after five minutes: carried_run_test.d waits for one to end.」
+carry_short.o: carry.c
+	$(CC) -c -O2 $(NATSC_FLAGS) -DASK_LASTS=12000 -I$(NATSC)/src -o $@ carry.c
 carry_test.o: carry_test.c
 	$(CC) -c -O2 $(NATSC_FLAGS) -I$(NATSC)/src -o $@ carry_test.c
 
@@ -112,7 +115,7 @@ Mycelia.app: mycelia
 
 # CTFE tests compile or fail to; named's and signed's run.
 TEST_OUT = build
-test: $(MACHINE) machine_weight.o carry.o carry_test.o libnats.a
+test: $(MACHINE) machine_weight.o carry.o carry_short.o carry_test.o libnats.a
 	mkdir -p $(TEST_OUT)
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) json.d json_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) lasts.d json.d lasts_test.d
@@ -136,7 +139,7 @@ test: $(MACHINE) machine_weight.o carry.o carry_test.o libnats.a
 	$(TEST_OUT)/tmux-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/camefrom-test -I=. -I=$(LIBPBT) camefrom.d camefrom_test.d signed.d dq/sign.d sacred_error.d zbuf.d token.d -L-lsodium
 	$(TEST_OUT)/camefrom-test
-	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry.o carry_test.o libnats.a -L-lsodium -L-lsqlite3
+	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_short.o carry_test.o libnats.a -L-lsodium -L-lsqlite3
 	$(TEST_OUT)/carried-run-test
 	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test

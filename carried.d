@@ -159,7 +159,7 @@ void pass() {
             cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
         carry_done(message, there);
     }
-    char[512] buf = void;
+    char[1280] buf = void;
     carry_why(buf.ptr, buf.length);
     import core.stdc.string : strlen;
     auto now = buf[0 .. strlen(buf.ptr)];

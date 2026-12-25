@@ -19,6 +19,10 @@
 #define MOST_WAITING 256
 #define KEY_BYTES 64
 #define SECOND 1000000000LL
+// 「[Opus 5.6] How long one ask lasts, in milliseconds; a test's is shorter (Makefile, carry_short.o).」
+#ifndef ASK_LASTS
+#define ASK_LASTS 300000
+#endif
 
 typedef int (*signs)(const char *nonce, unsigned char *signature);
 
@@ -32,7 +36,7 @@ typedef struct {
 } Agent;
 
 static pthread_mutex_t held = PTHREAD_MUTEX_INITIALIZER;
-static char url[256], nkey[KEY_BYTES], why[512];
+static char url[256], nkey[KEY_BYTES], why[1280];
 static char wanted[MOST_AGENTS][KEY_BYTES];
 static int wants;
 static natsMsg *waiting[MOST_WAITING];
@@ -81,6 +85,13 @@ static void ended(natsConnection *c, natsSubscription *s, natsStatus st, void *a
     pthread_mutex_unlock(&held);
 }
 
+// 「[Fable 5.2] With what NATS itself said: on 2026-12-18 at 03:37 this read "Error" and no more.」
+static void refused(char *reason, size_t size, natsStatus s, jsErrCode code) {
+    const char *last = nats_GetLastError(NULL);
+    snprintf(reason, size, "%s, JetStream's %d%s%s", natsStatus_GetText(s), (int) code,
+             last != NULL && last[0] ? ": " : "", last != NULL ? last : "");
+}
+
 // "we need to move on to completely using NATS"
 // 「[Fable 5.2] What an agent's session said it has is kept by NATS under the agent's key, and laye」
 // 「[Fable 5.2] reads there that a message was received. Unsubscribe deletes that from NATS (nats.c」
@@ -99,6 +110,21 @@ static void drop(Agent *a, bool gone) {
     pthread_mutex_unlock(&held);
 }
 
+// "we need to move on to completely using NATS"
+// "regardless of policy, we are being terribly inefficient"
+// 「[Opus 5.6] mycelia makes what NATS keeps of an agent, and nats.c only asks for it. What nats.c made for an」
+// 「[Opus 5.6] ask it deletes as that ask ends (dispatch.c, natsSubscription_Unsubscribe; sub.c), before `drop`」
+// 「[Opus 5.6] is reached: on 2026-12-24 that was every five minutes, for six sessions, and what a session said」
+// 「[Opus 5.6] it has went with it.」
+// 「[Opus 5.6] One that is there and differs, made by an older mycelia or a newer, is given this one's where it」
+// 「[Opus 5.6] is: NATS keeps what the agent has (nats-server 2.14.6, consumer.go, updateConfig). The whole of」
+// 「[Opus 5.6] `as` is sent: what is left out NATS sets back.」
+static natsStatus made(jsCtx *js, Agent *a, const jsConsumerConfig *as, jsErrCode *code) {
+    jsConsumerConfig c = *as;
+    c.Durable = a->key;
+    return js_AddConsumer(NULL, js, STREAM, &c, NULL, code);
+}
+
 static void take(jsCtx *js, Agent *a) {
     char under[KEY_BYTES + 8];
     snprintf(under, sizeof under, "said.%s", a->key);
@@ -112,29 +138,38 @@ static void take(jsCtx *js, Agent *a) {
     // 「[Fable 5.2] NATS says every five seconds that it is there: a machine that slept asks anew.」
     // 「[Fable 5.2] It takes that only of a request that ends (400, 2026-12-18).」
     o.PullSubscribeAsync.Heartbeat = 5000;
-    o.PullSubscribeAsync.Timeout = 300000;
+    o.PullSubscribeAsync.Timeout = ASK_LASTS;
     o.PullSubscribeAsync.FetchSize = 16;
+    // 「[Opus 5.6] Both named, it is asked for and never made by nats.c (js.c, consBound).」
     so.Stream = STREAM;
+    so.Consumer = a->key;
     so.ManualAck = true;
     so.Config.AckPolicy = js_AckExplicit;
     so.Config.AckWait = 30 * SECOND;
     so.Config.FilterSubject = under;
     // 「[Fable 5.2] What NATS knows of an agent that ran nowhere for a week is let go; what is said to it is not.」
     so.Config.InactiveThreshold = 7 * 24 * 3600 * SECOND;
-    natsStatus s = js_PullSubscribeAsync(&a->sub, js, under, a->key, came, NULL, &o, &so, &code);
-    if (s != NATS_OK) {
-        a->sub = NULL;
-        // 「[Fable 5.2] Nothing was ever said to an agent: laye makes the stream at the first release.」
-        if (code == JSStreamNotFoundErr) say("", "", "");
-        else {
-            // 「[Fable 5.2] With what NATS itself said: on 2026-12-18 at 03:37 this read "Error" and no more.」
-            const char *last = nats_GetLastError(NULL);
-            char reason[384];
-            snprintf(reason, sizeof reason, "%s, JetStream's %d%s%s", natsStatus_GetText(s), (int) code,
-                     last != NULL && last[0] ? ": " : "", last != NULL ? last : "");
-            say("what is said to agents here is not asked for", a->key, reason);
+    natsStatus s = js_PullSubscribeAsync(&a->sub, js, under, NULL, came, NULL, &o, &so, &code);
+    if (s == NATS_OK) return;
+    char reason[1024];
+    refused(reason, sizeof reason, s, code);
+    // 「[Opus 5.6] NATS has none, or nats.c itself refused, and not NATS: what is there differs from `so.Config`.」
+    if (code == JSConsumerNotFoundErr || (s == NATS_ERR && code == 0)) {
+        s = made(js, a, &so.Config, &code);
+        if (s != NATS_OK) {
+            size_t n = strlen(reason);
+            n += (size_t) snprintf(reason + n, sizeof reason - n, "; it was not made: ");
+            if (n < sizeof reason) refused(reason + n, sizeof reason - n, s, code);
+        } else {
+            s = js_PullSubscribeAsync(&a->sub, js, under, NULL, came, NULL, &o, &so, &code);
+            if (s == NATS_OK) return;
+            refused(reason, sizeof reason, s, code);
         }
     }
+    a->sub = NULL;
+    // 「[Fable 5.2] Nothing was ever said to an agent: laye makes the stream at the first release.」
+    if (code == JSStreamNotFoundErr) say("", "", "");
+    else say("what is said to agents here is not asked for", a->key, reason);
 }
 
 static natsConnection *link_(void) {
