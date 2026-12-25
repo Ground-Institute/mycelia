@@ -46,7 +46,7 @@ void main() {
     import sacred_error : SacredError;
     import signed : keptKey, putDID;
     import std.conv : to;
-    import std.file : mkdirRecurse, rmdirRecurse, tempDir, write, remove, setAttributes;
+    import std.file : copy, mkdirRecurse, rmdirRecurse, tempDir, write, remove, setAttributes;
     import std.process : environment, kill, spawnProcess, thisProcessID, wait;
     import std.socket : InternetAddress, TcpSocket;
     import std.stdio : File;
@@ -94,13 +94,14 @@ void main() {
     sqlite3* db;
     assert(sqlite3_open(store.toStringz, &db) == SQLITE_OK);
     assert(sqlite3_exec(db, "CREATE TABLE attestations (id TEXT PRIMARY KEY, subjects TEXT, predicates TEXT, contexts TEXT, actors TEXT, timestamp TEXT, source TEXT, attributes TEXT)", null, null, null) == SQLITE_OK);
-    string kept(string id) {
+    string keptIn(sqlite3* db, string id) {
         sqlite3_stmt* s;
         assert(sqlite3_prepare_v2(db, "SELECT contexts || ' ' || attributes FROM attestations WHERE id = 'immediate:news:' || ?1", -1, &s, null) == SQLITE_OK);
         scope (exit) sqlite3_finalize(s);
         sqlite3_bind_text(s, 1, id.toStringz, -1, SQLITE_TRANSIENT);
         return sqlite3_step(s) == SQLITE_ROW ? sqlite3_column_text(s, 0).fromStringz.idup : null;
     }
+    string kept(string id) { return keptIn(db, id); }
 
     // 「[Opus 5.6] What a mycelia before this one put down: for `fd` an hour ago, for `fe` two days ago. Neither」
     // 「[Opus 5.6] session runs now.」
@@ -123,6 +124,25 @@ void main() {
             ~ "authorization { users: [ { nkey: " ~ key ~ may ~ " } ] }\n" ~ more);
     }
     takes(nkeyOf(laye.public_));
+
+    // "so it should use NATS"
+    // 「[Opus 5.6] A mycelia that is the machine's serves the home named to it (homes.d), and one that is not there.」
+    auto person = home ~ "/person", theirs = person ~ "/.local/share/ground/ground.db";
+    foreach (d; ["/.qntx/sessions/ee", "/.claude/sessions", "/.local/share/ground"]) mkdirRecurse(person ~ d);
+    secret(person ~ "/.qntx/sessions/ee/key", "5");
+    write(person ~ "/.claude/sessions/ee.json", `{"sessionId":"ee","pid":` ~ thisProcessID.to!string ~ `}`);
+    copy(store, theirs);
+    // 「[Opus 5.6] What the mycelia before put down there, for a session of that home that ended since.」
+    mkdirRecurse(person ~ "/.qntx/sessions/eb");
+    secret(person ~ "/.qntx/sessions/eb/key", "f");
+    {
+        sqlite3* its;
+        assert(sqlite3_open(theirs.toStringz, &its) == SQLITE_OK);
+        scope (exit) sqlite3_close(its);
+        assert(sqlite3_exec(its, `INSERT INTO attestations (id, subjects, predicates, contexts, timestamp, source, attributes) VALUES ('immediate:news:hw', '["ci"]',
+            '["immediate:news"]', '["session:eb"]', strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour'), 'ug', '{}')`, null, null, null) == SQLITE_OK);
+    }
+    environment["MYCELIA_HOMES"] = home ~ "/gone:" ~ person;
 
     // 「[Fable 5.2] It begins with NATS off, and takes what comes once it is on.」
     carriedFrom(home);
@@ -178,6 +198,9 @@ void main() {
     auto never_ = asked("hz", ended);
     assert(never_.canFind(`"landed":false`) && never_.canFind("does not run here any more"), never_);
     assert(asked("hy", didOf(home ~ "/.qntx/sessions/fe/key")) == refused, "a session is listened for longer than what it was sent lasts");
+    auto endedThere = didOf(person ~ "/.qntx/sessions/eb/key");
+    assert(asked("hw", endedThere) == yes("hw"), "what landed in a named home is not said to have, once its session ended");
+    assert(asked("hv", endedThere).canFind("gone: ground's store is not there"), "that a home did not read is not said where a session was not found");
     auto once = kept("ha");
     assert(asked("ha", a) == yes("ha"), "asked again, what landed is not said to have");
     assert(kept("ha") == once, "asked again, it was put there again");
@@ -221,6 +244,17 @@ void main() {
     starts("bb");
     until(() => kept("lb") !is null, "what waited never came to the session that started");
     until(() => asked("hb", b) == yes("hb"), "what was asked of a session that started was never answered as landed");
+    until(() => holds() == 0, "what came is still on NATS");
+
+    // 「[Opus 5.6] To a session of the other home: in that home's store, and not in mycelia's own.」
+    sqlite3* there;
+    assert(sqlite3_open(theirs.toStringz, &there) == SQLITE_OK);
+    scope (exit) sqlite3_close(there);
+    assert(say("lz", didOf(person ~ "/.qntx/sessions/ee/key")) >= 1);
+    until(() => keptIn(there, "lz") !is null, "what was said to a session of a named home never came");
+    assert(keptIn(there, "lz").canFind("ee") && kept("lz") is null && keptIn(there, "la") is null, "it is in the wrong home's store");
+    // 「[Opus 5.6] It ends, so that who runs below is counted in one home.」
+    remove(person ~ "/.claude/sessions/ee.json");
     until(() => holds() == 0, "what came is still on NATS");
 
     // "we need to move on to completely using NATS"

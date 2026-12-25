@@ -9,6 +9,7 @@ module carried;
 // 「[Fable 5.2] by key and never by name: from 2026-12-08 to 2026-12-17 what was released to a name」
 // 「[Fable 5.2] nobody here held was left without a word.」
 
+import homes : Home;
 import said : said;
 
 extern (C) nothrow @nogc {
@@ -129,6 +130,29 @@ bool over(string until) {
     return Clock.currTime(UTC()).toISOExtString()[0 .. 19] >= until[0 .. 19];
 }
 
+private enum NOT_HERE = "the session it is for does not run here any more";
+private string pastOf(ref const Told t) { return "its time on the row was over at " ~ t.until; }
+
+// "so it should use NATS"
+// 「[Opus 5.6] The same, in whichever home of these holds its session (homes.d). Where one of them did not read,」
+// 「[Opus 5.6] that is said beside it: the session can be there.」
+bool landed(const Home[] homes, ref const Told t, out string why) {
+    import homes : asIn;
+    string unread;
+    bool nowhere, past;
+    foreach (h; homes) {
+        bool there;
+        string not;
+        auto shut = asIn(h, { there = landed(h.at, t, not); });
+        if (there) { why = null; return true; }
+        if (shut.length == 0 && not == NOT_HERE) nowhere = true;
+        else if (shut.length == 0 && not == pastOf(t)) past = true;
+        else if (unread.length == 0) unread = shut.length ? shut : homes.length > 1 ? h.at ~ ": " ~ not : not;
+    }
+    why = past ? pastOf(t) : !nowhere ? unread : unread.length ? NOT_HERE ~ ", as far as was read: " ~ unread : NOT_HERE;
+    return false;
+}
+
 // 「[Fable 5.2] Puts what one message says where its session reads it. True when it is there, or was.」
 bool landed(const(char)[] home, ref const Told t, out string why) {
     import camefrom : runs, sessionOf;
@@ -145,14 +169,13 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     }
     // 「[Opus 5.6] Its time on the row is over: laye has it wait for its person again, who can let it go under」
     // 「[Opus 5.6] another id. What was asked of a machine that slept comes to it once it is awake.」
-    if (over(t.until)) { why = "its time on the row was over at " ~ t.until; return false; }
+    if (over(t.until)) { why = pastOf(t); return false; }
     // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     // 「[Fable 5.2] One that ended as it came is not handed it at its next start, with nobody asked.」
     // 「[Opus 5.6] What could not be read is not that it does not run.」
     if (session.length == 0 || !runs(home, session, unknown)) {
         auto unsure = session.length == 0 ? unfound : unknown;
-        why = unsure.length ? "whether the session it is for runs here is not known: " ~ unsure
-            : "the session it is for does not run here any more";
+        why = unsure.length ? "whether the session it is for runs here is not known: " ~ unsure : NOT_HERE;
         return false;
     }
     auto detail = t.detail.length <= NEWS_BYTES ? t.detail
@@ -166,7 +189,7 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
 private __gshared {
     import dq.sign : Key;
     Key key_;
-    string home_, asked_, saidWhy_, by_, saidUnread_, endedUnread_;
+    string home_, asked_, saidWhy_, by_, saidUnread_, endedUnread_, endedAsked_;
     bool endedKnown_;
     // 「[Opus 5.6] What was heard from NATS beside what is asked of it: the same over and over is said once.」
     bool[string] heard_;
@@ -215,16 +238,18 @@ void carriedFrom(const(char)[] home) {
 // 「[Opus 5.6] The mycelia before this one can have put down what laye has no answer of yet, for a session that」
 // 「[Opus 5.6] ended since. Ground's store says for whom. Until that is read it is asked again, at each pass.」
 private void answersForEnded() {
-    import camefrom : keysOf;
-    import sql : newsFor;
+    import homes : endedHere, holding, served;
     import std.string : toStringz;
     if (endedKnown_) return;
-    const(char)[] unread;
-    auto sessions = newsFor(home_, unread);
-    string now = unread.idup;
-    if (now.length == 0) {
-        endedKnown_ = true;
-        auto over = carry_landed(wantedOf(keysOf(home_, sessions, now)).toStringz);
+    string now, unkept;
+    auto ended = endedHere(holding(served(home_)), now, unkept);
+    endedKnown_ = now.length == 0;
+    if (endedKnown_) now = unkept;
+    // 「[Opus 5.6] A home that does not read hides no session of another.」
+    auto wanted = wantedOf(ended);
+    if (wanted != endedAsked_) {
+        endedAsked_ = wanted;
+        auto over = carry_landed(wanted.toStringz);
         if (over) said("mycelia: %d sessions more were sent something in the last day than mycelia listens for\n", over);
     }
     if (now == endedUnread_) return;
@@ -240,12 +265,13 @@ bool takes() {
 
 // 「[Fable 5.2] Once a pass: who runs here, and what came for them.」
 void pass() {
-    import camefrom : runningHere;
+    import homes : holding, runHere, served;
     import std.string : toStringz;
     if (!going_) return;
     answersForEnded();
     string unread;
-    auto wanted = wantedOf(runningHere(home_, unread));
+    auto homes = holding(served(home_));
+    auto wanted = wantedOf(runHere(homes, unread));
     if (unread != saidUnread_) {
         saidUnread_ = unread;
         if (unread.length) said("mycelia: not every session that runs here is known: %.*s\n", cast(int) unread.length, unread.ptr);
@@ -265,7 +291,7 @@ void pass() {
     while (auto message = carry_next(&says, &length)) {
         auto t = toldOf(says[0 .. length]);
         string why = t.why;
-        bool there = why.length == 0 && landed(home_, t, why);
+        bool there = why.length == 0 && landed(homes, t, why);
         // 「[Opus 5.6] An empty reason is what laye takes for a receipt (answerOf).」
         if (!there && why.length == 0) why = "it did not land, and nothing said why";
         if (there) saidNot_.remove(t.id);

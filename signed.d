@@ -16,7 +16,7 @@ static import dq.sign;
 import sacred_error : Origin, SacredError;
 
 // 「[Opus 5.5] mycelia, as what makes an Error here: refused.d is not linked into every test.」
-private __gshared Origin here = Origin("mycelia", &clock);
+__gshared Origin here = Origin("mycelia", &clock);
 
 private size_t clock(char[] into) @nogc nothrow {
     import core.stdc.time : time, strftime, time_t, tm;
