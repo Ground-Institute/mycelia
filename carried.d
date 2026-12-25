@@ -150,7 +150,7 @@ void pass() {
         asked_ = wanted;
     }
     import core.stdc.string : strlen;
-    char[1280] buf = void;
+    char[2048] buf = void;
     const(char)* says;
     int length;
     while (auto message = carry_next(&says, &length)) {
