@@ -113,6 +113,11 @@ bool runs(const(char)[] home, const(char)[] session) {
     return false;
 }
 
+// 「[Opus 5.6] Whether any session runs on this machine: ag and ground read what is collected in one.」
+bool anyRuns(const(char)[] home) {
+    return runningIds(home).length > 0;
+}
+
 // 「[Fable 5.2] The sessions that run on this machine, by the key each has.」
 string[] runningHere(const(char)[] home) {
     import sacred_error : SacredError;
