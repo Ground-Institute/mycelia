@@ -1378,6 +1378,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
         if (named && rowDue(passAt, now, nodeHeldUntil) && passStart(home, now)) passAt = now;
+        // 「[Opus 5.6] laye refused the watch: what is collected is asked for now, as after a press.」
+        {
+            import pushed : notHeldLately;
+            if (notHeldLately()) pressed = true;
+        }
         // 「[Fable 5.2] A press asks for what is collected again. While the ask before it is」
         // 「[Fable 5.2] still out it is not asked, and stays owed: that answer may be from before」
         // 「[Fable 5.2] the press.」
