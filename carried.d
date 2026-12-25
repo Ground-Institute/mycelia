@@ -140,10 +140,11 @@ bool takes() {
 
 // 「[Fable 5.2] Once a pass: who runs here, and what came for them.」
 void pass() {
-    import camefrom : runningHere;
+    import homes : asIn, Found, Home, homeOf, runHere, served;
     import std.string : toStringz;
     if (!going_) return;
-    auto wanted = wantedOf(runningHere(home_));
+    auto homes = served(home_);
+    auto wanted = wantedOf(runHere(homes));
     if (wanted != asked_) {
         auto over = carry_wants(wanted.toStringz);
         if (over) said("mycelia: %d sessions more run here than NATS is asked for\n", over);
@@ -156,7 +157,15 @@ void pass() {
     while (auto message = carry_next(&says, &length)) {
         auto t = toldOf(says[0 .. length]);
         string why = t.why;
-        bool there = why.length == 0 && landed(home_, t, why);
+        bool there;
+        Home at;
+        string unread;
+        if (why.length == 0) final switch (homeOf(homes, t.did, at, unread)) {
+            case Found.runs: unread = asIn(at, { there = landed(at.at, t, why); }); break;
+            case Found.nowhere: there = landed(home_, t, why); break;
+            case Found.unread: break;
+        }
+        if (!there && why.length == 0) why = unread;
         if (!there) said("mycelia: %.*s for %.*s is not handed on: %.*s\n", cast(int) t.id.length, t.id.ptr,
             cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
         carry_done(message, there, buf.ptr, buf.length);
