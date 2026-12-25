@@ -34,8 +34,8 @@ jobs:
             cp "$(ls got/$m/mycelia-x86_64-linux* | grep -F "$(cat "got/$m/head")" | head -1)" "got/$m-bin"
           done
           chmod +x got/*-bin
-          test "$(cat got/new-laye/head)" = "$(cat meets/laye)"
-          test "$(cat got/new-mycelia/head)" = "$(cat meets/mycelia)"
+          test "$(cat got/new-laye/head)" = "$(cat meets/laye.head)"
+          test "$(cat got/new-mycelia/head)" = "$(cat meets/mycelia.head)"
       - name: they meet
         run: |
           sudo apt-get install -y python3-cryptography >/dev/null
