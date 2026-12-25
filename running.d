@@ -290,7 +290,7 @@ private void sayHere(bool overloaded) {
 
 // 「[Fable 5.2] Once a pass: a round every EVERY seconds, while none is out.」
 void pass(long now) {
-    import camefrom : runningHere;
+    import homes : runHere, served;
     import machine : machineNow;
     import puts : timeStolen;
     if (endpoints_.length == 0 || going) return;
@@ -302,7 +302,9 @@ void pass(long now) {
     sayHere(overloaded);
     saidOverloaded = overloaded;
     last = now;
-    changes(runningHere(home_), said_, come_, gone_);
+    // 「[Opus 5.6] What did not read of them is said where they are carried to (carried.d, pass).」
+    string unread;
+    changes(runHere(served(home_), unread), said_, come_, gone_);
     readingOwed = true;
     going = user_.length && pass_.length == 0 ? signIn() : kept();
 }
