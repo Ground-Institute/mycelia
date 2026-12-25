@@ -4,6 +4,8 @@
 // 「[Fable 5.2] that say a version as mycelia does. Nothing outside the folder is asked.」
 
 import puts;
+import core.thread : Thread;
+import core.time : msecs;
 import std.file : exists, getAttributes, mkdirRecurse, readText, remove, rmdirRecurse, setAttributes, tempDir, write;
 import std.conv : octal, to;
 import std.process : execute, thisProcessID;
@@ -131,6 +133,24 @@ int main() {
         o = putHead(where, ORIGIN, OLD, shut);
         setAttributes(root ~ "/shut", octal!755);
         check(o.came == Came.unwritten, "a place that cannot be written beside is said: " ~ lineOf(ORIGIN, OLD, o));
+    }
+
+    // 「[Opus 5.6] What died under the one before is buried, whoever started it, and what lives is left.」
+    {
+        import core.sys.posix.unistd : fork, _exit;
+        import std.process : kill, spawnProcess, tryWait, wait;
+        auto lives = spawnProcess(["/bin/sleep", "60"]);
+        buryTheDead();
+        foreach (i; 0 .. 3) if (fork() == 0) _exit(0);
+        int buried;
+        foreach (i; 0 .. 200) {
+            buried += buryTheDead();
+            if (buried == 3) break;
+            Thread.sleep(10.msecs);
+        }
+        check(buried == 3 && buryTheDead() == 0 && !tryWait(lives).terminated, "the dead are buried and the living left");
+        kill(lives);
+        wait(lives);
     }
 
     // 「[Fable 5.2] Started again: the new one holds this process's three and nothing else of it.」
