@@ -43,7 +43,7 @@ carry.o: carry.c
 	$(CC) -c -O2 $(NATSC_FLAGS) -I$(NATSC)/src -o $@ carry.c
 # 「[Opus 5.6] An ask ends after 12 seconds, and not after five minutes: carried_run_test.d waits for one to end.」
 carry_short.o: carry.c
-	$(CC) -c -O2 $(NATSC_FLAGS) -DASK_LASTS=12000 -I$(NATSC)/src -o $@ carry.c
+	$(CC) -c -O2 $(NATSC_FLAGS) -DASK_LASTS=12000 -DENDED_HEARD=10 -I$(NATSC)/src -o $@ carry.c
 carry_test.o: carry_test.c
 	$(CC) -c -O2 $(NATSC_FLAGS) -I$(NATSC)/src -o $@ carry_test.c
 

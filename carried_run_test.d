@@ -52,8 +52,8 @@ void main() {
     assert(wantedOf(["did:key:z6MkA", "Maria", "did:key:", "did:key:z6MkB"]) == "z6MkA\nz6MkB\n");
     assert(toldOf("{").why.length && toldOf(`{"id":"l1"}`).why.length);
     assert(over("2026-12-25T00:00:00Z") && !over("2126-12-25T00:00:00Z") && !over(null));
-    assert(answerOf("l1", null) == `{"id":"l1","landed":true}`, answerOf("l1", null));
-    assert(answerOf("l1", "why") == `{"id":"l1","landed":false,"why":"why"}`, answerOf("l1", "why"));
+    assert(answerOf("l1", null, null) == `{"id":"l1","landed":true}`, answerOf("l1", null, null));
+    assert(answerOf("l1", "why", null) == `{"id":"l1","landed":false,"why":"why"}`, answerOf("l1", "why", null));
 
     auto home = tempDir ~ "/mycelia-carried-" ~ thisProcessID.to!string;
     scope (exit) rmdirRecurse(home);
@@ -146,7 +146,7 @@ void main() {
         }
         return "no answer";
     }
-    string yes(string id) { return `{"id":"` ~ id ~ `","landed":true}`; }
+    string yes(string id) { return answerOf(id, null, didOf(home ~ "/.qntx/key")); }
     until(() => asked("ha", a) == yes("ha"), "what was asked of a session that runs here was never answered as landed");
     assert(kept("ha").canFind("aa") && kept("ha").canFind(`Fia to Maria: send \"the\" export`), kept("ha"));
     auto once = kept("ha");
@@ -203,7 +203,14 @@ void main() {
     remove(home ~ "/.claude/sessions/aa.json");
     foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
     assert(has(a) == had, "what a session said it has was taken from NATS as it ended");
-    assert(asked("he", a) == refused, "a session that ended is still listened for");
+    // 「[Opus 5.6] A laye that restarted before etcd had the answer asks again, of a session that ended since:」
+    // 「[Opus 5.6] what landed is still said to have, and what did not is not put there. A day after it ended」
+    // 「[Opus 5.6] (Makefile, carry_short.o) nobody listens for it.」
+    assert(asked("ha", a) == yes("ha"), "what landed is not said to have, once its session ended");
+    auto gone = asked("he", a);
+    assert(gone.canFind(`"landed":false`) && gone.canFind("does not run here any more"), gone);
+    assert(kept("he") is null, "a session that ended was handed something");
+    until(() => asked("ha", a) == refused, "a session is listened for longer than what it was sent lasts");
     starts("aa");
     assert(say("lc", a) >= 1);
     until(() => kept("lc") !is null, "what was said to a session that runs again never came");

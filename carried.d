@@ -61,10 +61,12 @@ struct Told {
 // "is the issue we were using NATS as a database in a sense?"
 // 「[Opus 5.6] What laye is answered: which message, and whether it stands where its session reads it. laye」
 // 「[Opus 5.6] takes nothing else for a receipt (laye-front, handed.rs).」
-string answerOf(string id, string why) {
+// 「[Opus 5.6] `by` is this machine's own key: two that answer for one session's key are told apart by it.」
+string answerOf(string id, string why, string by) {
     import std.json : JSONValue;
     JSONValue v = ["id": JSONValue(id), "landed": JSONValue(why.length == 0)];
     if (why.length) v["why"] = why;
+    if (by.length) v["by"] = by;
     return v.toString();
 }
 
@@ -105,6 +107,13 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     import sql : leaveNews, newsSeen, NEWS_BYTES;
     char[128] buf = void;
     auto session = buf[0 .. sessionOf(home, t.did, buf[])];
+    // 「[Opus 5.6] What landed is said to have, also once its session ended: a laye that restarted before etcd」
+    // 「[Opus 5.6] had the answer asks again, and its person is not asked about what was read.」
+    const(char)[] unread;
+    if (newsSeen(home, t.id, unread)) {
+        if (unread.length) { why = unread.idup; return false; }
+        return true;
+    }
     // 「[Opus 5.6] Its time on the row is over: laye has it wait for its person again, who can let it go under」
     // 「[Opus 5.6] another id. What was asked of a machine that slept comes to it once it is awake.」
     if (t.until.length != 0 && t.until.length != STAMP) { why = "its time on the row does not read: " ~ t.until; return false; }
@@ -112,11 +121,6 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     // 「[Fable 5.2] One that ended as it came is not handed it at its next start, with nobody asked.」
     if (session.length == 0 || !runs(home, session)) { why = "the session it is for does not run here any more"; return false; }
-    const(char)[] unread;
-    if (newsSeen(home, t.id, unread)) {
-        if (unread.length) { why = unread.idup; return false; }
-        return true;
-    }
     auto detail = t.detail.length <= NEWS_BYTES ? t.detail
         : "this message is longer than mycelia keeps, and is whole at /am/statusline/" ~ t.id;
     if (!leaveNews(home, t.id, session, null, detail)) { why = "ground's store did not take it"; return false; }
@@ -127,7 +131,7 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
 private __gshared {
     import dq.sign : Key;
     Key key_;
-    string home_, asked_, saidWhy_;
+    string home_, asked_, saidWhy_, by_;
     // 「[Opus 5.6] Why each message that did not land did not, as it was said: laye asks for it every five seconds.」
     string[string] saidNot_;
     bool going_;
@@ -156,6 +160,13 @@ void carriedFrom(const(char)[] home) {
         return;
     }
     home_ = home.idup;
+    {
+        import signed : putDID;
+        import zbuf : ZBuf;
+        ZBuf did;
+        putDID(did, key_.public_);
+        by_ = did.slice().idup;
+    }
     going_ = carry_from(at.toStringz, nkeyOf(key_.public_).toStringz, &signed) != 0;
     if (going_) said("mycelia: what is released to a session here is taken from NATS at %.*s\n", cast(int) at.length, at.ptr);
     else said("mycelia: what is released is not taken from NATS: no thread was made for it\n");
@@ -189,7 +200,7 @@ void pass() {
                 cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
             saidNot_[t.id] = why;
         }
-        carry_done(message, there, answerOf(t.id, there ? null : why).toStringz);
+        carry_done(message, there, answerOf(t.id, there ? null : why, by_).toStringz);
     }
     char[1280] buf = void;
     carry_why(buf.ptr, buf.length);

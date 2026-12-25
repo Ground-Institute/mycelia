@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "nats.h"
@@ -23,6 +24,8 @@
 // 「[Opus 5.6] Not under `said.`, where the stream itself answers what is asked.」
 #define HANDED "handed."
 #define MOST_AGENTS 64
+// 「[Opus 5.6] Those that run, and those that ended in the last day.」
+#define MOST_HEARD 256
 #define MOST_WAITING 256
 #define KEY_BYTES 64
 #define SECOND 1000000000LL
@@ -31,13 +34,22 @@
 #define ASK_LASTS 300000
 #endif
 
+// 「[Opus 5.6] How long, in seconds, a session that ended is still answered for: what landed stays asked for」
+// 「[Opus 5.6] until its day on the row is over, by a laye that restarted before etcd had the answer.」
+#ifndef ENDED_HEARD
+#define ENDED_HEARD 86400
+#endif
+
 typedef int (*signs)(const char *nonce, unsigned char *signature);
 
 typedef struct {
     char key[KEY_BYTES];
     natsSubscription *sub;
-    // 「[Opus 5.6] What is asked under its key. It stands for as long as the session runs, also as `sub` ends.」
+    // 「[Opus 5.6] What is asked under its key. It stands while the session runs, also as `sub` ends, and」
+    // 「[Opus 5.6] ENDED_HEARD after it.」
     natsSubscription *asks;
+    // 「[Opus 5.6] When it was first seen not to run; 0 while it does.」
+    time_t since;
     bool ended;
     bool wanted;
     // 「[Fable 5.2] How many seconds it has been asked for without a word against it.」
@@ -54,7 +66,7 @@ static int waits;
 static natsConnection *answered_over;
 static signs sign_;
 // 「[Fable 5.2] The worker's alone, but for `ended`, which NATS's threads set under the lock.」
-static Agent agents[MOST_AGENTS];
+static Agent agents[MOST_HEARD];
 
 static void say(const char *what, const char *of, const char *said) {
     pthread_mutex_lock(&held);
@@ -135,7 +147,7 @@ static void drop(Agent *a, bool gone) {
     a->sub = NULL;
     a->ended = false;
     a->well = 0;
-    if (gone) a->key[0] = 0;
+    if (gone) { a->key[0] = 0; a->since = 0; }
     pthread_mutex_unlock(&held);
 }
 
@@ -255,24 +267,32 @@ static void *works(void *none) {
         int n = wants;
         memcpy(now, wanted, sizeof now);
         pthread_mutex_unlock(&held);
-        for (int i = 0; i < MOST_AGENTS; i++) agents[i].wanted = false;
+        for (int i = 0; i < MOST_HEARD; i++) agents[i].wanted = false;
         for (int w = 0; w < n; w++) {
-            Agent *a = NULL, *free_ = NULL;
-            for (int i = 0; i < MOST_AGENTS && a == NULL; i++) {
-                if (agents[i].key[0] && strcmp(agents[i].key, now[w]) == 0) a = &agents[i];
-                else if (!agents[i].key[0] && free_ == NULL) free_ = &agents[i];
+            Agent *a = NULL, *free_ = NULL, *oldest = NULL;
+            for (int i = 0; i < MOST_HEARD && a == NULL; i++) {
+                Agent *one = &agents[i];
+                if (one->key[0] && strcmp(one->key, now[w]) == 0) a = one;
+                else if (!one->key[0]) { if (free_ == NULL) free_ = one; }
+                else if (one->since && (oldest == NULL || one->since < oldest->since)) oldest = one;
             }
+            // 「[Opus 5.6] One that runs goes before the one that ended longest ago.」
+            if (a == NULL && free_ == NULL && oldest != NULL) { drop(oldest, true); free_ = oldest; }
             if (a == NULL && free_ != NULL) { a = free_; snprintf(a->key, sizeof a->key, "%s", now[w]); }
-            if (a != NULL) a->wanted = true;
+            if (a != NULL) { a->wanted = true; a->since = 0; }
         }
         bool all = true;
-        for (int i = 0; i < MOST_AGENTS; i++) {
+        for (int i = 0; i < MOST_HEARD; i++) {
             Agent *a = &agents[i];
             if (!a->key[0]) continue;
             pthread_mutex_lock(&held);
             bool over = a->ended;
             pthread_mutex_unlock(&held);
-            if (!a->wanted) { drop(a, true); continue; }
+            if (!a->wanted) {
+                if (a->since == 0) { drop(a, false); a->since = time(NULL); }
+                else if (time(NULL) - a->since >= ENDED_HEARD) drop(a, true);
+                continue;
+            }
             if (!listens(c, a)) all = false;
             if (over) drop(a, false);
             if (a->sub == NULL) take(js, a);
