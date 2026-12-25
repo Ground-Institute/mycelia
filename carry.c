@@ -39,10 +39,6 @@ typedef struct {
 
 static pthread_mutex_t held = PTHREAD_MUTEX_INITIALIZER;
 static char url[256], nkey[KEY_BYTES], why[1280];
-// 「[Opus 5.6] That NATS closed the link, and with which words: it stays beside `why` until the next link has」
-// 「[Opus 5.6] stood for CALM seconds, so that a link that is closed over and over is one thing said, once.」
-static char closed_[640];
-#define CALM 10
 static char wanted[MOST_AGENTS][KEY_BYTES];
 static int wants;
 static natsMsg *waiting[MOST_WAITING];
@@ -207,7 +203,6 @@ static void *works(void *none) {
     (void) none;
     natsConnection *c = NULL;
     jsCtx *js = NULL;
-    int calm = 0;
     for (;; sleep(1)) {
         if (c == NULL && (c = dialed()) == NULL) { sleep(4); continue; }
         if (js == NULL) {
@@ -215,30 +210,6 @@ static void *works(void *none) {
             jsOptions_Init(&o);
             o.Wait = 3000;
             if (natsConnection_JetStream(&js, c, &o) != NATS_OK) { js = NULL; continue; }
-        }
-        // 「[Opus 5.6] nats.c dials again by itself, but not after an error it does not know, nor after a sign-in」
-        // 「[Opus 5.6] refused twice (conn.c, natsConn_processErr): it closes the link for good.」
-        if (natsConnection_IsClosed(c)) {
-            const char *last = NULL;
-            natsConnection_GetLastError(c, &last);
-            pthread_mutex_lock(&held);
-            snprintf(closed_, sizeof closed_, "NATS closed the link at %s: %s", url,
-                     last != NULL && last[0] ? last : natsStatus_GetText(NATS_CONNECTION_CLOSED));
-            link_ = NULL;
-            pthread_mutex_unlock(&held);
-            for (int i = 0; i < MOST_AGENTS; i++) drop(&agents[i], false);
-            jsCtx_Destroy(js);
-            js = NULL;
-            natsConnection_Destroy(c);
-            c = NULL;
-            calm = 0;
-            sleep(4);
-            continue;
-        }
-        if (calm < CALM && ++calm == CALM) {
-            pthread_mutex_lock(&held);
-            closed_[0] = 0;
-            pthread_mutex_unlock(&held);
         }
         if (natsConnection_IsReconnecting(c)) { say("NATS is not reached at", url, "it is dialed again"); continue; }
         char now[MOST_AGENTS][KEY_BYTES];
@@ -326,11 +297,11 @@ void *carry_next(const char **says, int *length) {
 // 「[Opus 5.6] was not told is in `reason`, which is empty when it was: it hands such a message again.」
 void carry_done(void *m, int landed, char *reason, size_t size) {
     const char *to = natsMsg_GetReply(m);
-    // 「[Opus 5.6] Under the lock: the worker takes a link that was closed away under it, and lets go of it after.」
     pthread_mutex_lock(&held);
-    natsStatus s = to == NULL ? NATS_ILLEGAL_STATE : link_ == NULL ? NATS_CONNECTION_CLOSED
-        : natsConnection_PublishString(link_, to, landed ? jsAckAck : jsAckNak " {\"delay\":10000000000}");
+    natsConnection *c = link_;
     pthread_mutex_unlock(&held);
+    natsStatus s = to == NULL ? NATS_ILLEGAL_STATE
+        : natsConnection_PublishString(c, to, landed ? jsAckAck : jsAckNak " {\"delay\":10000000000}");
     snprintf(reason, size, "%s", s == NATS_OK ? "" : natsStatus_GetText(s));
     natsMsg_Destroy(m);
 }
@@ -338,6 +309,6 @@ void carry_done(void *m, int landed, char *reason, size_t size) {
 // 「[Fable 5.2] Why nothing can come now; empty when it can.」
 void carry_why(char *out, size_t size) {
     pthread_mutex_lock(&held);
-    snprintf(out, size, "%s%s%s", closed_, closed_[0] && why[0] ? "; " : "", why);
+    snprintf(out, size, "%s", why);
     pthread_mutex_unlock(&held);
 }

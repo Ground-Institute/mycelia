@@ -209,7 +209,8 @@ void main() {
     void again() {
         kill(server);
         wait(server);
-        server = spawnProcess([environment.get("NATS", "nats-server"), "-c", home ~ "/nats.conf"], File("/dev/null"), log, log);
+        auto more = File(home ~ "/nats.log", "a");
+        server = spawnProcess([environment.get("NATS", "nats-server"), "-c", home ~ "/nats.conf"], File("/dev/null"), more, more);
     }
     string whyNot() {
         char[2048] buf = 0;
