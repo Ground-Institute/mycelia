@@ -108,6 +108,28 @@ private struct Out {
     }
 }
 
+// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+// "but since when do we think it's okay to just trust callers with this?"
+// "then we need to fix it on all caller"
+// 「[Opus 5.6] How long what is written to etcd stays there. etcd has no setting for it and keeps what」
+// 「[Opus 5.6] nobody gave an end, so a write here takes one of these, and there is none to leave out.」
+struct Stays {
+    private const(char)[] lease_;
+    @disable this();
+    private this(const(char)[] id) { lease_ = id; }
+    // 「[Opus 5.6] Under a lease etcd gave (leaseBody): it takes the key out once that is over.」
+    static Stays underLease(const(char)[] id) { assert(id.length > 0, "a lease has an id"); return Stays(id); }
+    // 「[Opus 5.6] Until something takes it out: said on purpose, where it is written.」
+    static Stays untilTakenOut() { return Stays(null); }
+    const(char)[] lease() const { return lease_; }
+}
+
+// 「[Opus 5.6] What /v3/lease/grant is asked, for so many seconds. Its answer's ID is the lease.」
+string leaseBody(uint seconds) {
+    import std.conv : to;
+    return `{"TTL":"` ~ seconds.to!string ~ `"}`;
+}
+
 // "Bound the prefix read so it stays under the gRPC decoding limit" (CodeRabbit,
 // QNTX #1768): one range carrying every value passes 4 MiB with a few agents.
 // What /v3/kv/range is asked first: every key under the prefix, alone.

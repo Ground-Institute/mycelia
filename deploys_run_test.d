@@ -62,6 +62,14 @@ string held(const(char)[] key) {
     return n == size_t.max ? null : value[0 .. n].idup;
 }
 
+// 「[Opus 5.6] Whether etcd takes the key out by itself: it is held under a lease.」
+bool ends(const(char)[] key) {
+    import deploys : b64;
+    import json : jsonString;
+    size_t len;
+    return asked("/v3/kv/range", `{"key":"` ~ b64(key) ~ `"}`, len) && jsonString(answer[0 .. len], "lease").length > 0;
+}
+
 bool says(string outcome, string what) {
     import std.algorithm : canFind;
     return outcome !is null && outcome.canFind(what);
@@ -124,6 +132,7 @@ int main() {
     auto came = held("/deployed/T/teranos/QNTX");
     check(says(came, `"id":"first-ask"`) && says(came, `"done":true`) && says(came, `"machine":"T"`)
         && says(came, "follows pull request 2064"), "what came of it is under /deployed/ with the id it was asked with: " ~ came);
+    check(ends("/deployed/T/teranos/QNTX"), "what came of it does not stay for ever: etcd takes it out");
 
     passes();
     check(calls.length == 1, "a deploy is done once");
