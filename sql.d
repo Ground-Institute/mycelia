@@ -22,6 +22,8 @@ extern (C) {
     int sqlite3_bind_int64(sqlite3_stmt* stmt, int idx, long value);
     int sqlite3_exec(sqlite3* db, const(char)* sql, void* callback, void* arg, char** errmsg);
     int sqlite3_changes(sqlite3* db);
+    const(char)* sqlite3_errmsg(sqlite3* db);
+    const(char)* sqlite3_errstr(int code);
     long sqlite3_last_insert_rowid(sqlite3* db);
     int sqlite3_db_config(sqlite3* db, int op, ...);
     int sqlite3_file_control(sqlite3* db, const(char)* dbName, int op, void* arg);
@@ -322,6 +324,9 @@ enum newsPredicates = `["immediate:news"]`;
 // a ci-status row's id is the very id the node hands back.
 enum NEWS_PREFIX = "immediate:news:";
 
+// 「[Opus 5.6] The longest id a row's id has room for whole. Cut, two ids could be one row.」
+enum NEWS_ID_BYTES = 256 - NEWS_PREFIX.length;
+
 size_t newsIdInto(const(char)[] id, char[] dest) {
     size_t o = 0;
     foreach (c; NEWS_PREFIX) if (o < dest.length) dest[o++] = c;
@@ -395,6 +400,15 @@ private size_t putJsonInto(const(char)[] s, char[] dest, size_t o) {
     return o;
 }
 
+// 「[Opus 5.6] What ground's store did not do, with SQLite's own words for why. Where no store was opened」
+// 「[Opus 5.6] there is only the word for its code. It stands until the next that is said.」
+private const(char)[] storeSaid(const(char)* what, sqlite3* db, int code) {
+    import core.stdc.stdio : snprintf;
+    __gshared char[512] line = void;
+    auto n = snprintf(line.ptr, line.length, "ground's store %s: %s (%d)", what, db !is null ? sqlite3_errmsg(db) : sqlite3_errstr(code), code);
+    return line[0 .. n < 0 ? 0 : n < line.length ? n : line.length - 1];
+}
+
 // Whether the store already holds this item. A store that is not there or will
 // not open answers "seen", because writing into it is not possible either.
 //
@@ -415,31 +429,36 @@ bool newsSeen(const(char)[] home, const(char)[] id, out const(char)[] unread) {
     auto n = newsIdInto(id, rowId[]);
 
     sqlite3* db;
-    if (openGround(&path[0], db) != SQLITE_OK) { unread = "ground's store did not open"; return true; }
+    auto opened = openGround(&path[0], db);
+    if (opened != SQLITE_OK) { unread = storeSaid("did not open", null, opened); return true; }
 
     sqlite3_stmt* stmt;
-    if (sqlite3_prepare_v2(db, NEWS_SEEN_SQL.ptr, cast(int) NEWS_SEEN_SQL.length, &stmt, null) != SQLITE_OK) {
+    auto prepared = sqlite3_prepare_v2(db, NEWS_SEEN_SQL.ptr, cast(int) NEWS_SEEN_SQL.length, &stmt, null);
+    if (prepared != SQLITE_OK) {
+        unread = storeSaid("did not take the question", db, prepared);
         sqlite3_close(db);
-        unread = "ground's store did not take the question";
         return true;
     }
     sqlite3_bind_text(stmt, 1, rowId.ptr, cast(int) n, cast(void*) -1);
-    auto seen = sqlite3_step(stmt) == SQLITE_ROW;
+    auto step = sqlite3_step(stmt);
+    // 「[Opus 5.6] Neither a row nor the end of them: it was not read, which is not that it is not there.」
+    if (step != SQLITE_ROW && step != SQLITE_DONE) unread = storeSaid("did not answer", db, step);
     sqlite3_finalize(stmt);
     sqlite3_close(db);
-    return seen;
+    return step != SQLITE_DONE;
 }
 
 // Writes the item down. True when the row is in the store, whether this call
 // put it there or an earlier poll did.
+// 「[Opus 5.6] `why` is why it is not, in SQLite's words where it is SQLite that refused.」
 bool leaveNews(const(char)[] home, const(char)[] id, const(char)[] session,
-               const(char)[] repo, const(char)[] detail) {
+               const(char)[] repo, const(char)[] detail, out const(char)[] why) {
     import core.stdc.stdio : fopen, fclose;
 
     __gshared char[512] path = void;
-    if (dbPathInto(home, path[]) == 0) return false;
+    if (dbPathInto(home, path[]) == 0) { why = "ground's store has no place under this home"; return false; }
     auto probe = fopen(&path[0], "rb");
-    if (probe is null) return false;
+    if (probe is null) { why = "ground's store is not there"; return false; }
     fclose(probe);
 
     __gshared char[256] rowId = void;
@@ -450,13 +469,16 @@ bool leaveNews(const(char)[] home, const(char)[] id, const(char)[] session,
     // Escaped, a byte is at most two.
     __gshared char[NEWS_BYTES * 2 + 32] attrs = void;
     auto a = newsAttrsInto(detail, attrs[]);
-    if (a == 0) return false;
+    if (a == 0) { why = "it is longer than ground's store is given"; return false; }
 
     sqlite3* db;
-    if (openGround(&path[0], db) != SQLITE_OK) return false;
+    auto opened = openGround(&path[0], db);
+    if (opened != SQLITE_OK) { why = storeSaid("did not open", null, opened); return false; }
 
     sqlite3_stmt* stmt;
-    if (sqlite3_prepare_v2(db, NEWS_SQL.ptr, cast(int) NEWS_SQL.length, &stmt, null) != SQLITE_OK) {
+    auto prepared = sqlite3_prepare_v2(db, NEWS_SQL.ptr, cast(int) NEWS_SQL.length, &stmt, null);
+    if (prepared != SQLITE_OK) {
+        why = storeSaid("did not take it", db, prepared);
         sqlite3_close(db);
         return false;
     }
@@ -465,6 +487,7 @@ bool leaveNews(const(char)[] home, const(char)[] id, const(char)[] session,
     sqlite3_bind_text(stmt, 3, ctx.ptr, cast(int) ctxLen, cast(void*) -1);
     sqlite3_bind_text(stmt, 4, attrs.ptr, cast(int) a, cast(void*) -1);
     auto rc = sqlite3_step(stmt);
+    if (rc != SQLITE_DONE) why = storeSaid("did not take it", db, rc);
     sqlite3_finalize(stmt);
     sqlite3_close(db);
     return rc == SQLITE_DONE;

@@ -14,7 +14,8 @@ import said : said;
 extern (C) nothrow @nogc {
     private alias Signs = int function(const(char)* nonce, ubyte* signature);
     private int carry_from(const(char)* at, const(char)* as, Signs by);
-    private int carry_wants(const(char)* keys);
+    private int carry_wants(const(char)* keys, int* unpulled);
+    private int carry_heard(char* out_, size_t size);
     private void* carry_next(const(char)** says, int* length);
     private void carry_done(void* message, int landed, const(char)* what, char* why, size_t size);
     private void carry_why(char* out_, size_t size);
@@ -83,9 +84,26 @@ Told toldOf(const(char)[] whole) {
     }
     t.id = text("id");
     t.did = text("did");
-    t.until = text("until");
     if (t.id.length == 0 || t.did.length == 0) { t.why = "it names no id and no agent"; return t; }
+    import sql : NEWS_ID_BYTES;
+    if (t.id.length > NEWS_ID_BYTES) { t.why = "its id is longer than ground's store is given"; return t; }
+    // "make it so the system cannot lie"
+    // 「[Opus 5.6] A time that is there and is none is not taken for one that says none.」
+    if (auto one = "until" in v.objectNoRef) {
+        t.until = text("until");
+        if (!aTime(t.until)) { t.why = "its time on the row does not read: " ~ (t.until.length ? t.until : one.toString()); return t; }
+    }
+    // 「[Opus 5.6] laye says both of each message (laye-said, collected.rs, detail). Without them its session」
+    // 「[Opus 5.6] would be shown that there is news, and not which, and laye would have its receipt.」
+    foreach (key; ["name", "note"]) {
+        auto one = key in v.objectNoRef;
+        if (one is null || one.type != JSONType.string) {
+            t.why = "what it says does not read: its " ~ key ~ " is " ~ (one is null ? "not there" : one.toString());
+            return t;
+        }
+    }
     auto name = text("name"), note = text("note");
+    if (name.length == 0 && note.length == 0) { t.why = "what it says is empty"; return t; }
     t.detail = (name.length ? name : "news") ~ (note.length ? ": " ~ note : "");
     return t;
 }
@@ -93,12 +111,21 @@ Told toldOf(const(char)[] whole) {
 // 「[Opus 5.6] How long a time is as laye writes one: 2026-12-25T11:22:25Z.」
 enum STAMP = 20;
 
-// 「[Opus 5.6] Whether `until` is past. One that says none is not.」
+bool aTime(string at) {
+    import std.datetime.systime : SysTime;
+    if (at.length != STAMP || at[$ - 1] != 'Z') return false;
+    try SysTime.fromISOExtString(at);
+    catch (Exception e) return false;
+    return true;
+}
+
+// 「[Opus 5.6] Whether `until` is past. One that says none is not. The second it ends in is past: laye has it」
+// 「[Opus 5.6] wait for its person again from that second (laye-said, collected.rs, waits_again).」
 bool over(string until) {
     import std.datetime.systime : Clock;
     import std.datetime.timezone : UTC;
     if (until.length != STAMP) return false;
-    return Clock.currTime(UTC()).toISOExtString()[0 .. 19] > until[0 .. 19];
+    return Clock.currTime(UTC()).toISOExtString()[0 .. 19] >= until[0 .. 19];
 }
 
 // 「[Fable 5.2] Puts what one message says where its session reads it. True when it is there, or was.」
@@ -106,7 +133,8 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     import camefrom : runs, sessionOf;
     import sql : leaveNews, newsSeen, NEWS_BYTES;
     char[128] buf = void;
-    auto session = buf[0 .. sessionOf(home, t.did, buf[])];
+    string unfound, unknown;
+    auto session = buf[0 .. sessionOf(home, t.did, buf[], unfound)];
     // 「[Opus 5.6] What landed is said to have, also once its session ended: a laye that restarted before etcd」
     // 「[Opus 5.6] had the answer asks again, and its person is not asked about what was read.」
     const(char)[] unread;
@@ -116,14 +144,20 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     }
     // 「[Opus 5.6] Its time on the row is over: laye has it wait for its person again, who can let it go under」
     // 「[Opus 5.6] another id. What was asked of a machine that slept comes to it once it is awake.」
-    if (t.until.length != 0 && t.until.length != STAMP) { why = "its time on the row does not read: " ~ t.until; return false; }
     if (over(t.until)) { why = "its time on the row was over at " ~ t.until; return false; }
     // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     // 「[Fable 5.2] One that ended as it came is not handed it at its next start, with nobody asked.」
-    if (session.length == 0 || !runs(home, session)) { why = "the session it is for does not run here any more"; return false; }
+    // 「[Opus 5.6] What could not be read is not that it does not run.」
+    if (session.length == 0 || !runs(home, session, unknown)) {
+        auto unsure = session.length == 0 ? unfound : unknown;
+        why = unsure.length ? "whether the session it is for runs here is not known: " ~ unsure
+            : "the session it is for does not run here any more";
+        return false;
+    }
     auto detail = t.detail.length <= NEWS_BYTES ? t.detail
         : "this message is longer than mycelia keeps, and is whole at /am/statusline/" ~ t.id;
-    if (!leaveNews(home, t.id, session, null, detail)) { why = "ground's store did not take it"; return false; }
+    const(char)[] untaken;
+    if (!leaveNews(home, t.id, session, null, detail, untaken)) { why = untaken.idup; return false; }
     said("mycelia: %.*s is with %.*s\n", cast(int) t.id.length, t.id.ptr, cast(int) session.length, session.ptr);
     return true;
 }
@@ -131,7 +165,9 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
 private __gshared {
     import dq.sign : Key;
     Key key_;
-    string home_, asked_, saidWhy_, by_;
+    string home_, asked_, saidWhy_, by_, saidUnread_;
+    // 「[Opus 5.6] What was heard from NATS beside what is asked of it: the same over and over is said once.」
+    bool[string] heard_;
     // 「[Opus 5.6] Why each message that did not land did not, as it was said: laye asks for it every five seconds.」
     string[string] saidNot_;
     bool going_;
@@ -182,10 +218,18 @@ void pass() {
     import camefrom : runningHere;
     import std.string : toStringz;
     if (!going_) return;
-    auto wanted = wantedOf(runningHere(home_));
+    string unread;
+    auto wanted = wantedOf(runningHere(home_, unread));
+    if (unread != saidUnread_) {
+        saidUnread_ = unread;
+        if (unread.length) said("mycelia: not every session that runs here is known: %.*s\n", cast(int) unread.length, unread.ptr);
+        else said("mycelia: every session that runs here is known again\n");
+    }
     if (wanted != asked_) {
-        auto over = carry_wants(wanted.toStringz);
-        if (over) said("mycelia: %d sessions more run here than NATS is asked for\n", over);
+        int unpulled;
+        auto over = carry_wants(wanted.toStringz, &unpulled);
+        if (over) said("mycelia: %d sessions more run here than mycelia listens for: laye is told that nobody does\n", over);
+        if (unpulled) said("mycelia: %d sessions here are answered for when laye asks, and not asked for on the stream\n", unpulled);
         asked_ = wanted;
     }
     import core.stdc.string : strlen;
@@ -196,16 +240,27 @@ void pass() {
         auto t = toldOf(says[0 .. length]);
         string why = t.why;
         bool there = why.length == 0 && landed(home_, t, why);
+        // 「[Opus 5.6] An empty reason is what laye takes for a receipt (answerOf).」
+        if (!there && why.length == 0) why = "it did not land, and nothing said why";
         if (there) saidNot_.remove(t.id);
         else if (t.id.length == 0 || saidNot_.get(t.id, null) != why) {
             said("mycelia: %.*s for %.*s is not handed on: %.*s\n", cast(int) t.id.length, t.id.ptr,
                 cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
+            // 「[Opus 5.6] What laye asks for no more is never seen to land: past this many each is said once more.」
+            if (saidNot_.length >= 1024) saidNot_.clear();
             saidNot_[t.id] = why;
         }
         carry_done(message, there, answerOf(t.id, there ? null : why, by_).toStringz, buf.ptr, buf.length);
         auto untold = buf[0 .. strlen(buf.ptr)];
         if (untold.length) said("mycelia: NATS was not told what became of %.*s: %.*s\n", cast(int) t.id.length, t.id.ptr,
             cast(int) untold.length, untold.ptr);
+    }
+    while (carry_heard(buf.ptr, buf.length)) {
+        auto heard = buf[0 .. strlen(buf.ptr)];
+        if (heard in heard_) continue;
+        if (heard_.length >= 1024) heard_.clear();
+        heard_[heard.idup] = true;
+        said("mycelia: %.*s\n", cast(int) heard.length, heard.ptr);
     }
     carry_why(buf.ptr, buf.length);
     auto now = buf[0 .. strlen(buf.ptr)];

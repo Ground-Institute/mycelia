@@ -25,11 +25,13 @@
 #define STREAM "SAID"
 // 「[Opus 5.6] Not under `said.`, where the stream itself answers what is asked.」
 #define HANDED "handed."
-// 「[Opus 5.6] A test's are fewer (Makefile, carry_watched.o).」
+// 「[Opus 5.6] For so many the stream is asked: each is something NATS keeps, and beats for. A test's are fewer」
+// 「[Opus 5.6] (Makefile, carry_watched.o).」
 #ifndef MOST_AGENTS
 #define MOST_AGENTS 64
 #endif
-// 「[Opus 5.6] Those that run, and those that ended in the last day.」
+// 「[Opus 5.6] For so many mycelia listens: those that run, and those that ended in the last day. Listening is」
+// 「[Opus 5.6] nothing that NATS keeps.」
 #ifndef MOST_HEARD
 #define MOST_HEARD 256
 #endif
@@ -59,6 +61,15 @@ typedef struct {
     time_t since;
     bool ended;
     bool wanted;
+    // 「[Opus 5.6] The stream is asked for it.」
+    bool pulled;
+    // 「[Opus 5.6] NATS said that it does not let mycelia hear what is asked under its key. NATS says so beside」
+    // 「[Opus 5.6] the asking, and nats.c takes it for heard all the same (conn.c, _processPermissionViolation).」
+    bool barred;
+    // 「[Opus 5.6] Seconds until it is tried again, and how many it has been heard since without a word against」
+    // 「[Opus 5.6] it. `doubted` until those are enough.」
+    int rests, sure;
+    bool doubted;
     // 「[Fable 5.2] How many seconds it has been asked for without a word against it.」
     int well;
 } Agent;
@@ -69,7 +80,14 @@ static char url[256], nkey[KEY_BYTES], why[1280];
 // 「[Opus 5.6] stood for CALM seconds, so that a link that is closed over and over is one thing said, once.」
 static char closed_[640];
 #define CALM 10
-static char wanted[MOST_AGENTS][KEY_BYTES];
+// 「[Opus 5.6] What happened once, which `why` does not hold: that is how it stands, and is gone when it stands」
+// 「[Opus 5.6] well. mycelia's loop takes these and says them (carry_heard).」
+#define MOST_EVENTS 16
+static char events[MOST_EVENTS][640];
+static int happened, unsaid;
+static char barred_[512];
+#define BARRED_RESTS 10
+static char wanted[MOST_HEARD][KEY_BYTES];
 static int wants;
 static natsMsg *waiting[MOST_WAITING];
 static int waits;
@@ -84,6 +102,33 @@ static Agent agents[MOST_HEARD];
 static void say(const char *what, const char *of, const char *said) {
     pthread_mutex_lock(&held);
     snprintf(why, sizeof why, "%s%s%s%s%s", what, of[0] ? " " : "", of, said[0] ? ": " : "", said);
+    pthread_mutex_unlock(&held);
+}
+
+static void once(const char *what, const char *of, const char *said) {
+    pthread_mutex_lock(&held);
+    if (happened < MOST_EVENTS)
+        snprintf(events[happened++], sizeof events[0], "%s%s%s%s%s", what, of[0] ? " " : "", of, said[0] ? ": " : "", said);
+    else unsaid++;
+    pthread_mutex_unlock(&held);
+}
+
+// 「[Opus 5.6] What NATS or its client says beside what was asked. Without this nats.c writes it to stderr by」
+// 「[Opus 5.6] itself, and nothing here knows of it.」
+static void spoke(natsConnection *c, natsSubscription *s, natsStatus st, void *none) {
+    (void) c; (void) s; (void) none;
+    const char *words = nats_GetLastError(NULL);
+    if (words == NULL || !words[0]) words = natsStatus_GetText(st);
+    once("NATS says", "", words);
+    if (st != NATS_NOT_PERMITTED) return;
+    pthread_mutex_lock(&held);
+    for (int i = 0; i < MOST_HEARD; i++) {
+        char under[KEY_BYTES + sizeof HANDED + 2];
+        snprintf(under, sizeof under, "\"" HANDED "%s\"", agents[i].key);
+        if (!agents[i].key[0] || strstr(words, under) == NULL) continue;
+        agents[i].barred = true;
+        snprintf(barred_, sizeof barred_, "%s", words);
+    }
     pthread_mutex_unlock(&held);
 }
 
@@ -107,10 +152,10 @@ static bool handed(natsMsg *m) {
 
 static void answers(natsConnection *c, natsMsg *m, const char *what) {
     const char *to = natsMsg_GetReply(m);
-    if (c == NULL || to == NULL) return;
-    natsStatus s = natsConnection_PublishString(c, to, what);
+    natsStatus s = to == NULL ? NATS_ILLEGAL_STATE : natsConnection_PublishString(c, to, what);
     // 「[Opus 5.6] laye heard nothing, says so, and asks again.」
-    if (s != NATS_OK) say("laye was not answered on", to, natsStatus_GetText(s));
+    if (to == NULL) once("what was asked says nowhere to answer", natsMsg_GetSubject(m), what);
+    else if (s != NATS_OK) once("laye was not told", what, natsStatus_GetText(s));
 }
 
 static void came(natsConnection *c, natsSubscription *s, natsMsg *m, void *none) {
@@ -160,7 +205,7 @@ static void drop(Agent *a, bool gone) {
     a->sub = NULL;
     a->ended = false;
     a->well = 0;
-    if (gone) { a->key[0] = 0; a->since = 0; }
+    if (gone) { a->key[0] = 0; a->since = 0; a->barred = a->doubted = a->pulled = false; a->rests = a->sure = 0; }
     pthread_mutex_unlock(&held);
 }
 
@@ -179,18 +224,42 @@ static natsStatus made(jsCtx *js, Agent *a, const jsConsumerConfig *as, jsErrCod
     return js_AddConsumer(NULL, js, STREAM, &c, NULL, code);
 }
 
+// 「[Opus 5.6] Whether what is asked under its key is heard. One that NATS barred is tried again after a while,」
+// 「[Opus 5.6] and stays said to be barred until it was heard for five seconds without a word against it.」
 static bool listens(natsConnection *c, Agent *a) {
-    if (a->asks != NULL) return true;
-    char under[KEY_BYTES + sizeof HANDED];
-    snprintf(under, sizeof under, HANDED "%s", a->key);
-    natsStatus s = natsConnection_Subscribe(&a->asks, c, under, came, NULL);
-    if (s == NATS_OK) return true;
-    a->asks = NULL;
-    say("what is asked of an agent here is not heard", a->key, natsStatus_GetText(s));
+    pthread_mutex_lock(&held);
+    bool barred = a->barred;
+    a->barred = false;
+    pthread_mutex_unlock(&held);
+    if (barred) {
+        natsSubscription_Destroy(a->asks);
+        a->asks = NULL;
+        a->rests = BARRED_RESTS;
+        a->doubted = true;
+    }
+    if (a->asks == NULL && a->rests > 0) a->rests--;
+    else if (a->asks == NULL) {
+        char under[KEY_BYTES + sizeof HANDED];
+        snprintf(under, sizeof under, HANDED "%s", a->key);
+        natsStatus s = natsConnection_Subscribe(&a->asks, c, under, came, NULL);
+        if (s != NATS_OK) {
+            a->asks = NULL;
+            say("what is asked of an agent here is not heard", a->key, natsStatus_GetText(s));
+            return false;
+        }
+        a->sure = 0;
+    } else if (a->doubted && ++a->sure >= 5) a->doubted = false;
+    if (!a->doubted) return true;
+    char words[sizeof barred_];
+    pthread_mutex_lock(&held);
+    memcpy(words, barred_, sizeof words);
+    pthread_mutex_unlock(&held);
+    say("what is asked of an agent here is not heard", a->key, words);
     return false;
 }
 
-static void take(jsCtx *js, Agent *a) {
+// 「[Opus 5.6] NATS_OK also where there is no stream yet, which is nothing against it.」
+static natsStatus take(jsCtx *js, Agent *a) {
     char under[KEY_BYTES + 8];
     snprintf(under, sizeof under, "said.%s", a->key);
     jsOptions o;
@@ -222,7 +291,7 @@ static void take(jsCtx *js, Agent *a) {
     // 「[Opus 5.6] was received that it was not.」
     so.Config.InactiveThreshold = 24 * 3600 * SECOND;
     natsStatus s = js_PullSubscribeAsync(&a->sub, js, under, NULL, came, NULL, &o, &so, &code);
-    if (s == NATS_OK) return;
+    if (s == NATS_OK) return s;
     char reason[1024];
     refused(reason, sizeof reason, s, code);
     // 「[Opus 5.6] NATS has none, or nats.c itself refused, and not NATS: what is there differs from `so.Config`.」
@@ -234,14 +303,15 @@ static void take(jsCtx *js, Agent *a) {
             if (n < sizeof reason) refused(reason + n, sizeof reason - n, s, code);
         } else {
             s = js_PullSubscribeAsync(&a->sub, js, under, NULL, came, NULL, &o, &so, &code);
-            if (s == NATS_OK) return;
+            if (s == NATS_OK) return s;
             refused(reason, sizeof reason, s, code);
         }
     }
     a->sub = NULL;
     // 「[Fable 5.2] Nothing was ever said to an agent: laye makes the stream at the first release.」
-    if (code == JSStreamNotFoundErr) say("", "", "");
-    else say("what is said to agents here is not asked for", a->key, reason);
+    if (code == JSStreamNotFoundErr) return NATS_OK;
+    say("what is said to agents here is not asked for", a->key, reason);
+    return s;
 }
 
 static natsConnection *dialed(void) {
@@ -253,6 +323,7 @@ static natsConnection *dialed(void) {
     if (s == NATS_OK) s = natsOptions_SetNKey(o, nkey, signature, NULL);
     if (s == NATS_OK) s = natsOptions_SetMaxReconnect(o, -1);
     if (s == NATS_OK) s = natsOptions_SetTimeout(o, 2000);
+    if (s == NATS_OK) s = natsOptions_SetErrorHandler(o, spoke, NULL);
     // 「[Opus 5.6] nats.c sets no end to a write, and holds the link's lock while it writes: its own pings, which」
     // 「[Opus 5.6] would find that NATS takes nothing, wait for that lock too (conn.c, _processPingTimer). After」
     // 「[Opus 5.6] this long it shuts the link and dials again (comsock.c, natsSock_WriteFully).」
@@ -275,7 +346,8 @@ static void *works(void *none) {
     (void) none;
     natsConnection *c = NULL;
     jsCtx *js = NULL;
-    int calm = 0;
+    int calm = 0, from = 0;
+    static char now[MOST_HEARD][KEY_BYTES];
     for (;; sleep(1)) {
         if (c == NULL && (c = dialed()) == NULL) { sleep(4); continue; }
         // 「[Opus 5.6] nats.c dials again by itself, but not after an error it does not know, nor after a sign-in」
@@ -294,6 +366,7 @@ static void *works(void *none) {
             for (int i = 0; i < MOST_HEARD; i++) {
                 natsSubscription_Destroy(agents[i].asks);
                 agents[i].asks = NULL;
+                agents[i].rests = 0;
                 drop(&agents[i], false);
             }
             jsCtx_Destroy(js);
@@ -317,7 +390,6 @@ static void *works(void *none) {
             closed_[0] = 0;
             pthread_mutex_unlock(&held);
         }
-        char now[MOST_AGENTS][KEY_BYTES];
         pthread_mutex_lock(&held);
         int n = wants;
         memcpy(now, wanted, sizeof now);
@@ -332,27 +404,49 @@ static void *works(void *none) {
                 else if (one->since && (oldest == NULL || one->since < oldest->since)) oldest = one;
             }
             // 「[Opus 5.6] One that runs goes before the one that ended longest ago.」
-            if (a == NULL && free_ == NULL && oldest != NULL) { drop(oldest, true); free_ = oldest; }
-            if (a == NULL && free_ != NULL) { a = free_; snprintf(a->key, sizeof a->key, "%s", now[w]); }
+            if (a == NULL && free_ == NULL && oldest != NULL) {
+                once("a session that ended is not answered for any more, before its day is over: others run in its place", oldest->key, "");
+                drop(oldest, true);
+                free_ = oldest;
+            }
+            if (a == NULL && free_ != NULL) {
+                a = free_;
+                pthread_mutex_lock(&held);
+                snprintf(a->key, sizeof a->key, "%s", now[w]);
+                pthread_mutex_unlock(&held);
+            }
             if (a != NULL) { a->wanted = true; a->since = 0; }
         }
         bool all = true;
+        int pulls = 0;
         for (int i = 0; i < MOST_HEARD; i++) {
             Agent *a = &agents[i];
             if (!a->key[0]) continue;
+            if (!a->wanted) {
+                a->pulled = false;
+                if (a->since == 0) { drop(a, false); a->since = time(NULL); }
+                else if (time(NULL) - a->since >= ENDED_HEARD) { drop(a, true); continue; }
+            }
+            if (a->pulled) pulls++;
+            if (!listens(c, a)) all = false;
+        }
+        // 「[Opus 5.6] After all are listened for: the stream can keep each of these waiting for seconds. One that」
+        // 「[Opus 5.6] it did not answer ends the round, and the next begins after it, with who runs by then.」
+        for (int k = 0, start = from; k < MOST_HEARD; k++) {
+            int i = (start + k) % MOST_HEARD;
+            Agent *a = &agents[i];
+            if (!a->key[0] || !a->wanted) continue;
+            if (!a->pulled && pulls < MOST_AGENTS) { a->pulled = true; pulls++; }
+            if (!a->pulled) continue;
             pthread_mutex_lock(&held);
             bool over = a->ended;
             pthread_mutex_unlock(&held);
-            if (!a->wanted) {
-                if (a->since == 0) { drop(a, false); a->since = time(NULL); }
-                else if (time(NULL) - a->since >= ENDED_HEARD) { drop(a, true); continue; }
-                if (!listens(c, a)) all = false;
-                continue;
-            }
-            if (!listens(c, a)) all = false;
             if (over) drop(a, false);
-            if (a->sub == NULL) take(js, a);
-            else if (a->well < 5) a->well++;
+            if (a->sub == NULL) {
+                natsStatus s = take(js, a);
+                if (s != NATS_OK) all = false;
+                if (s == NATS_TIMEOUT) { from = (i + 1) % MOST_HEARD; break; }
+            } else if (a->well < 5) a->well++;
             if (a->sub != NULL && a->well < 5) all = false;
         }
         if (all) say("", "", "");
@@ -372,20 +466,22 @@ int carry_from(const char *at, const char *as, signs by) {
 }
 
 // 「[Fable 5.2] The agents that run here, each by its key: `z6Mk…\n` for each. How many it has no room for.」
-int carry_wants(const char *keys) {
+// 「[Opus 5.6] In `unpulled`, how many of the others the stream is not asked for.」
+int carry_wants(const char *keys, int *unpulled) {
     int over = 0;
     pthread_mutex_lock(&held);
     wants = 0;
     while (*keys) {
         size_t n = strcspn(keys, "\n");
         if (n > 0 && n < KEY_BYTES) {
-            if (wants < MOST_AGENTS) {
+            if (wants < MOST_HEARD) {
                 memcpy(wanted[wants], keys, n);
                 wanted[wants++][n] = 0;
             } else over++;
         }
         keys += n + (keys[n] != 0);
     }
+    *unpulled = wants > MOST_AGENTS ? wants - MOST_AGENTS : 0;
     pthread_mutex_unlock(&held);
     return over;
 }
@@ -428,4 +524,20 @@ void carry_why(char *out, size_t size) {
     pthread_mutex_lock(&held);
     snprintf(out, size, "%s%s%s", closed_, closed_[0] && why[0] ? "; " : "", why);
     pthread_mutex_unlock(&held);
+}
+
+// 「[Opus 5.6] The next thing that happened once and is not said yet. 0 when there is none.」
+int carry_heard(char *out, size_t size) {
+    pthread_mutex_lock(&held);
+    int one = happened > 0;
+    if (one) {
+        snprintf(out, size, "%s", events[0]);
+        memmove(events, events + 1, (size_t) --happened * sizeof events[0]);
+    } else if (unsaid > 0) {
+        snprintf(out, size, "%d things more happened than mycelia has room to say", unsaid);
+        unsaid = 0;
+        one = 1;
+    }
+    pthread_mutex_unlock(&held);
+    return one;
 }
