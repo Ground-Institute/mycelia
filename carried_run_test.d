@@ -41,7 +41,7 @@ void main() {
     import sacred_error : SacredError;
     import signed : keptKey, putDID;
     import std.conv : to;
-    import std.file : mkdirRecurse, rmdirRecurse, tempDir, write, remove, setAttributes;
+    import std.file : copy, mkdirRecurse, rmdirRecurse, tempDir, write, remove, setAttributes;
     import std.process : environment, kill, spawnProcess, thisProcessID, wait;
     import std.socket : InternetAddress, TcpSocket;
     import std.stdio : File;
@@ -84,13 +84,14 @@ void main() {
     sqlite3* db;
     assert(sqlite3_open(store.toStringz, &db) == SQLITE_OK);
     assert(sqlite3_exec(db, "CREATE TABLE attestations (id TEXT PRIMARY KEY, subjects TEXT, predicates TEXT, contexts TEXT, actors TEXT, timestamp TEXT, source TEXT, attributes TEXT)", null, null, null) == SQLITE_OK);
-    string kept(string id) {
+    string keptIn(sqlite3* db, string id) {
         sqlite3_stmt* s;
         assert(sqlite3_prepare_v2(db, "SELECT contexts || ' ' || attributes FROM attestations WHERE id = 'immediate:news:' || ?1", -1, &s, null) == SQLITE_OK);
         scope (exit) sqlite3_finalize(s);
         sqlite3_bind_text(s, 1, id.toStringz, -1, SQLITE_TRANSIENT);
         return sqlite3_step(s) == SQLITE_ROW ? sqlite3_column_text(s, 0).fromStringz.idup : null;
     }
+    string kept(string id) { return keptIn(db, id); }
 
     SacredError why;
     assert(readKey((home ~ "/.qntx/key").toStringz, laye, why));
@@ -106,6 +107,15 @@ void main() {
             ~ "authorization { users: [ { nkey: " ~ key ~ " } ] }\n" ~ more);
     }
     takes(nkeyOf(laye.public_));
+
+    // "so it should use NATS"
+    // 「[Opus 5.6] A mycelia that is the machine's serves the home named to it (homes.d), and one that is not there.」
+    auto other = home ~ "/other", theirs = other ~ "/.local/share/ground/ground.db";
+    foreach (d; ["/.qntx/sessions/ee", "/.claude/sessions", "/.local/share/ground"]) mkdirRecurse(other ~ d);
+    secret(other ~ "/.qntx/sessions/ee/key", "5");
+    write(other ~ "/.claude/sessions/ee.json", `{"sessionId":"ee","pid":` ~ thisProcessID.to!string ~ `}`);
+    copy(store, theirs);
+    environment["MYCELIA_HOMES"] = home ~ "/gone:" ~ other;
 
     // 「[Fable 5.2] It begins with NATS off, and takes what comes once it is on.」
     carriedFrom(home);
@@ -142,6 +152,15 @@ void main() {
 
     starts("bb");
     until(() => kept("lb") !is null, "what waited never came to the session that started");
+    until(() => holds() == 0, "what came is still on NATS");
+
+    // 「[Opus 5.6] To a session of the other home: in that home's store, and not in mycelia's own.」
+    sqlite3* there;
+    assert(sqlite3_open(theirs.toStringz, &there) == SQLITE_OK);
+    scope (exit) sqlite3_close(there);
+    assert(say("lz", didOf(other ~ "/.qntx/sessions/ee/key")) >= 1);
+    until(() => keptIn(there, "lz") !is null, "what was said to a session of a named home never came");
+    assert(keptIn(there, "lz").canFind("ee") && kept("lz") is null && keptIn(there, "la") is null, "it is in the wrong home's store");
     until(() => holds() == 0, "what came is still on NATS");
 
     // "we need to move on to completely using NATS"
