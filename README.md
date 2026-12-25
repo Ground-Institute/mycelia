@@ -154,7 +154,7 @@ project {
 
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
-「[Fable 5.2] ""Sky down for N minutes""」
+""Sky down for N minutes""
 "where N is more than 40"
 "so Mycelia is the trigger"
 
@@ -169,7 +169,7 @@ project {
 "yeah, wrongly owned"
 
 "a live activity starts"
-「[Fable 5.2] "and the first ask is "T Sky down, start RCA ritual?""」
+"and the first ask is "T Sky down, start RCA ritual?""
 "like, maybe Mycelia owns the Starting and Stopping of it"
 "Right, and the way ramen communicates is using sound, its local, so, i say you do hear the Bad Bell when the 40min mark starts,"
 "and another slightly less Bad Bell sound on Approval and a worse Bad Bell on reject"
