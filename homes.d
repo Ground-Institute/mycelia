@@ -22,9 +22,6 @@ struct Home {
     bool own;
 }
 
-// 「[Opus 5.6] A home that did not read is told apart from a session that runs nowhere.」
-enum Found { runs, nowhere, unread }
-
 Home[] homesOf(string own, string named, out string[] refused) {
     import std.algorithm : canFind, splitter;
     auto all = [Home(own, true)];
@@ -38,7 +35,6 @@ Home[] homesOf(string own, string named, out string[] refused) {
 
 private __gshared {
     Home[] served_;
-    string[string] saidOf_;
 }
 
 // 「[Opus 5.6] The homes this mycelia serves, read from its environment once.」
@@ -47,7 +43,7 @@ Home[] served(string own) {
     if (served_.length) return served_;
     string[] refused;
     served_ = homesOf(own, environment.get("MYCELIA_HOMES", ""), refused);
-    foreach (r; refused) tell(r, "MYCELIA_HOMES names each home by its whole path");
+    foreach (r; refused) said("mycelia: no session of %.*s is served: MYCELIA_HOMES names each home by its whole path\n", cast(int) r.length, r.ptr);
     foreach (h; served_[1 .. $]) said("mycelia: the sessions of %.*s are served here too\n", cast(int) h.at.length, h.at.ptr);
     return served_;
 }
@@ -87,6 +83,12 @@ string asIn(const Home h, scope void delegate() does) {
     return null;
 }
 
+// 「[Opus 5.6] Those a session can be of: mycelia's own is none where others are named and it holds none.」
+const(Home)[] holding(const Home[] homes) {
+    import std.file : exists;
+    return homes.length > 1 && !(homes[0].at ~ "/.qntx/sessions").exists ? homes[1 .. $] : homes;
+}
+
 private string shut(string at) {
     import core.stdc.errno : errno;
     import core.stdc.string : strerror;
@@ -96,66 +98,40 @@ private string shut(string at) {
     return at ~ ": " ~ strerror(errno).fromStringz.idup;
 }
 
-// 「[Opus 5.6] Why the sessions of a home do not read, else null. Mycelia's own may hold none.」
-string unreadOf(const Home h) {
-    if (h.own) return null;
-    string why;
-    auto not = asIn(h, {
-        why = shut(h.at ~ "/.qntx/sessions");
-        if (why.length == 0) why = shut(h.at ~ "/.claude/sessions");
-    });
-    return not.length ? not : why;
+// 「[Opus 5.6] Asks this of each home, as its owner. `unread` is the first thing that did not read, and hides」
+// 「[Opus 5.6] nothing of another home. A home that is named and is not there is one that does not read.」
+private void each(const Home[] homes, ref string unread, scope string delegate(string at) asks) {
+    foreach (h; homes) {
+        string why;
+        auto not = asIn(h, {
+            if (!h.own) why = shut(h.at ~ "/.qntx/sessions");
+            if (!h.own && why.length == 0) why = shut(h.at ~ "/.claude/sessions");
+            if (why.length == 0) why = asks(h.at);
+        });
+        if (unread.length == 0) unread = not.length ? not : why;
+    }
 }
 
 // 「[Opus 5.6] The sessions that run in any of these homes, by the key each has.」
-string[] runHere(const Home[] homes) {
+string[] runHere(const Home[] homes, out string unread) {
     import camefrom : runningHere;
     string[] dids;
-    foreach (h; homes) {
-        auto why = unreadOf(h);
-        tell(h.at, why);
-        if (why.length) continue;
-        asIn(h, { dids ~= runningHere(h.at); });
-    }
+    homes.each(unread, (at) { string why; dids ~= runningHere(at, why); return why; });
     return dids;
 }
 
-// 「[Opus 5.6] The home the session with this key runs in.」
-Found homeOf(const Home[] homes, string did, out Home at, out string why) {
-    import camefrom : runs, sessionOf;
-    foreach (h; homes) {
-        auto unread = unreadOf(h);
-        if (unread.length) { if (why.length == 0) why = unread; continue; }
-        bool here;
-        asIn(h, {
-            char[128] buf = void;
-            auto session = buf[0 .. sessionOf(h.at, did, buf[])];
-            here = session.length > 0 && runs(h.at, session);
-        });
-        if (here) { at = h; why = null; return Found.runs; }
-    }
-    return why.length ? Found.unread : Found.nowhere;
-}
-
-// 「[Opus 5.6] Said as it turns: once that a home does not read, and once that it does again.」
-private void tell(string home, string why) {
-    import sacred_error : SacredError, Severity, What;
-    import signed : here, putError;
-    import zbuf : ZBuf;
-    if (saidOf_.get(home, null) == why) return;
-    saidOf_[home] = why;
-    if (why.length == 0) {
-        said("mycelia: the sessions of %.*s are read again\n", cast(int) home.length, home.ptr);
-        return;
-    }
-    What what;
-    what.severity = Severity.error;
-    what.context.surface = "mycelia";
-    what.title = "the sessions of " ~ home ~ " are not served";
-    what.why = why;
-    auto error = here.make(what);
-    scope (exit) error.release();
-    ZBuf line;
-    putError(line, error);
-    said("%.*s\n", cast(int) line.slice().length, line.slice().ptr);
+// 「[Opus 5.6] The sessions something was put down for in the last day, by the key each has. `unkept` is a key」
+// 「[Opus 5.6] that did not read, where the store did.」
+string[] endedHere(const Home[] homes, out string unread, out string unkept) {
+    import camefrom : keysOf;
+    import sql : newsFor;
+    string[] dids;
+    homes.each(unread, (at) {
+        const(char)[] why;
+        auto sessions = newsFor(at, why);
+        if (why.length) return why.idup;
+        dids ~= keysOf(at, sessions, unkept);
+        return null;
+    });
+    return dids;
 }

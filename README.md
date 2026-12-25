@@ -30,6 +30,7 @@ revision it read, and keeps them again in `collected`, in the shape the
 node's answer has, each time one changes. A watch that ends, or that waited
 five minutes, is read again whole. What etcd did not answer is kept in
 `collected` in its place, as a refusal of the node's is.
+「[Opus 5.6] This begins once a session runs on the machine, and not where none does.」
 
 "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog, and it cares about resource utilisation and can deprioritise or prioritise processes running on the machine it runs on."
 
@@ -153,7 +154,7 @@ project {
 
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
-「[Fable 5.2] ""Sky down for N minutes""」
+""Sky down for N minutes""
 "where N is more than 40"
 "so Mycelia is the trigger"
 
@@ -168,7 +169,7 @@ project {
 "yeah, wrongly owned"
 
 "a live activity starts"
-「[Fable 5.2] "and the first ask is "T Sky down, start RCA ritual?""」
+"and the first ask is "T Sky down, start RCA ritual?""
 "like, maybe Mycelia owns the Starting and Stopping of it"
 "Right, and the way ramen communicates is using sound, its local, so, i say you do hear the Bad Bell when the 40min mark starts,"
 "and another slightly less Bad Bell sound on Approval and a worse Bad Bell on reject"

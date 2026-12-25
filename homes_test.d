@@ -5,7 +5,7 @@ module homes_test;
 // 「[Opus 5.6] Three homes: mycelia's own, and two persons'. Run as root it also shows whose the files are that」
 // 「[Opus 5.6] mycelia leaves in a home.」
 
-import homes : asIn, Found, Home, homeOf, homesOf, runHere, unreadOf;
+import homes : asIn, endedHere, holding, Home, homesOf, runHere;
 
 private void keyed(string home, string session, string last) {
     import std.file : mkdirRecurse, setAttributes, write;
@@ -64,37 +64,30 @@ unittest {
     starts(other ~ "/.claude", "cc");
     auto a = didOf(person, "aa"), b = didOf(person, "bb"), c = didOf(other, "cc");
     string[] refused;
-    Home at;
     string why;
 
     auto alone = homesOf(own, "", refused);
-    assert(runHere(alone).length == 0, "a home nobody named is served");
-    assert(homeOf(alone, a, at, why) == Found.nowhere);
+    assert(runHere(alone, why).length == 0 && why.length == 0, "a home nobody named is served");
+    assert(holding(alone) == alone);
 
     auto all = homesOf(own, person ~ ":" ~ other, refused);
-    assert(runHere(all) == [a, c], runHere(all).to!string);
-    assert(homeOf(all, a, at, why) == Found.runs && at.at == person);
-    assert(homeOf(all, c, at, why) == Found.runs && at.at == other);
-    assert(homeOf(all, b, at, why) == Found.nowhere && why.length == 0, "its process never was");
+    assert(runHere(all, why) == [a, c] && why.length == 0, why);
+    assert(!runHere(all, why).canFind(b), "its process never was");
+    assert(holding(all) == all[1 .. $], "mycelia's own home holds no session, and is asked for one");
 
     // 「[Opus 5.6] A session without a key is nobody mycelia can be asked for: a node's agent has none.」
     mkdirRecurse(other ~ "/.qntx/sessions/dd");
     starts(other ~ "/.claude", "dd");
-    assert(runHere(all) == [a, c], "a session that holds no key is served");
-    assert(unreadOf(all[0]) is null, "mycelia's own home may hold no session");
+    assert(runHere(all, why) == [a, c] && why.length == 0, "a session that holds no key is served, or said not to read");
 
     // 「[Opus 5.6] One home that does not read hides no other, and is never taken for a session that runs nowhere.」
     auto some = homesOf(own, root ~ "/gone:" ~ person, refused);
-    assert(runHere(some) == [a]);
-    assert(homeOf(some, a, at, why) == Found.runs);
-    assert(homeOf(some, b, at, why) == Found.unread && why.canFind(root ~ "/gone"), why);
+    assert(runHere(some, why) == [a] && why.canFind(root ~ "/gone"), why);
 
     if (geteuid() != 0) {
         setAttributes(person ~ "/.qntx/sessions", 0);
         scope (exit) setAttributes(person ~ "/.qntx/sessions", 448);
-        assert(unreadOf(all[1]).canFind("Permission denied"), unreadOf(all[1]));
-        assert(runHere(all) == [c]);
-        assert(homeOf(all, a, at, why) == Found.unread);
+        assert(runHere(all, why) == [c] && why.canFind("Permission denied"), why);
     }
 }
 
@@ -119,6 +112,7 @@ version (linux) unittest {
     setAttributes(root, 493);
     keyed(person, "aa", "1");
     starts(person ~ "/.claude", "aa");
+    auto its = didOf(person, "aa");
     void sql_(string what) {
         sqlite3* db;
         assert(sqlite3_open(store.toStringz, &db) == SQLITE_OK);
@@ -135,13 +129,20 @@ version (linux) unittest {
     setAttributes(root ~ "/mycelias", 384);
 
     string[] refused;
-    auto h = homesOf(root, person, refused)[1];
+    auto homes = homesOf(root, person, refused);
+    auto h = homes[1];
+    // "not seeing it"
+    // 「[Opus 5.6] The session of a person, seen by a mycelia that is root's. On T, 2026-12-25, none was: each」
+    // 「[Opus 5.6] key was refused as another user's, and what was let go for it stayed on NATS.」
+    string unread_, unkept;
+    assert(runHere(homes, unread_) == [its] && unread_.length == 0, unread_);
     bool left, reached;
+    const(char)[] untaken;
     auto why = asIn(h, {
-        left = leaveNews(h.at, "l1", "aa", null, "said");
+        left = leaveNews(h.at, "l1", "aa", null, "said", untaken);
         reached = (root ~ "/mycelias").readable;
     });
-    assert(why is null && left, why);
+    assert(why is null && left, why ~ untaken);
     assert(!reached, "in a person's home mycelia opens what that person cannot");
     assert((root ~ "/mycelias").readable, "mycelia is not itself again");
     assert(exists(store ~ "-wal"));

@@ -2,7 +2,7 @@ module camefrom_test;
 
 // "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
 
-import camefrom : cameFromInto, runningHere, runs, sessionOf, wentOnIn, whereItGoes;
+import camefrom : anyRuns, cameFromInto, runningHere, runs, sessionOf, wentOnIn, whereItGoes;
 import signed : keptKey, putDID;
 import sacred_error : SacredError;
 import zbuf : ZBuf;
@@ -60,12 +60,15 @@ unittest {
     import core.sys.posix.unistd : getpid;
     import std.conv : text;
     assert(!runs(root, "cc"), "nothing runs where Claude Code never did");
+    assert(!anyRuns(root), "and what is collected is read by nobody there");
     mkdir(under("/.claude"), 448);
     mkdir(under("/.claude/sessions"), 448);
+    assert(!anyRuns(root));
     write("/.claude/sessions/1.json", text(`{"pid":`, getpid(), `,"sessionId":"cc"}`));
     write("/.claude/sessions/2.json", `{"pid":2147483646,"sessionId":"bb"}`);
     write("/.claude/sessions/3.json", `{"pid":`);
     assert(runs(root, "cc"));
+    assert(anyRuns(root));
     assert(!runs(root, "bb"), "its process ended");
     assert(!runs(root, "aa"));
     assert(runningHere(root) == [did.slice().idup], "said by its key");

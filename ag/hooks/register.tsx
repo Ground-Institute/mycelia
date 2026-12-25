@@ -122,6 +122,14 @@ export function linesOf(did: string, all: Kept[], tasks: readonly string[] = [],
   return lines
 }
 
+// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+// 「[Opus 5.6] What laye names as not answering, beside what did (Ground-Institute/laye cflaye/src/front.ts,」
+// 「[Opus 5.6] notAnswered), each as it came, in the words `ground collected` says it in.」
+function missingOf(none: unknown): string[] {
+  if (none === undefined) return []
+  return (Array.isArray(none) ? none : [none]).map(one => `did not answer, so what waits there is not shown: ${JSON.stringify(one)}`)
+}
+
 // mycelia's answer: "200", the session's DID, and the kept file (its stamp,
 // then laye's answer), a line each; else why not.
 export function saidOf(answer: string, tasks: readonly string[] = []): Said {
@@ -135,13 +143,13 @@ export function saidOf(answer: string, tasks: readonly string[] = []): Said {
     const received = here.receive('mycelia /collected', body)
     return { ok: false, text: asText(pass(received, hop)), lines: [], ...(sessionOver(received) ? { over: true } : {}) }
   }
-  let laye: { collected?: Kept[]; error?: string }
+  let laye: { collected?: Kept[]; error?: string; not_answered?: unknown }
   try {
-    laye = JSON.parse(body) as { collected?: Kept[]; error?: string }
+    laye = JSON.parse(body) as { collected?: Kept[]; error?: string; not_answered?: unknown }
   } catch (notJson) {
     return failed(`ag read what mycelia kept, which is no JSON: ${String(notJson)}`)
   }
-  if (laye.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', laye.collected, tasks, cameOf(stamp ?? '')) }
+  if (laye.collected !== undefined) return { ok: true, text: '', lines: linesOf(did ?? '', laye.collected, tasks, cameOf(stamp ?? '')), missing: missingOf(laye.not_answered) }
   if (typeof laye.error === 'string') return { ok: false, text: laye.error, lines: [] }
   return failed('ag read what mycelia kept')
 }
@@ -711,7 +719,7 @@ export const register: Register = on => {
     const band = await drawn($, sessionId)
     // 「[Opus 5.5] Taller than its room, and holding something new: its window goes to its end, where the row of pills is (end.ts).」
     const seen = (await read($, view)) ?? {}
-    const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (why === null ? 0 : 1) + (late === null ? 0 : 1) + (days?.why === undefined ? 0 : 1)
+    const high = heightOf(band.rows) + heightOf(band.left) + (now !== null && !now.ok ? 1 : 0) + (now?.missing?.length ?? 0) + (why === null ? 0 : 1) + (late === null ? 0 : 1) + (days?.why === undefined ? 0 : 1)
     toItsEnd($, e.requestId, heldOf(seen.open, seen.editing, high), high, (e.props as { maxRows?: number }).maxRows ?? high, failure => errored($, failure, sessionId))
     // "i tried, not seeing it"
     // 「[Opus 5.5] ⏚ is the engine's own plain Button, beside the band's last line: a Client's click is」
@@ -734,6 +742,7 @@ export const register: Register = on => {
         {/* "just to have this be more easier to follow, not require an agentic session, and for it to be obvious" */}
         {now !== null && !now.ok && now.over ? <Text backgroundColor="red" color="white" bold>{` ${now.text.split('\n')[0]} `}</Text> : null}
         {now !== null && !now.ok && now.over && now.text.includes('\n') ? <Text color="red">{now.text.split('\n').slice(1).join('\n')}</Text> : null}
+        {(now?.missing ?? []).map((text, i) => <Text key={`missing${i}`} color="red">{text}</Text>)}
         {late === null ? null : <Text color="red">{`${hourOf(late.at)} the pull requests were not listed, and are asked for again: ${late.why}`}</Text>}
         {days?.why === undefined ? null : <Text color="red">{days.why}</Text>}
         {why === null ? null : <Text color="red">{why}</Text>}
