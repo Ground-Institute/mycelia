@@ -13,13 +13,15 @@
 #include <unistd.h>
 
 #include "nats.h"
+// 「[Opus 5.6] For the words JetStream takes as an answer to a message (jsAckAck, jsAckNak).」
+#include "js.h"
 
 #define STREAM "SAID"
 #define MOST_AGENTS 64
 #define MOST_WAITING 256
 #define KEY_BYTES 64
 #define SECOND 1000000000LL
-// 「[Opus 5.6] How long one ask lasts, in milliseconds; a test's is shorter (Makefile, carry_short.o).」
+// 「[Opus 5.6] How long one ask lasts, in milliseconds; a test's is shorter (Makefile, carry_watched.o).」
 #ifndef ASK_LASTS
 #define ASK_LASTS 300000
 #endif
@@ -37,11 +39,17 @@ typedef struct {
 
 static pthread_mutex_t held = PTHREAD_MUTEX_INITIALIZER;
 static char url[256], nkey[KEY_BYTES], why[1280];
+// 「[Opus 5.6] That NATS closed the link, and with which words: it stays beside `why` until the next link has」
+// 「[Opus 5.6] stood for CALM seconds, so that a link that is closed over and over is one thing said, once.」
+static char closed_[640];
+#define CALM 10
 static char wanted[MOST_AGENTS][KEY_BYTES];
 static int wants;
 static natsMsg *waiting[MOST_WAITING];
 static int waits;
 static signs sign_;
+// 「[Opus 5.6] The one link to NATS, once there is one; what is confirmed is confirmed over it.」
+static natsConnection *link_;
 // 「[Fable 5.2] The worker's alone, but for `ended`, which NATS's threads set under the lock.」
 static Agent agents[MOST_AGENTS];
 
@@ -172,7 +180,7 @@ static void take(jsCtx *js, Agent *a) {
     else say("what is said to agents here is not asked for", a->key, reason);
 }
 
-static natsConnection *link_(void) {
+static natsConnection *dialed(void) {
     natsOptions *o = NULL;
     natsConnection *c = NULL;
     natsStatus s = natsOptions_Create(&o);
@@ -188,6 +196,9 @@ static natsConnection *link_(void) {
         say("NATS is not reached at", url, said != NULL && said[0] ? said : natsStatus_GetText(s));
         return NULL;
     }
+    pthread_mutex_lock(&held);
+    link_ = c;
+    pthread_mutex_unlock(&held);
     say("", "", "");
     return c;
 }
@@ -196,13 +207,38 @@ static void *works(void *none) {
     (void) none;
     natsConnection *c = NULL;
     jsCtx *js = NULL;
+    int calm = 0;
     for (;; sleep(1)) {
-        if (c == NULL && (c = link_()) == NULL) { sleep(4); continue; }
+        if (c == NULL && (c = dialed()) == NULL) { sleep(4); continue; }
         if (js == NULL) {
             jsOptions o;
             jsOptions_Init(&o);
             o.Wait = 3000;
             if (natsConnection_JetStream(&js, c, &o) != NATS_OK) { js = NULL; continue; }
+        }
+        // 「[Opus 5.6] nats.c dials again by itself, but not after an error it does not know, nor after a sign-in」
+        // 「[Opus 5.6] refused twice (conn.c, natsConn_processErr): it closes the link for good.」
+        if (natsConnection_IsClosed(c)) {
+            const char *last = NULL;
+            natsConnection_GetLastError(c, &last);
+            pthread_mutex_lock(&held);
+            snprintf(closed_, sizeof closed_, "NATS closed the link at %s: %s", url,
+                     last != NULL && last[0] ? last : natsStatus_GetText(NATS_CONNECTION_CLOSED));
+            link_ = NULL;
+            pthread_mutex_unlock(&held);
+            for (int i = 0; i < MOST_AGENTS; i++) drop(&agents[i], false);
+            jsCtx_Destroy(js);
+            js = NULL;
+            natsConnection_Destroy(c);
+            c = NULL;
+            calm = 0;
+            sleep(4);
+            continue;
+        }
+        if (calm < CALM && ++calm == CALM) {
+            pthread_mutex_lock(&held);
+            closed_[0] = 0;
+            pthread_mutex_unlock(&held);
         }
         if (natsConnection_IsReconnecting(c)) { say("NATS is not reached at", url, "it is dialed again"); continue; }
         char now[MOST_AGENTS][KEY_BYTES];
@@ -285,15 +321,23 @@ void *carry_next(const char **says, int *length) {
 }
 
 // 「[Fable 5.2] It is where its agent reads it: NATS keeps it no more. Else NATS hands it again, in ten seconds.」
-void carry_done(void *m, int landed) {
-    if (landed) natsMsg_Ack(m, NULL);
-    else natsMsg_NakWithDelay(m, 10000, NULL);
+// 「[Opus 5.6] Said to the address the message itself has for it, and not through nats.c's natsMsg_Ack: that」
+// 「[Opus 5.6] reads the ask the message came with (js.c, _ackMsg), which `drop` let go once it ended. What NATS」
+// 「[Opus 5.6] was not told is in `reason`, which is empty when it was: it hands such a message again.」
+void carry_done(void *m, int landed, char *reason, size_t size) {
+    const char *to = natsMsg_GetReply(m);
+    // 「[Opus 5.6] Under the lock: the worker takes a link that was closed away under it, and lets go of it after.」
+    pthread_mutex_lock(&held);
+    natsStatus s = to == NULL ? NATS_ILLEGAL_STATE : link_ == NULL ? NATS_CONNECTION_CLOSED
+        : natsConnection_PublishString(link_, to, landed ? jsAckAck : jsAckNak " {\"delay\":10000000000}");
+    pthread_mutex_unlock(&held);
+    snprintf(reason, size, "%s", s == NATS_OK ? "" : natsStatus_GetText(s));
     natsMsg_Destroy(m);
 }
 
 // 「[Fable 5.2] Why nothing can come now; empty when it can.」
 void carry_why(char *out, size_t size) {
     pthread_mutex_lock(&held);
-    snprintf(out, size, "%s", why);
+    snprintf(out, size, "%s%s%s", closed_, closed_[0] && why[0] ? "; " : "", why);
     pthread_mutex_unlock(&held);
 }
