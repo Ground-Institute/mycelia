@@ -49,6 +49,15 @@
 #define ENDED_HEARD 86400
 #endif
 
+// "regardless of policy, we are being terribly inefficient"
+// 「[Opus 5.6] For how many seconds a session is new: NATS is asked for what it keeps of it, and nothing is made」
+// 「[Opus 5.6] there. On 2026-12-25 NATS came to keep something of nine more sessions of K, for a day and on three」
+// 「[Opus 5.6] machines. Seven of them could be timed, and had ended after 2 to 18 seconds. What is said to a new」
+// 「[Opus 5.6] session stands on the stream, and comes once this is over.」
+#ifndef YOUNG
+#define YOUNG 30
+#endif
+
 typedef int (*signs)(const char *nonce, unsigned char *signature);
 
 typedef struct {
@@ -59,6 +68,10 @@ typedef struct {
     natsSubscription *asks;
     // 「[Opus 5.6] When it was first seen not to run; 0 while it does.」
     time_t since;
+    // 「[Opus 5.6] When it was first seen to run, by a clock nobody sets.」
+    time_t began;
+    // 「[Opus 5.6] NATS keeps nothing of it, and it is new.」
+    bool absent;
     bool ended;
     bool wanted;
     // 「[Opus 5.6] The stream is asked for it.」
@@ -101,6 +114,14 @@ static pthread_mutex_t linked = PTHREAD_MUTEX_INITIALIZER;
 static natsConnection *link_;
 // 「[Fable 5.2] The worker's alone, but for `ended`, which NATS's threads set under the lock.」
 static Agent agents[MOST_HEARD];
+
+static time_t clock_(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec;
+}
+
+static bool isNew(const Agent *a) { return clock_() - a->began < YOUNG; }
 
 static void say(const char *what, const char *of, const char *said) {
     pthread_mutex_lock(&held);
@@ -208,7 +229,7 @@ static void drop(Agent *a, bool gone) {
     a->sub = NULL;
     a->ended = false;
     a->well = 0;
-    if (gone) { a->key[0] = 0; a->since = 0; a->barred = a->doubted = a->pulled = false; a->rests = a->sure = 0; }
+    if (gone) { a->key[0] = 0; a->since = 0; a->absent = false; a->barred = a->doubted = a->pulled = false; a->rests = a->sure = 0; }
     pthread_mutex_unlock(&held);
 }
 
@@ -297,6 +318,11 @@ static natsStatus take(jsCtx *js, Agent *a) {
     if (s == NATS_OK) return s;
     char reason[1024];
     refused(reason, sizeof reason, s, code);
+    if (code == JSConsumerNotFoundErr && isNew(a)) {
+        a->sub = NULL;
+        a->absent = true;
+        return NATS_OK;
+    }
     // 「[Opus 5.6] NATS has none, or nats.c itself refused, and not NATS: what is there differs from `so.Config`.」
     if (code == JSConsumerNotFoundErr || (s == NATS_ERR && code == 0)) {
         s = made(js, a, &so.Config, &code);
@@ -420,7 +446,9 @@ static void *works(void *none) {
                 pthread_mutex_lock(&held);
                 snprintf(a->key, sizeof a->key, "%s", now[w]);
                 pthread_mutex_unlock(&held);
+                a->began = clock_();
             }
+            if (a != NULL && a->since) { a->began = clock_(); a->absent = false; }
             if (a != NULL) { a->wanted = true; a->since = 0; }
         }
         // 「[Opus 5.6] As one that ended just now. One that runs has its place already, and goes before.」
@@ -462,6 +490,7 @@ static void *works(void *none) {
             bool over = a->ended;
             pthread_mutex_unlock(&held);
             if (over) drop(a, false);
+            if (a->sub == NULL && a->absent && isNew(a)) continue;
             if (a->sub == NULL) {
                 natsStatus s = take(js, a);
                 if (s != NATS_OK) all = false;
