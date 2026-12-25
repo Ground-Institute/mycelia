@@ -50,7 +50,6 @@ void laye(TcpSocket listener) {
 int main() {
     auto dir = buildPath(tempDir(), "mycelia-pushed-test-" ~ thisProcessID.to!string);
     mkdirRecurse(dir);
-    scope (exit) rmdirRecurse(dir);
     auto path = buildPath(dir, "collected");
 
     auto listener = new TcpSocket;
@@ -103,5 +102,12 @@ int main() {
 
     auto again = keptAfter(4);
     check(textOf(again) == LATER, "the watch held again is not kept", again);
-    return failed == 0 ? 0 : 1;
+    // 「[Opus 5.6] The watch's thread has no end, as in mycelia, which has none either: the test leaves with」
+    // 「[Opus 5.6] it still in curl, and takes nothing down under it. Ended as a program ends, it crashed」
+    // 「[Opus 5.6] after its last check (CI, 2026-12-25 11:20:09 UTC).」
+    rmdirRecurse(dir);
+    stderr.writeln("pushed_run_test: ", failed, " checks failed");
+    import core.sys.posix.unistd : _exit;
+    _exit(failed == 0 ? 0 : 1);
+    assert(0);
 }
