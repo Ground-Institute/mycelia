@@ -98,8 +98,11 @@ string[] namesNow() { return ["layedev", "T"]; }
 // 「[Opus 5.5] One pass, and its asks moved along until it is through, ten seconds at most.」
 void passOnce() {
     import asks : turn, waitAsks;
+    import core.time : MonoTime, seconds;
     pass();
-    foreach (_; 0 .. 100) {
+    // 「[Opus 5.6] By the clock: a wait ends at each answer, so a count of waits is not seconds.」
+    auto until = MonoTime.currTime + 10.seconds;
+    while (MonoTime.currTime < until) {
         turn();
         if (!taking()) return;
         waitAsks(-1, 100);
