@@ -19,7 +19,7 @@
 #define MOST_WAITING 256
 #define KEY_BYTES 64
 #define SECOND 1000000000LL
-// 「[Opus 5.6] How long one ask lasts, in milliseconds; a test's is shorter (Makefile, carry_short.o).」
+// 「[Opus 5.6] How long one ask lasts, in milliseconds; a test's is shorter (Makefile, carry_watched.o).」
 #ifndef ASK_LASTS
 #define ASK_LASTS 300000
 #endif

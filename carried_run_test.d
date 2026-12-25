@@ -189,4 +189,14 @@ void main() {
     assert(made(c) == first_, "what NATS keeps of a session was made again as its ask ended");
     assert(say("lg", c) >= 1);
     until(() => kept("lg") !is null, "what was said to a session whose ask ended never came");
+
+    // 「[Opus 5.6] What came just before an ask ended is taken from the list after it: the ask is over, and what」
+    // 「[Opus 5.6] NATS's client held of it is let go. That it landed is still said to NATS, and touches none of」
+    // 「[Opus 5.6] that (Makefile, WATCHED). An ask here lasts 12 seconds; nobody passes for 20.」
+    until(() => holds() == 1, "what came is still on NATS");
+    assert(say("lh", c) == 2);
+    Thread.sleep(20.seconds);
+    assert(kept("lh") is null, "it was handed on with nobody passing");
+    until(() => kept("lh") !is null, "what came before an ask ended was never handed on");
+    until(() => holds() == 1, "what came before an ask ended is still on NATS after it landed");
 }

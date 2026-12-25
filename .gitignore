@@ -6,3 +6,5 @@ build/
 result
 libnats.a
 nats-o/
+libnats_watched.a
+nats-watched/
