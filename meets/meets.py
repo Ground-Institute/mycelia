@@ -214,7 +214,7 @@ def main():
     check(one.has(id_) == 1, 'it is before its session, once', one.has(id_))
     check(task(id_)['state'] == 'TASK_STATE_COMPLETED', 'who sent it is told that it was received', task(id_))
     check(sum(log(l.name).count(id_ + ' is with its session') for l in (l1, l2)) == 1, 'one laye of the two marked it')
-    check(until(lambda: stream() == 0, 40), 'and the stream holds nothing of it', stream())
+    check(stream() is None, 'and NATS keeps nothing: there is no stream', stream())
     many = [release(maria, 'Maria') for _ in range(20)]
     check(until(lambda: not news(), 60), 'twenty at once are received', len(news()))
     check(all(one.has(i) == 1 for i in many), 'each once', [one.has(i) for i in many])
@@ -282,11 +282,9 @@ def main():
     check(until(lambda: gone(alone), 60) and one.has(alone) == 1, 'it is received, once', (one.has(alone), news()))
     say('     after %.1f s' % (time.time() - begun))
     nobody = release(two.did_of['nobody'], 'Nobody', ago=55)
-    until(lambda: said(nobody), 60)
-    check('could not' in said(nobody), 'that it is not on the stream is said beside that nobody listens', said(nobody))
+    check(until(lambda: 'listens' in said(nobody), 60) and 'could not' not in said(nobody), 'that nobody listens is all that is said', said(nobody))
     for i in (0, 1): stop(servers[i]); servers[i] = nats(i)
-    check(until(lambda: stream() is not None, 60), 'JetStream is back')
-    check(until(lambda: 'listens' in said(nobody) and 'could not' not in said(nobody), 90), 'and then nobody listening is all that is said', said(nobody))
+    time.sleep(8)
     two.runs('nobody')
     check(until(lambda: gone(nobody), 40) and two.has(nobody) == 1, 'it is received once its session runs, once', (two.has(nobody), news()))
 
@@ -306,7 +304,11 @@ def main():
         ok = until(lambda: not news(), 90)
         check(ok, name + ': received', news())
         check((one.has(before), one.has(after)) == (1, 1), name + ': each once', (one.has(before), one.has(after)))
-    check(until(lambda: stream() == 0, 60), 'nothing is left on the stream', stream())
+        say('     the stream holds', stream())
+    # 「[Opus 5.6] What an older laye put there, and no mycelia takes any more, stands until its day is over.」
+    was = stream(); last = release(maria, 'Maria')
+    check(until(lambda: gone(last), 40) and one.has(last) == 1, 'and once all are new: received, once', news())
+    check(stream() == was, 'and nothing more is put on the stream', (was, stream()))
 
 
 try:
