@@ -15,7 +15,7 @@ import std.process : thisProcessID;
 import std.socket : InternetAddress, SocketOption, SocketOptionLevel, TcpSocket;
 import std.stdio : stderr;
 import std.string : indexOf;
-import pushed : watchAt;
+import pushed : notHeldLately, watchAt;
 
 enum LIST = `{"collected":[{"to":"Mycelia","did":"did:key:z6MkMe","waiting":[]}]}`;
 enum LATER = `{"collected":[]}`;
@@ -84,17 +84,22 @@ int main() {
 
     auto first = keptAfter(1);
     check(textOf(first) == LIST, "what laye said on its watch is not kept", first);
+    check(!notHeldLately(), "a watch that was held is said not to be", first);
 
     auto refused = keptAfter(2);
     check(textOf(refused) != LIST || refused == first, "a refused watch stamped the old list with a new time", refused);
     check(refused.indexOf("502") >= 0, "a refused watch is not said with laye's status", refused);
     check(refused.indexOf("nothing is served yet") >= 0, "a refused watch is not said with laye's words", refused);
 
+    check(notHeldLately(), "a refused watch does not have the passes ask at once", refused);
+    check(!notHeldLately(), "the passes are told of one refusal twice", refused);
+
     // 「[Opus 5.6] What the passes bring meanwhile stands: the refusals after the first do not take it away.」
     enum HALF = "1000\n" ~ `{"collected":[],"not_answered":[{"at":"the laye behind it","status":502}]}`;
     write(path, HALF);
     auto still = keptAfter(3);
     check(still == HALF, "a further refusal took away what a pass brought", still);
+    check(!notHeldLately(), "every refusal has the passes ask, one every five seconds", still);
 
     auto again = keptAfter(4);
     check(textOf(again) == LATER, "the watch held again is not kept", again);

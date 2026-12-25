@@ -8,7 +8,7 @@ module pushed;
 // the person's whole each time it changes, and each is kept in `collected` as
 // it arrives. While the watch is held, the passes do not ask.
 
-import core.atomic : atomicLoad, atomicStore;
+import core.atomic : atomicExchange, atomicLoad, atomicStore;
 
 enum WATCH_PATH = "/laye/collected/watch";
 
@@ -16,6 +16,15 @@ enum WATCH_PATH = "/laye/collected/watch";
 private shared bool live_;
 
 bool live() { return atomicLoad(live_); }
+
+// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+// "it lands in front of the user, contextually at the exact point of interaction as it happens."
+// 「[Opus 5.6] Set when laye stops holding the watch, for the passes to ask at once: the list that」
+// 「[Opus 5.6] stood was as old as the last thing the watch said, and read as current.」
+private shared bool notHeld_;
+
+// 「[Opus 5.6] Whether the watch was refused since this was last asked: said once.」
+bool notHeldLately() { return atomicExchange(&notHeld_, false); }
 
 // The data of the first whole event in said, and how much of said it took.
 // null, and 0 taken, while no event is whole; a whole event that carries no
@@ -40,6 +49,7 @@ extern (C) {
     int curl_easy_setopt(void* handle, int option, ...);
     int curl_easy_getinfo(void* handle, int info, ...);
     int curl_easy_perform(void* handle);
+    const(char)* curl_easy_strerror(int code);
     void curl_easy_cleanup(void* handle);
     void* curl_slist_append(void* list, const(char)* line);
     void curl_slist_free_all(void* list);
@@ -105,6 +115,11 @@ private extern (C) size_t intoSaid(char* ptr, size_t size, size_t nmemb, void* u
     if (saidLen + n > said_.length) { overran = true; return 0; }
     foreach (i; 0 .. n) said_[saidLen + i] = ptr[i];
     saidLen += n;
+    // 「[Opus 5.6] A refusal is no event: its words are held whole for its Error (notHeld), and an empty」
+    // 「[Opus 5.6] line in them is not laye saying it is still there.」
+    long status = 0;
+    curl_easy_getinfo(user, CURLINFO_RESPONSE_CODE, &status);
+    if (status != 200) return n;
     // Each whole event, kept as it arrives; what is not whole yet waits.
     while (true) {
         size_t taken;
@@ -130,6 +145,41 @@ private extern (C) size_t intoSaid(char* ptr, size_t size, size_t nmemb, void* u
     return n;
 }
 
+// 「[Opus 5.6] What mycelia was doing, said in the hop of laye's refusal, as bin/mycelia.d's COLLECTED.」
+enum WATCHED = "watched what is collected for the person at";
+
+// 「[Opus 5.6] The watch was not held: laye's refusal with its status and words, or why laye was not」
+// 「[Opus 5.6] reached, as the Error a collect not done is kept as. It is said in the log each time the」
+// 「[Opus 5.6] status is another, and kept where the watch was held before: then the passes ask at once,」
+// 「[Opus 5.6] and what they bring stands. The refusals after it, one every AGAIN_SECONDS, leave it.」
+private void notHeld(const(char)[] url, long status, int code, long before) {
+    import core.stdc.stdlib : free;
+    import refused : fromLaye, kept, ownError;
+    import sacred_error : SacredError;
+    import said : said;
+    if (status == before) return;
+    SacredError why;
+    if (overran) why = ownError(url, "laye's refusal of the watch was not kept", "it is longer than mycelia keeps of one");
+    else if (status == 0) {
+        auto words = curl_easy_strerror(code);
+        size_t n = 0;
+        while (words[n] != 0) n++;
+        why = ownError(url, "laye's watch was not reached", words[0 .. n]);
+    } else why = fromLaye(WATCHED, cast(int) status, said_[0 .. saidLen]);
+    auto text = kept(why);
+    if (text is null) return;
+    scope (exit) free(text.ptr);
+    // 「[Opus 5.6] A line of the log holds 2048 (said.d): a longer Error is said over more of them, whole.」
+    enum LINE = 1900;
+    for (size_t at = 0; at < text.length; at += LINE) {
+        auto part = text[at .. at + LINE < text.length ? at + LINE : $];
+        said("mycelia: the watch at laye is not held: %.*s\n", cast(int) part.length, part.ptr);
+    }
+    if (before != 200) return;
+    keep(text);
+    atomicStore(notHeld_, true);
+}
+
 // The person's session, as the binary that holds it gives it: empty while
 // none is held.
 alias Session = const(char)[] function();
@@ -145,6 +195,8 @@ private extern (C) void* pushedMain(void*) {
     import core.sys.posix.unistd : sleep;
     import zbuf : ZBuf;
     __gshared ZBuf url, auth;
+    // 「[Opus 5.6] What the opening before this one came to: 200 when it was held.」
+    long before = 200;
     while (true) {
         auto held = session_();
         // 「[Opus 5.5] A session past its end is not shown to laye; the passes say it is over (lasts.d).」
@@ -180,12 +232,15 @@ private extern (C) void* pushedMain(void*) {
         curl_easy_setopt(h, CURLOPT_USERAGENT, "mycelia\0".ptr);
         curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
         curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &intoSaid);
-        curl_easy_perform(h);
+        curl_easy_setopt(h, CURLOPT_WRITEDATA, h);
+        auto code = curl_easy_perform(h);
         long status = 0;
         curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
         curl_slist_free_all(headers);
         curl_easy_cleanup(h);
         atomicStore(live_, false);
+        if (status != 200) notHeld(url.slice(), status, code, before);
+        before = status;
         // A watch laye ended after its hour is opened again at once; anything
         // else waits, and the passes ask meanwhile.
         if (status != 200 || overran) sleep(AGAIN_SECONDS);
