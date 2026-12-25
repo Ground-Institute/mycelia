@@ -15,6 +15,7 @@ extern (C) {
     long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
     long test_lasts(const(char)* url, const(char)* nkey, Signs s, const(char)* key, long anew);
     long test_made(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
+    long test_given(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
 }
 
 // 「[Opus 5.6] What mycelia has to say of NATS now (carry.c).」
@@ -162,27 +163,57 @@ void main() {
     // 「[Opus 5.6] How long NATS keeps it can change between two mycelias, and back. NATS's C client refuses」
     // 「[Opus 5.6] to ask for what was made with another time (js.c), and nothing would come to that session:」
     // 「[Opus 5.6] it is given this mycelia's time, and still says what it has.」
-    enum week = 7 * 24 * 3600, twoDays = 2 * 24 * 3600;
+    // 「[Opus 5.6] laye asks what a session has for the 24 hours that what it said stands (laye-said,」
+    // 「[Opus 5.6] collected.rs, ON_THE_ROW), so it is kept a day after nobody asks for it, and no less.」
+    enum day = 24 * 3600, week = 7 * day;
+    long made(string did) { return test_made(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
     long lasts(long anew = 0) { return test_lasts(url.toStringz, nkey, &byLaye, a["did:key:".length .. $].toStringz, anew); }
     until(() => holds() == 0, "what came is still on NATS");
     had = has(a);
-    assert(lasts() == week, "what a session said it has is not kept a week: " ~ lasts().to!string);
+    assert(lasts() == day, "what a session said it has is not kept a day: " ~ lasts().to!string);
+    auto since = made(a);
     remove(home ~ "/.claude/sessions/aa.json");
     foreach (_; 0 .. 30) { pass(); Thread.sleep(100.msecs); }
-    assert(lasts(twoDays) == twoDays && lasts() == twoDays, "NATS did not take two days");
+    assert(lasts(week) == week && lasts() == week, "NATS did not take a week");
     starts("aa");
-    until(() => lasts() == week, "a session whose time was another is not given this mycelia's");
+    until(() => lasts() == day, "a session whose time was another is not given this mycelia's");
     assert(has(a) == had, "what a session said it has was lost as its time changed");
+    assert(made(a) == since, "what NATS keeps of a session was made again as its time changed");
     assert(say("ld", a) >= 1);
     until(() => kept("ld") !is null, "what was said to a session whose time was another never came");
     until(() => has(a) > had, "NATS does not say the session has what came after its time changed");
+
+    // "regardless of policy, we are being terribly inefficient"
+    // 「[Opus 5.6] While a session runs, mycelia's ask waits at NATS, and that time does not let go what it has.」
+    // 「[Opus 5.6] A new ask gives it a day again: from there an ask of twelve seconds has most of them to go.」
+    enum brief = 3;
+    until(() => holds() == 0, "what came is still on NATS");
+    had = has(a);
+    assert(lasts(week) == week, "NATS did not take a week");
+    until(() => lasts() == day, "a session that runs was not asked for again");
+    assert(lasts(brief) == brief, "NATS did not take three seconds");
+    foreach (_; 0 .. 80) { pass(); Thread.sleep(100.msecs); }
+    assert(lasts() == brief, "a new ask came in between, so this shows nothing of one that waits: " ~ lasts().to!string);
+    assert(made(a) == since && has(a) == had, "what a session has was let go while it runs");
+
+    // 「[Opus 5.6] Once it ran nowhere for that long NATS lets it go. When it runs again it is made anew,」
+    // 「[Opus 5.6] and what waited comes, and nothing the session said it has.」
+    long given(string did) { return test_given(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
+    assert(given(a) > 1, "the session was handed less than was said to it");
+    remove(home ~ "/.claude/sessions/aa.json");
+    until(() => made(a) == -1, "what a session has was not let go once nobody asked for it");
+    assert(say("lh", a) == 1);
+    starts("aa");
+    until(() => kept("lh") !is null, "what waited for a session that was let go never came");
+    until(() => holds() == 0, "what came is still on NATS");
+    until(() => lasts() == day && has(a) > had, "a session that was let go is not kept again");
+    assert(made(a) != since && given(a) == 1, "a session was handed again what it said it has: " ~ given(a).to!string);
 
     // "we need to move on to completely using NATS"
     // 「[Opus 5.6] An ask ends by its time while its session runs, and what NATS keeps of that session stays:」
     // 「[Opus 5.6] it is not made again, and still says what the session has. `dd` runs nowhere, and what waits」
     // 「[Opus 5.6] for it stands before what `cc` has: made again, `cc` would say it has less than it said.」
     auto c = didOf(home ~ "/.qntx/sessions/cc/key"), d = didOf(home ~ "/.qntx/sessions/dd/key");
-    long made(string did) { return test_made(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
     until(() => holds() == 0, "what came is still on NATS");
     assert(say("le", d) == 1);
     starts("cc");

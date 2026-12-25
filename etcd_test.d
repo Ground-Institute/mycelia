@@ -7,7 +7,19 @@ module etcd_test;
 // (QNTX server/collected_keys_etcd.go). mycelia reads the keys through etcd's
 // JSON gateway, where every key and value is base64.
 import etcd : base64Into, unbase64Into, keysBodyInto, keyBodyInto, watchBodyInto, revisionOf,
-              keysInto, valueInto, said;
+              keysInto, valueInto, said, againAfter, wordsOf;
+
+// "make it so the system cannot lie"
+// 「[Opus 5.6] Why etcd refused is its own word for it, as K's etcd and q's gave it on 2026-12-25; what has」
+// 「[Opus 5.6] no such word is said whole.」
+static assert(wordsOf(`{"code":7,"message":"etcdserver: permission denied"}`) == "etcdserver: permission denied");
+static assert(wordsOf(`{"code":3,"message":"etcdserver: user name is empty"}`) == "etcdserver: user name is empty");
+static assert(wordsOf(`{"code": 7, "message": "etcdserver: permission denied"}`) == "etcdserver: permission denied");
+static assert(wordsOf("404 page not found") == "404 page not found");
+
+// 「[Opus 5.6] What etcd refuses is not asked again every five seconds; an etcd that is away is.」
+static assert(againAfter(400) == 300 && againAfter(401) == 300 && againAfter(403) == 300);
+static assert(againAfter(0) == 5 && againAfter(503) == 5);
 
 char[64] b64(string s)() {
     char[64] buf = '.';
