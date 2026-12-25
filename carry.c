@@ -38,7 +38,13 @@ typedef struct {
 } Agent;
 
 static pthread_mutex_t held = PTHREAD_MUTEX_INITIALIZER;
-static char url[256], nkey[KEY_BYTES], why[1280];
+static char url[1024], nkey[KEY_BYTES], why[1280];
+// "it should be able to have like multiple ones right?"
+// "what's the use otherwise ?"
+// 「[Opus 5.6] The servers named, in the order given, with a comma between them. They are of one cluster: what is」
+// 「[Opus 5.6] said to an agent stands behind each of them. `at` is the one mycelia is on.」
+#define MOST_SERVERS 8
+static char at[256];
 // 「[Opus 5.6] That NATS closed the link, and with which words: it stays beside `why` until the next link has」
 // 「[Opus 5.6] stood for CALM seconds, so that a link that is closed over and over is one thing said, once.」
 static char closed_[640];
@@ -189,11 +195,39 @@ static void take(jsCtx *js, Agent *a) {
     else say("what is said to agents here is not asked for", a->key, reason);
 }
 
+// 「[Opus 5.6] The first is dialed first, and one that is away or refuses this key is passed (conn.c, _connect).」
+// 「[Opus 5.6] When the one it is on goes, nats.c takes the next, and stays there when the first is back」
+// 「[Opus 5.6] (srvpool.c, natsSrvPool_GetNextServer). What the servers say of each other is not dialed: each」
+// 「[Opus 5.6] listens on its own machine alone, and would be looked for on this one.」
+static natsStatus servers(natsOptions *o) {
+    static char named[sizeof url];
+    const char *each[MOST_SERVERS];
+    int n = 0;
+    char *rest = NULL;
+    snprintf(named, sizeof named, "%s", url);
+    for (char *one = strtok_r(named, ", ", &rest); one != NULL; one = strtok_r(NULL, ", ", &rest)) {
+        if (n == MOST_SERVERS) return NATS_INVALID_ARG;
+        each[n++] = one;
+    }
+    natsStatus s = natsOptions_SetServers(o, each, n);
+    if (s == NATS_OK) s = natsOptions_SetNoRandomize(o, true);
+    if (s == NATS_OK) s = natsOptions_SetIgnoreDiscoveredServers(o, true);
+    return s;
+}
+
+static void on(natsConnection *c) {
+    char now[sizeof at];
+    if (natsConnection_GetConnectedUrl(c, now, sizeof now) != NATS_OK || now[0] == 0) return;
+    pthread_mutex_lock(&held);
+    snprintf(at, sizeof at, "%s", now);
+    pthread_mutex_unlock(&held);
+}
+
 static natsConnection *dialed(void) {
     natsOptions *o = NULL;
     natsConnection *c = NULL;
     natsStatus s = natsOptions_Create(&o);
-    if (s == NATS_OK) s = natsOptions_SetURL(o, url);
+    if (s == NATS_OK) s = servers(o);
     if (s == NATS_OK) s = natsOptions_SetName(o, "mycelia");
     if (s == NATS_OK) s = natsOptions_SetNKey(o, nkey, signature, NULL);
     if (s == NATS_OK) s = natsOptions_SetMaxReconnect(o, -1);
@@ -212,6 +246,7 @@ static natsConnection *dialed(void) {
     pthread_mutex_lock(&linked);
     link_ = c;
     pthread_mutex_unlock(&linked);
+    on(c);
     say("", "", "");
     return c;
 }
@@ -230,7 +265,7 @@ static void *works(void *none) {
             const char *last = NULL;
             natsConnection_GetLastError(c, &last);
             pthread_mutex_lock(&held);
-            snprintf(closed_, sizeof closed_, "NATS closed the link at %s: %s", url,
+            snprintf(closed_, sizeof closed_, "NATS closed the link at %s: %s", at,
                      last != NULL && last[0] ? last : natsStatus_GetText(NATS_CONNECTION_CLOSED));
             pthread_mutex_unlock(&held);
             pthread_mutex_lock(&linked);
@@ -253,6 +288,7 @@ static void *works(void *none) {
             if (made_ != NATS_OK) { js = NULL; say("NATS's streams are not asked at", url, natsStatus_GetText(made_)); continue; }
         }
         if (natsConnection_IsReconnecting(c)) { calm = 0; say("NATS is not reached at", url, "it is dialed again"); continue; }
+        on(c);
         if (calm < CALM && ++calm == CALM) {
             pthread_mutex_lock(&held);
             closed_[0] = 0;
@@ -356,5 +392,12 @@ void carry_done(void *m, int landed, char *reason, size_t size) {
 void carry_why(char *out, size_t size) {
     pthread_mutex_lock(&held);
     snprintf(out, size, "%s%s%s", closed_, closed_[0] && why[0] ? "; " : "", why);
+    pthread_mutex_unlock(&held);
+}
+
+// 「[Opus 5.6] The server it is on, or was on last; empty until it was on one.」
+void carry_at(char *out, size_t size) {
+    pthread_mutex_lock(&held);
+    snprintf(out, size, "%s", at);
     pthread_mutex_unlock(&held);
 }
