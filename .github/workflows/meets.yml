@@ -23,8 +23,11 @@ jobs:
           }
           get Ground-Institute/laye built-pull-174 new-laye
           get Ground-Institute/laye built-main old-laye
-          get Ground-Institute/mycelia built-pull-135 new-mycelia
-          get Ground-Institute/mycelia built-main old-mycelia
+          get Ground-Institute/mycelia built-main new-mycelia
+          # 「[Opus 5.6] The one before mycelia's half was merged: main is the new one now.」
+          cp -r got/new-mycelia got/old-mycelia
+          cp meets/old-mycelia.head got/old-mycelia/head
+          echo "old-mycelia is built-main at $(cat got/old-mycelia/head)"
           for l in new-laye old-laye; do
             tar -xzf "got/$l/laye-x86_64-linux-$(cat "got/$l/head").tar.gz" -C "got/$l"
             find "got/$l" -name laye-front -type f | head -1 | xargs -I{} cp {} "got/$l-bin"
@@ -36,6 +39,9 @@ jobs:
           chmod +x got/*-bin
           test "$(cat got/new-laye/head)" = "$(cat meets/laye.head)"
           test "$(cat got/new-mycelia/head)" = "$(cat meets/mycelia.head)"
+          test "$(cat got/old-laye/head)" = "$(cat meets/old-laye.head)"
+          if cmp -s got/new-mycelia-bin got/old-mycelia-bin; then echo "old and new mycelia are the same"; exit 1; fi
+          if cmp -s got/new-laye-bin got/old-laye-bin; then echo "old and new laye are the same"; exit 1; fi
       - name: they meet
         run: |
           sudo apt-get install -y python3-cryptography >/dev/null
