@@ -7,7 +7,11 @@ module etcd_test;
 // (QNTX server/collected_keys_etcd.go). mycelia reads the keys through etcd's
 // JSON gateway, where every key and value is base64.
 import etcd : base64Into, unbase64Into, keysBodyInto, keyBodyInto, watchBodyInto, revisionOf,
-              keysInto, valueInto, said;
+              keysInto, valueInto, said, againAfter;
+
+// 「[Opus 5.6] What etcd refuses is not asked again every five seconds; an etcd that is away is.」
+static assert(againAfter(400) == 300 && againAfter(401) == 300 && againAfter(403) == 300);
+static assert(againAfter(0) == 5 && againAfter(503) == 5);
 
 char[64] b64(string s)() {
     char[64] buf = '.';
