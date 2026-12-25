@@ -126,6 +126,16 @@ int main() {
     check(!root.log.canFind(NOT_READ), "root: and nothing is said of a refusal", root.log);
     check(root.log.canFind(" as root"), "root: it says as whom it asks", root.log);
 
+    // 「[Opus 5.6] What an earlier mycelia kept is not left to be read as of now, where nobody reads.」
+    {
+        import etcd : forget;
+        auto old = dir ~ "/old";
+        write(old, "1798199000\nanswered 400");
+        forget(old);
+        check(!exists(old), "what is not read any more is not kept");
+        forget(old);
+    }
+
     stdout.writeln("collected: ", failed, " failed");
     return failed == 0 ? 0 : 1;
 }

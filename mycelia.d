@@ -1276,6 +1276,12 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     // 「[Opus 5.6] two that nobody reads on asked for it every five seconds. At laye it is asked as before.」
     bool watched = false;
     bool readHere = atLaye;
+    if (!readHere) {
+        import camefrom : anyRuns;
+        import etcd : forget;
+        __gshared char[512] old = void;
+        if (!anyRuns(home)) forget(old[0 .. collectedPathInto(home, old[])]);
+    }
     {
         import backlog : placesFrom;
         placesFrom();

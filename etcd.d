@@ -403,27 +403,62 @@ private __gshared size_t tokenLen;
 // 「[Opus 5.6] is collected would be, and said in the log, once until it is another. How long until etcd is」
 // 「[Opus 5.6] asked again.」
 private uint notDone(const(char)[] doing, ref Asked r) {
-    import refused : fromPeer, ownError;
-    if (r.whyLen > 0) return tell(ownError(host_[0 .. hostLen], doing, r.why[0 .. r.whyLen]), doing, r.status, r.why[0 .. r.whyLen]);
-    if (answerOverran) return tell(ownError(host_[0 .. hostLen], doing, "etcd answered with more than mycelia holds"), doing, r.status, "overran");
-    auto words = answerBuf[0 .. answerLen];
-    return tell(fromPeer("etcd", doing, r.status, words), doing, r.status, words);
+    if (r.whyLen > 0) return tell(doing, r.status, r.why[0 .. r.whyLen], null);
+    if (answerOverran) return tell(doing, r.status, "etcd answered with more than mycelia holds", null);
+    auto answered = answerBuf[0 .. answerLen];
+    return tell(doing, r.status, answerLen > 0 ? wordsOf(answered) : "etcd said nothing with it", answered);
 }
 
 private uint notDone(const(char)[] doing, const(char)[] why) {
-    import refused : ownError;
-    return tell(ownError(host_[0 .. hostLen], doing, why), doing, 0, why);
+    return tell(doing, 0, why, null);
+}
+
+// "make it so the system cannot lie"
+// 「[Opus 5.6] etcd answers with no Error of sacred-error's: what it says of a refusal is its `message`. All it」
+// 「[Opus 5.6] said, where there is none.」
+const(char)[] wordsOf(const(char)[] answered) {
+    import json : jsonString;
+    auto message = jsonString(answered, "message");
+    return message.length > 0 ? message : answered;
+}
+
+// 「[Opus 5.6] What was kept at path goes, where nobody reads it: it would stand as what holds now.」
+void forget(const(char)[] path) {
+    import core.stdc.errno : ENOENT, errno;
+    import core.stdc.string : strerror, strlen;
+    import core.sys.posix.unistd : unlink;
+    import said : line = said;
+    char[512] at = 0;
+    if (path.length >= at.length) return;
+    at[0 .. path.length] = path[];
+    if (unlink(at.ptr) == 0 || errno == ENOENT) return;
+    auto why = strerror(errno);
+    line("mycelia: what was kept of what is collected is still there: %.*s: %.*s\n", cast(int) path.length, path.ptr, cast(int) strlen(why), why);
 }
 
 private __gshared char[4096] told = 0;
 private __gshared size_t toldLen;
 
-private uint tell(E)(E why, const(char)[] doing, int status, const(char)[] words) {
+private uint tell(const(char)[] doing, int status, const(char)[] words, const(char)[] answered) {
     import core.stdc.stdio : snprintf;
     import core.stdc.stdlib : free;
     import core.stdc.time : time;
-    import refused : kept;
+    import refused : here, kept;
+    import sacred_error : pass, Severity, What;
     import said : line = said;
+    What what;
+    what.severity = Severity.error;
+    what.context.surface = host_[0 .. hostLen];
+    what.title = "etcd did not give what is collected";
+    what.why = words;
+    what.raw = answered;
+    auto made = here.make(what);
+    scope (exit) made.release();
+    char[512] hop = 0;
+    auto h = status > 0
+        ? snprintf(hop.ptr, hop.length, "mycelia %.*s etcd, which answered %d", cast(int) doing.length, doing.ptr, status)
+        : snprintf(hop.ptr, hop.length, "mycelia %.*s etcd", cast(int) doing.length, doing.ptr);
+    auto why = pass(made, hop[0 .. h < 0 ? 0 : h < hop.length ? h : hop.length - 1]);
     auto text = kept(why);
     if (text is null) return againAfter(status);
     scope (exit) free(text.ptr);
