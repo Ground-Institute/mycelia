@@ -311,7 +311,7 @@ void main() {
     __gshared char[256] stood = 0;
     __gshared bool ended_;
     kill(server, SIGSTOP);
-    auto says = new Thread({
+    auto confirms = new Thread({
         char[256] not = 0;
         auto end = MonoTime.currTime + 30.seconds;
         while (stood[0] == 0 && MonoTime.currTime < end) {
@@ -324,8 +324,8 @@ void main() {
         }
         ended_ = true;
     });
-    says.isDaemon = true;
-    says.start();
+    confirms.isDaemon = true;
+    confirms.start();
     foreach (_; 0 .. 400) { if (ended_) break; Thread.sleep(100.msecs); }
     immutable stands = !ended_, answered = tried;
     kill(server, SIGCONT);
