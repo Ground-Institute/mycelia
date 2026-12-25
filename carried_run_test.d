@@ -465,6 +465,17 @@ void main() {
         }
         return readText(at);
     }
+    // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
+    // 「[Opus 5.6] The same day is over for what comes over the stream, which keeps it longer than the row does:」
+    // 「[Opus 5.6] its person has it again by then, and can have taken it back.」
+    auto stale = logged({
+        assert(test_says(url.toStringz, nkey, &byLaye, under(c).toStringz, "sa".ptr,
+            (says("sa", c)[0 .. $ - 1] ~ `,"until":"2026-12-25T00:00:00Z"}`).toStringz) >= 1, "NATS did not take what is past its day");
+        foreach (_; 0 .. 50) { pass(); Thread.sleep(100.msecs); }
+    });
+    if (!stale.canFind("sa for " ~ c ~ " is not handed on: its time on the row was over")) never ~= "what is past its day came over the stream and is not refused: " ~ stale;
+    if (kept("sa") !is null) never ~= "what is past its day came over the stream and was put before its session";
+
     auto whole = logged({
         assert(test_tells(("handed." ~ a["did:key:".length .. $]).toStringz, "{}", 300), "NATS did not take what is asked");
         foreach (_; 0 .. 20) { Thread.sleep(100.msecs); pass(); }
