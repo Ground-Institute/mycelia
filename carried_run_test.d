@@ -158,6 +158,10 @@ void main() {
     auto late = asked("hc", a, "2026-12-25T00:00:00Z");
     assert(late.canFind(`"landed":false`) && late.canFind("its time on the row was over"), late);
     assert(kept("hc") is null, "what is past its time was handed on");
+    // 「[Opus 5.6] A time that does not read is not taken for one that says none.」
+    auto unread = asked("hf", a, "tomorrow");
+    assert(unread.canFind(`"landed":false`) && unread.canFind("does not read: tomorrow"), unread);
+    assert(kept("hf") is null, "what has a time that does not read was handed on");
 
     // 「[Opus 5.6] Ground's store does not take it: laye is told so and asks again, and then it lands.」
     void sql(string s) { assert(sqlite3_exec(db, s.toStringz, null, null, null) == SQLITE_OK, s); }

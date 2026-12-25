@@ -88,11 +88,14 @@ Told toldOf(const(char)[] whole) {
     return t;
 }
 
-// 「[Opus 5.6] Whether `until`, as laye writes a time (2026-12-25T11:22:25Z), is past. One that says none is not.」
+// 「[Opus 5.6] How long a time is as laye writes one: 2026-12-25T11:22:25Z.」
+enum STAMP = 20;
+
+// 「[Opus 5.6] Whether `until` is past. One that says none is not.」
 bool over(string until) {
     import std.datetime.systime : Clock;
     import std.datetime.timezone : UTC;
-    if (until.length != 20) return false;
+    if (until.length != STAMP) return false;
     return Clock.currTime(UTC()).toISOExtString()[0 .. 19] > until[0 .. 19];
 }
 
@@ -104,6 +107,7 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     auto session = buf[0 .. sessionOf(home, t.did, buf[])];
     // 「[Opus 5.6] Its time on the row is over: laye has it wait for its person again, who can let it go under」
     // 「[Opus 5.6] another id. What was asked of a machine that slept comes to it once it is awake.」
+    if (t.until.length != 0 && t.until.length != STAMP) { why = "its time on the row does not read: " ~ t.until; return false; }
     if (over(t.until)) { why = "its time on the row was over at " ~ t.until; return false; }
     // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     // 「[Fable 5.2] One that ended as it came is not handed it at its next start, with nobody asked.」
