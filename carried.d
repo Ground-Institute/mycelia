@@ -131,6 +131,7 @@ bool over(string until) {
 }
 
 private enum NOT_HERE = "the session it is for does not run here any more";
+private string pastOf(ref const Told t) { return "its time on the row was over at " ~ t.until; }
 
 // "so it should use NATS"
 // 「[Opus 5.6] The same, in whichever home of these holds its session (homes.d). Where one of them did not read,」
@@ -138,16 +139,17 @@ private enum NOT_HERE = "the session it is for does not run here any more";
 bool landed(const Home[] homes, ref const Told t, out string why) {
     import homes : asIn;
     string unread;
-    bool nowhere;
+    bool nowhere, past;
     foreach (h; homes) {
         bool there;
         string not;
         auto shut = asIn(h, { there = landed(h.at, t, not); });
         if (there) { why = null; return true; }
         if (shut.length == 0 && not == NOT_HERE) nowhere = true;
+        else if (shut.length == 0 && not == pastOf(t)) past = true;
         else if (unread.length == 0) unread = shut.length ? shut : homes.length > 1 ? h.at ~ ": " ~ not : not;
     }
-    why = !nowhere ? unread : unread.length ? NOT_HERE ~ ", as far as was read: " ~ unread : NOT_HERE;
+    why = past ? pastOf(t) : !nowhere ? unread : unread.length ? NOT_HERE ~ ", as far as was read: " ~ unread : NOT_HERE;
     return false;
 }
 
@@ -167,7 +169,7 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     }
     // 「[Opus 5.6] Its time on the row is over: laye has it wait for its person again, who can let it go under」
     // 「[Opus 5.6] another id. What was asked of a machine that slept comes to it once it is awake.」
-    if (over(t.until)) { why = "its time on the row was over at " ~ t.until; return false; }
+    if (over(t.until)) { why = pastOf(t); return false; }
     // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     // 「[Fable 5.2] One that ended as it came is not handed it at its next start, with nobody asked.」
     // 「[Opus 5.6] What could not be read is not that it does not run.」
