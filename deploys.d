@@ -7,11 +7,15 @@ module deploys;
 // 「[Opus 5.5] A deploy is the key /deploy/<node>/<owner>/<project> in the cluster's etcd, holding」
 // 「[Opus 5.5] a pull request's number or main, and the asking's id after it.」
 
+import etcd : Stays, leaseBody;
 import http : Http;
 
 enum PREFIX = "/deploy/";
 // 「[Opus 5.5] What came of each key is written under /deployed/, for whoever asked.」
 enum DONE = "/deployed/";
+// 「[Opus 5.6] Seconds that what came of an asking stays: a day, for whoever reads it later than the」
+// 「[Opus 5.6] node that asked, which waits seconds.」
+enum DONE_STAYS = 24 * 3600;
 // 「[Opus 5.5] Keys read under one name at a pass, each read and taken out on its own. More wait」
 // 「[Opus 5.5] for the next: those read are taken out.」
 enum LIMIT = 16;
@@ -116,12 +120,12 @@ string keyBody(const(char)[] key64) {
 
 // 「[Opus 5.5] What /v3/kv/txn is asked: while the key is at the revision it was read at, it is」
 // 「[Opus 5.5] taken out and what came of it written. With no revision, it is taken as it is.」
-string takeBody(const(char)[] key64, const(char)[] revision, const(char)[] done, const(char)[] outcome) {
+string takeBody(const(char)[] key64, const(char)[] revision, const(char)[] done, const(char)[] outcome, Stays stays) {
     const(char)[] compare = revision.length
         ? `"compare":[{"key":"` ~ key64 ~ `","result":"EQUAL","target":"MOD","mod_revision":"` ~ revision ~ `"}],`
         : "";
     return (`{` ~ compare ~ `"success":[{"request_delete_range":{"key":"` ~ key64 ~ `"}},{"request_put":{"key":"`
-        ~ b64(done) ~ `","value":"` ~ b64(outcome) ~ `"}}]}`).idup;
+        ~ b64(done) ~ `","value":"` ~ b64(outcome) ~ (stays.lease.length ? `","lease":"` ~ stays.lease : "") ~ `"}}]}`).idup;
 }
 
 // 「[Opus 5.5] Whether etcd did what the transaction asked: it says succeeded only when it did.」
@@ -169,7 +173,7 @@ private __gshared {
     size_t nameAt;
     string[] keys64;
     size_t keyAt;
-    string key64, keyText, revision, done, outcome;
+    string key64, keyText, revision, done, outcome, asRead;
     Once refusal, waits;
 }
 
@@ -416,7 +420,21 @@ private void gotKey(ref const Http r, void*) {
 private void take(const(char)[] rev, string what) {
     done = doneOf(keyText);
     outcome = what;
-    if (!ask("/v3/kv/txn", takeBody(key64, rev, done, outcome), &gotTaken)) going = false;
+    asRead = rev.idup;
+    if (!ask("/v3/lease/grant", leaseBody(DONE_STAYS), &gotLease)) going = false;
+}
+
+// 「[Opus 5.6] A key written again meanwhile is left as it is, and the lease then holds nothing and ends.」
+private void gotLease(ref const Http r, void*) {
+    import json : jsonString;
+    if (!answered(r, keyText ~ " was not taken out, since etcd gave what came of it no end; it is read again")) return;
+    auto id = jsonString(answer[0 .. r.len], "ID").idup;
+    if (id.length == 0) {
+        sayOnce(refusal, keyText ~ " was not taken out: etcd named no lease: " ~ answer[0 .. r.len < 240 ? r.len : 240]);
+        going = false;
+        return;
+    }
+    if (!ask("/v3/kv/txn", takeBody(key64, asRead, done, outcome, Stays.underLease(id)), &gotTaken)) going = false;
 }
 
 private void gotTaken(ref const Http r, void*) {

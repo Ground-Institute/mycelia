@@ -86,6 +86,19 @@ const(char)[] held(const(char)[] key) {
     return n == size_t.max ? null : value[0 .. n];
 }
 
+// 「[Opus 5.6] The lease the key is held under, or nothing: it has no end.」
+const(char)[] leaseOf(const(char)[] key) {
+    import json : jsonString;
+    __gshared char[64] id = void;
+    char[4096] body_ = 0;
+    size_t len;
+    if (!asked("/v3/kv/range", body_[0 .. keyBody(key, null, false, body_[])], len)) return "etcd did not answer";
+    auto l = jsonString(answer[0 .. len], "lease");
+    if (l.length > id.length) return "longer than a lease's id";
+    id[0 .. l.length] = l[];
+    return id[0 .. l.length];
+}
+
 __gshared char[1024] dir = 0;
 
 // 「[Fable 5.2] What the file at a path under the backlog holds, or nothing: it is not there.」
@@ -190,6 +203,14 @@ int main() {
     check(put("/backlog/blocked/item", "y\n"), "an item of that kind was put into etcd");
     passWith(true, true);
     check(held("/backlog/blocked/item") == "y", "an item that could not be placed is put back into etcd");
+    // "and/or also evict if it's key value hasn't been changed since like three hours?"
+    check(leaseOf("/backlog/blocked/item").length > 0, "and it goes by itself: put there without an end, it has one now");
+    char[64] first = 0;
+    auto was = leaseOf("/backlog/blocked/item");
+    first[0 .. was.length] = was[];
+    passWith(true, true);
+    check(held("/backlog/blocked/item") == "y" && leaseOf("/backlog/blocked/item") == first[0 .. was.length],
+        "put back once more it keeps the end it had, and does not start over");
 
     printf("backlog: %d failed\n", failed);
     return failed == 0 ? 0 : 1;

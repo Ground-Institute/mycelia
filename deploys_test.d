@@ -4,6 +4,7 @@ module deploys_test;
 
 // "dq {node} {project} {PR}"
 import deploys : named, projectOf, askOf, idNamed, doneOf, quoted, outcomeOf, keysBody, keyBody, takeBody, succeeded, endpointsOf;
+import etcd : Stays, leaseBody;
 
 const(char)[] projectSaid(const(char)[] key, const(char)[] node) {
     const(char)[] p;
@@ -56,9 +57,9 @@ static assert(outcomeOf("id1", "7", true, "it is", "2026-12-13 20:00Z", "T")
 static assert(keysBody("T") == `{"key":"L2RlcGxveS9ULw==","range_end":"L2RlcGxveS9UMA==","keys_only":true,"limit":16}`);
 static assert(keyBody("a2V5") == `{"key":"a2V5"}`);
 // 「[Opus 5.5] base64 of "/deployed/x" and of "o"」
-static assert(takeBody("a2V5", "7", "/deployed/x", "o")
-    == `{"compare":[{"key":"a2V5","result":"EQUAL","target":"MOD","mod_revision":"7"}],"success":[{"request_delete_range":{"key":"a2V5"}},{"request_put":{"key":"L2RlcGxveWVkL3g=","value":"bw=="}}]}`);
-static assert(takeBody("a2V5", null, "/deployed/x", "o")
+static assert(takeBody("a2V5", "7", "/deployed/x", "o", Stays.underLease("42"))
+    == `{"compare":[{"key":"a2V5","result":"EQUAL","target":"MOD","mod_revision":"7"}],"success":[{"request_delete_range":{"key":"a2V5"}},{"request_put":{"key":"L2RlcGxveWVkL3g=","value":"bw==","lease":"42"}}]}`);
+static assert(takeBody("a2V5", null, "/deployed/x", "o", Stays.untilTakenOut)
     == `{"success":[{"request_delete_range":{"key":"a2V5"}},{"request_put":{"key":"L2RlcGxveWVkL3g=","value":"bw=="}}]}`);
 
 static assert(succeeded(`{"header":{},"succeeded":true,"responses":[]}`));
@@ -67,3 +68,9 @@ static assert(!succeeded(`{"header":{},"responses":[]}`), "etcd leaves out a fal
 static assert(endpointsOf("http://a:2379, http://b:2379/") == ["http://a:2379", "http://b:2379"]);
 static assert(endpointsOf("http://a:2379") == ["http://a:2379"]);
 static assert(endpointsOf("") == []);
+
+// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+// 「[Opus 5.6] A write that does not say how long it stays is no write.」
+static assert(!__traits(compiles, takeBody("a2V5", "7", "/deployed/x", "o")));
+static assert(!__traits(compiles, { Stays s; }));
+static assert(leaseBody(86400) == `{"TTL":"86400"}`);

@@ -3,6 +3,7 @@ module backlog_test;
 // 「[Fable 5.2] CTFE tests — failure shows as a compile error.」
 
 // "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog, and it cares about resource utilisation"
+import etcd : Stays;
 import backlog : carries, placeOf, itemOf, kindNamed, itemNamed, keysBodyInto, keyBodyInto, putBodyInto, deletedOne;
 import machine : Machine, Unread;
 
@@ -82,7 +83,8 @@ string body_(alias into, Args...)(Args args) {
 
 static assert(body_!keysBodyInto() == `{"key":"L2JhY2tsb2cv","range_end":"L2JhY2tsb2cw","keys_only":true}`);
 static assert(body_!keyBodyInto("L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==") == `{"key":"L2JhY2tsb2cvbGlua2VkaW4vc2J2aA=="}`);
-static assert(body_!putBodyInto("L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==", "abc") == `{"key":"L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==","value":"YWJj"}`);
+static assert(body_!putBodyInto("L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==", "abc", Stays.untilTakenOut) == `{"key":"L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==","value":"YWJj"}`);
+static assert(body_!putBodyInto("L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==", "abc", Stays.underLease("42")) == `{"key":"L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==","value":"YWJj","lease":"42"}`);
 static assert(keyBodyInto("L2JhY2tsb2cv", new char[8]) == 0, "what does not fit is not cut");
 
 // 「[Fable 5.2] etcd says how many keys a deleterange deleted, and no number for none.」
