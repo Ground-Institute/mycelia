@@ -207,8 +207,15 @@ static void take(jsCtx *js, Agent *a) {
     so.Config.AckPolicy = js_AckExplicit;
     so.Config.AckWait = 30 * SECOND;
     so.Config.FilterSubject = under;
-    // 「[Fable 5.2] What NATS knows of an agent that ran nowhere for a week is let go; what is said to it is not.」
-    so.Config.InactiveThreshold = 7 * 24 * 3600 * SECOND;
+    // "regardless of policy, we are being terribly inefficient"
+    // 「[Opus 5.6] What NATS keeps of an agent nobody asks for is let go after a day; what is said to it is not.」
+    // 「[Opus 5.6] While it is kept, three machines beat for it every second. laye reads in it that a message was」
+    // 「[Opus 5.6] received for as long as the message stands, 24 hours from its release (laye-said, collected.rs,」
+    // 「[Opus 5.6] ON_THE_ROW). NATS counts from the last ask, or from the last it handed on where that is later」
+    // 「[Opus 5.6] (nats-server 2.14.6, consumer.go), and nothing is handed on before its release: so it outlasts」
+    // 「[Opus 5.6] the last question. With less than a day, a laye that was down can find nothing, and say of what」
+    // 「[Opus 5.6] was received that it was not.」
+    so.Config.InactiveThreshold = 24 * 3600 * SECOND;
     natsStatus s = js_PullSubscribeAsync(&a->sub, js, under, NULL, came, NULL, &o, &so, &code);
     if (s == NATS_OK) return;
     char reason[1024];

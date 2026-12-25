@@ -8,6 +8,11 @@ module etcd;
 // its own reads the keys, watches them from the revision it read, and keeps
 // them in `collected` each time one changes. It is the only writer of
 // `collected` then, and touches none of the buffers the passes use.
+//
+// "regardless of policy, we are being terribly inefficient"
+// 「[Opus 5.6] It asked as nobody, and etcd refused it every five seconds from two machines for at least」
+// 「[Opus 5.6] four days (139442 times on q by 2026-12-25), said in no log. It asks as the user that」
+// 「[Opus 5.6] backlog.d and deploys.d ask as, and begins where somebody reads what it keeps (mycelia.d).」
 
 import core.stdc.stdio : fopen, fwrite, fclose, rename;
 
@@ -248,8 +253,19 @@ private enum {
 
 // The most a range answer may be: every agent's value, base64.
 enum ANSWER_BYTES = 8 << 20;
+// 「[Opus 5.6] The most that is held of what a watch says.」
+enum WATCH_HELD = 65536;
 // How long one watch waits before the keys are read again whole.
 enum WATCH_SECONDS = 300;
+
+// 「[Opus 5.6] How long until etcd is asked again. An etcd that is away comes back by itself; what it」
+// 「[Opus 5.6] refuses, a person changes: its user, that user's role, or the password.」
+enum AGAIN_SECONDS = 5;
+enum REFUSED_SECONDS = 300;
+
+uint againAfter(int status) {
+    return status >= 400 && status < 500 ? REFUSED_SECONDS : AGAIN_SECONDS;
+}
 
 // The thread's own: nothing here is touched by a pass.
 private __gshared char[ANSWER_BYTES] answerBuf = void;
@@ -270,6 +286,8 @@ private extern (C) size_t intoAnswer(char* ptr, size_t size, size_t nmemb, void*
 
 private extern (C) size_t intoWatch(char* ptr, size_t size, size_t nmemb, void* user) {
     auto n = size * nmemb;
+    // 「[Opus 5.6] The first of it is held, for what etcd says where it refuses the watch.」
+    foreach (i; 0 .. n) if (answerLen < WATCH_HELD) answerBuf[answerLen++] = ptr[i];
     __gshared char[16 + 65536] seen = void;
     // What came, a window at a time, with what the last piece ended on.
     size_t at = 0;
@@ -309,6 +327,14 @@ private Asked ask(const(char)[] host, const(char)[] path, const(char)[] body_, b
     if (h is null) { r.code = -1; say("libcurl could not start a handle"); return r; }
     scope (exit) curl_easy_cleanup(h);
     void* headers = curl_slist_append(null, "Content-Type: application/json\0".ptr);
+    if (tokenLen > 0) {
+        enum AS = "Authorization: ";
+        __gshared char[AS.length + token_.length + 1] as = void;
+        as[0 .. AS.length] = AS[];
+        as[AS.length .. AS.length + tokenLen] = token_[0 .. tokenLen];
+        as[AS.length + tokenLen] = 0;
+        headers = curl_slist_append(headers, as.ptr);
+    }
     scope (exit) curl_slist_free_all(headers);
 
     answerLen = 0;
@@ -365,121 +391,231 @@ private __gshared char[512] keptPath = 0;
 private __gshared size_t keptPathLen;
 private __gshared char[256] host_ = 0;
 private __gshared size_t hostLen;
+// 「[Opus 5.6] Who etcd is asked as: nobody where no user is named.」
+private __gshared char[256] user_ = 0;
+private __gshared size_t userLen;
+private __gshared char[512] passwordFile = 0;
+private __gshared char[2048] token_ = 0;
+private __gshared size_t tokenLen;
 
-// What went wrong reading etcd, kept where what is collected would be.
-private void refused(long now, const(char)[] what, ref Asked r) {
-    __gshared char[400] why = void;
-    auto w = Out(why[]);
-    w.put("etcd at ");
-    w.put(host_[0 .. hostLen]);
-    w.put(" ");
-    w.put(what);
-    w.put(": ");
-    if (r.whyLen > 0) w.put(r.why[0 .. r.whyLen]);
-    else if (answerOverran) w.put("answered with more than mycelia holds");
-    else {
-        w.put("answered ");
-        char[12] d = 0;
-        size_t dl = 0;
-        int v = r.status;
-        if (v <= 0) d[dl++] = '0';
-        while (v > 0 && dl < d.length) { d[dl++] = cast(char)('0' + v % 10); v /= 10; }
-        foreach_reverse (i; 0 .. dl) w.put(d[i .. i + 1]);
+// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+// 「[Opus 5.6] What went wrong with etcd, as the Error a collect not done is (refused.d): kept where what」
+// 「[Opus 5.6] is collected would be, and said in the log, once until it is another. How long until etcd is」
+// 「[Opus 5.6] asked again.」
+private uint notDone(const(char)[] doing, ref Asked r) {
+    if (r.whyLen > 0) return tell(doing, r.status, r.why[0 .. r.whyLen], null);
+    if (answerOverran) return tell(doing, r.status, "etcd answered with more than mycelia holds", null);
+    auto answered = answerBuf[0 .. answerLen];
+    return tell(doing, r.status, answerLen > 0 ? wordsOf(answered) : "etcd said nothing with it", answered);
+}
+
+private uint notDone(const(char)[] doing, const(char)[] why) {
+    return tell(doing, 0, why, null);
+}
+
+// "make it so the system cannot lie"
+// 「[Opus 5.6] etcd answers with no Error of sacred-error's: what it says of a refusal is its `message`. All it」
+// 「[Opus 5.6] said, where there is none.」
+const(char)[] wordsOf(const(char)[] answered) {
+    import json : jsonString;
+    auto message = jsonString(answered, "message");
+    return message.length > 0 ? message : answered;
+}
+
+// 「[Opus 5.6] What was kept at path goes, where nobody reads it: it would stand as what holds now.」
+void forget(const(char)[] path) {
+    import core.stdc.errno : ENOENT, errno;
+    import core.stdc.string : strerror, strlen;
+    import core.sys.posix.unistd : unlink;
+    import said : line = said;
+    char[512] at = 0;
+    if (path.length >= at.length) return;
+    at[0 .. path.length] = path[];
+    if (unlink(at.ptr) == 0 || errno == ENOENT) return;
+    auto why = strerror(errno);
+    line("mycelia: what was kept of what is collected is still there: %.*s: %.*s\n", cast(int) path.length, path.ptr, cast(int) strlen(why), why);
+}
+
+private __gshared char[4096] told = 0;
+private __gshared size_t toldLen;
+
+private uint tell(const(char)[] doing, int status, const(char)[] words, const(char)[] answered) {
+    import core.stdc.stdio : snprintf;
+    import core.stdc.stdlib : free;
+    import core.stdc.time : time;
+    import refused : here, kept;
+    import sacred_error : pass, Severity, What;
+    import said : line = said;
+    What what;
+    what.severity = Severity.error;
+    what.context.surface = host_[0 .. hostLen];
+    what.title = "etcd did not give what is collected";
+    what.why = words;
+    what.raw = answered;
+    auto made = here.make(what);
+    scope (exit) made.release();
+    char[512] hop = 0;
+    auto h = status > 0
+        ? snprintf(hop.ptr, hop.length, "mycelia %.*s etcd, which answered %d", cast(int) doing.length, doing.ptr, status)
+        : snprintf(hop.ptr, hop.length, "mycelia %.*s etcd", cast(int) doing.length, doing.ptr);
+    auto why = pass(made, hop[0 .. h < 0 ? 0 : h < hop.length ? h : hop.length - 1]);
+    auto text = kept(why);
+    if (text is null) return againAfter(status);
+    scope (exit) free(text.ptr);
+    keepAt(keptPath[0 .. keptPathLen], cast(long) time(null), text);
+
+    // 「[Opus 5.6] The Error carries its moment, so it is what it says that is compared.」
+    __gshared char[4096] now = 0;
+    auto n = snprintf(now.ptr, now.length, "%.*s %d %zu %.*s", cast(int) doing.length, doing.ptr, status,
+        words.length, cast(int) words.length, words.ptr);
+    size_t len = n < 0 ? 0 : n < now.length ? n : now.length - 1;
+    if (now[0 .. len] == told[0 .. toldLen]) return againAfter(status);
+    told[0 .. len] = now[0 .. len];
+    toldLen = len;
+    // 「[Opus 5.6] A line of the log holds 2048 (said.d): a longer Error is said over more of them, whole.」
+    enum LINE = 1900;
+    for (size_t at = 0; at < text.length; at += LINE) {
+        auto part = text[at .. at + LINE < text.length ? at + LINE : $];
+        line("mycelia: what is collected was not read from etcd: %.*s\n", cast(int) part.length, part.ptr);
     }
-    keepAt(keptPath[0 .. keptPathLen], now, why[0 .. w.o]);
+    return againAfter(status);
+}
+
+// 「[Opus 5.6] etcd is asked to let the user in, with the password its file holds now, as backlog.d does.」
+// 「[Opus 5.6] 0 when it did, else how long until it is asked again.」
+private uint signIn() {
+    import backlog : signInBodyInto;
+    import core.stdc.stdio : fread;
+    import json : jsonString;
+    enum DOING = "asked to let its user in at";
+    char[1024] password = 0;
+    auto f = fopen(passwordFile.ptr, "rb");
+    if (f is null) {
+        notDone(DOING, "the password of its user was not read");
+        return REFUSED_SECONDS;
+    }
+    auto pn = fread(password.ptr, 1, password.length, f);
+    fclose(f);
+    while (pn > 0 && (password[pn - 1] == '\n' || password[pn - 1] == '\r' || password[pn - 1] == ' ')) pn--;
+    char[8192] request = 0;
+    auto n = signInBodyInto(user_[0 .. userLen], password[0 .. pn], request[]);
+    auto r = ask(host_[0 .. hostLen], "/v3/auth/authenticate", request[0 .. n], false, 10);
+    password[] = 0;
+    request[] = 0;
+    if (r.code != 0 || r.status != 200 || answerOverran) return notDone(DOING, r);
+    auto given = jsonString(answerBuf[0 .. answerLen], "token");
+    if (given.length == 0 || given.length > token_.length) return notDone(DOING, "etcd gave nothing to ask with");
+    token_[0 .. given.length] = given[];
+    tokenLen = given.length;
+    return 0;
 }
 
 // 「[Fable 5.2] Its own name: etcd.d's and pushed.d's routines were both `watchMain`, one C symbol,」
 // 「[Fable 5.2] and the binary kept one of the two. With an etcd named and no laye, mycelia」
 // 「[Fable 5.2] started the other module's routine and ended at address 0 (l, 2026-12-10 21:14).」
 private extern (C) void* collectedMain(void*) {
-    import core.stdc.time : time;
     import core.sys.posix.unistd : sleep;
+    while (true) if (auto wait = round()) sleep(wait);
+}
+
+// 「[Opus 5.6] The keys and their values read and kept, and watched until one changes. How long until the」
+// 「[Opus 5.6] next, 0 for at once.」
+private uint round() {
+    import core.stdc.time : time;
     __gshared char[1024] request = void;
     __gshared char[ANSWER_BYTES] kept = void;
     // The keys of one read, base64, a line each: names alone, far under a value.
     __gshared char[1 << 20] keys = void;
-    void misread(long at, const(char)[] what) {
-        Asked none;
-        foreach (c; what) if (none.whyLen < none.why.length) none.why[none.whyLen++] = c;
-        refused(at, "read", none);
-    }
-    while (true) {
-        auto rb = keysBodyInto(request[]);
-        auto r = ask(host_[0 .. hostLen], "/v3/kv/range", request[0 .. rb], false, 10);
-        auto now = cast(long) time(null);
-        if (r.code != 0 || r.status != 200 || answerOverran) {
-            refused(now, "did not give the keys of what is collected", r);
-            sleep(5);
-            continue;
-        }
-        auto from = revisionOf(answerBuf[0 .. answerLen]);
-        auto kn = keysInto(answerBuf[0 .. answerLen], keys[]);
-        if (from < 0 || kn == size_t.max) {
-            misread(now, "gave keys mycelia does not read, or more of them than it holds");
-            sleep(5);
-            continue;
-        }
-        // Each value alone, at the revision the keys were read at.
-        auto w_ = Out(kept[]);
-        w_.put(`{"collected":[`);
-        bool whole = true, first = true;
-        size_t at = 0;
-        while (at < kn) {
-            size_t eol = at;
-            while (eol < kn && keys[eol] != '\n') eol++;
-            auto one = keys[at .. eol];
-            at = eol + 1;
-            auto ob = keyBodyInto(one, from, request[]);
-            auto v = ask(host_[0 .. hostLen], "/v3/kv/range", request[0 .. ob], false, 10);
-            if (v.code != 0 || v.status != 200 || answerOverran) {
-                refused(cast(long) time(null), "did not give a value of what is collected", v);
-                whole = false;
-                break;
-            }
-            if (!first) w_.put(",");
-            first = false;
-            auto n = w_.full ? size_t.max : valueInto(answerBuf[0 .. answerLen], kept[w_.o .. $]);
-            if (n == size_t.max) {
-                misread(cast(long) time(null), "gave a value mycelia does not read, or more than it holds");
-                whole = false;
-                break;
-            }
-            w_.o += n;
-        }
-        if (!whole) {
-            sleep(5);
-            continue;
-        }
-        w_.put("]}");
-        if (w_.full) {
-            misread(now, "gave more than mycelia holds of what is collected");
-            sleep(5);
-            continue;
-        }
-        keepAt(keptPath[0 .. keptPathLen], now, kept[0 .. w_.o]);
+    enum KEYS = "asked for the keys of what is collected of", VALUE = "asked for a value of what is collected of",
+        WATCH = "watched what is collected at";
 
-        // Watched from the revision after the one read, until something
-        // changes, the watch ends, or it waited WATCH_SECONDS.
-        auto wb = watchBodyInto(from + 1, request[]);
-        auto w = ask(host_[0 .. hostLen], "/v3/watch", request[0 .. wb], true, WATCH_SECONDS);
-        if (!watchSaid && w.code != 0 && w.code != 28) {
-            // 28 is CURLE_OPERATION_TIMEDOUT: the watch waited its time.
-            refused(cast(long) time(null), "ended the watch", w);
-            sleep(5);
-        }
+    immutable before = tokenLen > 0;
+    if (userLen > 0 && !before) if (auto wait = signIn()) return wait;
+    // 「[Opus 5.6] What etcd lets a user in with ends: refused with an old one, it is let in anew at once.」
+    bool old(ref const Asked r) {
+        if (!before || r.status < 400 || r.status >= 500) return false;
+        tokenLen = 0;
+        return true;
     }
+
+    auto rb = keysBodyInto(request[]);
+    auto r = ask(host_[0 .. hostLen], "/v3/kv/range", request[0 .. rb], false, 10);
+    auto now = cast(long) time(null);
+    if (r.code != 0 || r.status != 200 || answerOverran) return old(r) ? 0 : notDone(KEYS, r);
+    auto from = revisionOf(answerBuf[0 .. answerLen]);
+    auto kn = keysInto(answerBuf[0 .. answerLen], keys[]);
+    if (from < 0 || kn == size_t.max) return notDone(KEYS, "etcd gave keys mycelia does not read, or more of them than it holds");
+    // 「[Opus 5.6] Each value alone, at the revision the keys were read at.」
+    auto w_ = Out(kept[]);
+    w_.put(`{"collected":[`);
+    bool first = true;
+    size_t at = 0;
+    while (at < kn) {
+        size_t eol = at;
+        while (eol < kn && keys[eol] != '\n') eol++;
+        auto one = keys[at .. eol];
+        at = eol + 1;
+        auto ob = keyBodyInto(one, from, request[]);
+        auto v = ask(host_[0 .. hostLen], "/v3/kv/range", request[0 .. ob], false, 10);
+        if (v.code != 0 || v.status != 200 || answerOverran) return old(v) ? 0 : notDone(VALUE, v);
+        if (!first) w_.put(",");
+        first = false;
+        auto n = w_.full ? size_t.max : valueInto(answerBuf[0 .. answerLen], kept[w_.o .. $]);
+        if (n == size_t.max) return notDone(VALUE, "etcd gave a value mycelia does not read, or more than it holds");
+        w_.o += n;
+    }
+    w_.put("]}");
+    if (w_.full) return notDone(VALUE, "etcd gave more than mycelia holds of what is collected");
+    keepAt(keptPath[0 .. keptPathLen], now, kept[0 .. w_.o]);
+    if (toldLen > 0) {
+        import said : line = said;
+        line("mycelia: what is collected is read from etcd again\n");
+        toldLen = 0;
+    }
+
+    // 「[Opus 5.6] Watched from the revision after the one read, until something」
+    // 「[Opus 5.6] changes, the watch ends, or it waited WATCH_SECONDS.」
+    auto wb = watchBodyInto(from + 1, request[]);
+    auto w = ask(host_[0 .. hostLen], "/v3/watch", request[0 .. wb], true, WATCH_SECONDS);
+    // 「[Opus 5.6] 28 is CURLE_OPERATION_TIMEDOUT: the watch waited its time.」
+    if (watchSaid || w.code == 28) return 0;
+    if (w.code != 0 || w.status != 200) return old(w) ? 0 : notDone(WATCH, w);
+    return notDone(WATCH, answerLen > 0 ? answerBuf[0 .. answerLen] : "etcd ended the watch and said nothing");
 }
 
 // Starts the thread that keeps what is collected from etcd at host, kept at
 // path. False when it did not start, and the passes ask the node as before.
+// 「[Opus 5.6] It asks as the user QNTX_ETCD_USER names, as backlog.d does, and says as whom.」
 bool watchFrom(const(char)[] host, const(char)[] path) {
+    import core.stdc.stdlib : getenv;
+    import core.stdc.string : strlen;
     import core.sys.posix.pthread : pthread_t, pthread_create;
-    if (host.length >= host_.length || path.length >= keptPath.length) return false;
+    import said : line = said;
+    if (host.length >= host_.length || path.length >= keptPath.length) {
+        line("mycelia: what is collected is not read from etcd: the etcd or the home is named longer than mycelia holds\n");
+        return false;
+    }
+    auto as = getenv("QNTX_ETCD_USER\0".ptr);
+    auto file = getenv("QNTX_ETCD_PASSWORD_FILE\0".ptr);
+    immutable an = as is null ? 0 : strlen(as), fn = file is null ? 0 : strlen(file);
+    if (an > 0 && (fn == 0 || an > user_.length || fn >= passwordFile.length)) {
+        line("mycelia: what is collected is not read from etcd: QNTX_ETCD_USER names a user, and QNTX_ETCD_PASSWORD_FILE no file mycelia holds the name of\n");
+        return false;
+    }
+    user_[0 .. an] = as[0 .. an];
+    userLen = an;
+    passwordFile[0 .. fn] = file[0 .. fn];
+    passwordFile[fn] = 0;
     foreach (i, c; host) host_[i] = c;
     hostLen = host.length;
     foreach (i, c; path) keptPath[i] = c;
     keptPathLen = path.length;
     pthread_t t;
-    return pthread_create(&t, null, &collectedMain, null) == 0;
+    if (pthread_create(&t, null, &collectedMain, null) != 0) {
+        line("mycelia: what is collected is not read from etcd: no thread was made for it\n");
+        return false;
+    }
+    line("mycelia: a session runs here, so what is collected is read from etcd at %.*s as %.*s\n", cast(int) hostLen, host_.ptr,
+        cast(int)(userLen > 0 ? userLen : 6), userLen > 0 ? user_.ptr : "nobody".ptr);
+    return true;
 }

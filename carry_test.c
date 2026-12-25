@@ -55,6 +55,26 @@ long long test_made(const char *url, const char *nkey, signs s, const char *key)
     return made;
 }
 
+// 「[Opus 5.6] How many it handed on of what was said to an agent, since NATS made what it keeps; -1 when it keeps nothing.」
+long long test_given(const char *url, const char *nkey, signs s, const char *key) {
+    by = s;
+    natsOptions *o = NULL;
+    natsConnection *c = NULL;
+    jsCtx *js = NULL;
+    jsConsumerInfo *ci = NULL;
+    long long given = -1;
+    natsOptions_Create(&o);
+    natsOptions_SetURL(o, url);
+    natsOptions_SetNKey(o, nkey, signature, NULL);
+    if (natsConnection_Connect(&c, o) == NATS_OK && natsConnection_JetStream(&js, c, NULL) == NATS_OK
+        && js_GetConsumerInfo(&ci, js, "SAID", key, NULL, NULL) == NATS_OK) given = (long long) ci->Delivered.Consumer;
+    jsConsumerInfo_Destroy(ci);
+    jsCtx_Destroy(js);
+    natsConnection_Destroy(c);
+    natsOptions_Destroy(o);
+    return given;
+}
+
 // 「[Opus 5.6] How many seconds NATS keeps what an agent's session said it has once nobody asks for it, after」
 // 「[Opus 5.6] it was told `anew` where that is more than 0; -1 when NATS did not say or did not take it.」
 long test_lasts(const char *url, const char *nkey, signs s, const char *key, long anew) {
