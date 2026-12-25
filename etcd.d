@@ -545,7 +545,7 @@ private uint round() {
     auto from = revisionOf(answerBuf[0 .. answerLen]);
     auto kn = keysInto(answerBuf[0 .. answerLen], keys[]);
     if (from < 0 || kn == size_t.max) return notDone(KEYS, "etcd gave keys mycelia does not read, or more of them than it holds");
-    // Each value alone, at the revision the keys were read at.
+    // 「[Opus 5.6] Each value alone, at the revision the keys were read at.」
     auto w_ = Out(kept[]);
     w_.put(`{"collected":[`);
     bool first = true;
@@ -573,11 +573,11 @@ private uint round() {
         toldLen = 0;
     }
 
-    // Watched from the revision after the one read, until something
-    // changes, the watch ends, or it waited WATCH_SECONDS.
+    // 「[Opus 5.6] Watched from the revision after the one read, until something」
+    // 「[Opus 5.6] changes, the watch ends, or it waited WATCH_SECONDS.」
     auto wb = watchBodyInto(from + 1, request[]);
     auto w = ask(host_[0 .. hostLen], "/v3/watch", request[0 .. wb], true, WATCH_SECONDS);
-    // 28 is CURLE_OPERATION_TIMEDOUT: the watch waited its time.
+    // 「[Opus 5.6] 28 is CURLE_OPERATION_TIMEDOUT: the watch waited its time.」
     if (watchSaid || w.code == 28) return 0;
     if (w.code != 0 || w.status != 200) return old(w) ? 0 : notDone(WATCH, w);
     return notDone(WATCH, answerLen > 0 ? answerBuf[0 .. answerLen] : "etcd ended the watch and said nothing");
