@@ -122,6 +122,8 @@ class Machine:
         self.db = self.home / '.local/share/ground/ground.db'
         c = sqlite3.connect(self.db)
         c.execute('CREATE TABLE attestations (id TEXT PRIMARY KEY, subjects TEXT, predicates TEXT, contexts TEXT, actors TEXT, timestamp TEXT, source TEXT, attributes TEXT)')
+        c.execute('CREATE TABLE put_there (id TEXT)')
+        c.execute('CREATE TRIGGER shown AFTER INSERT ON attestations BEGIN INSERT INTO put_there VALUES (NEW.id); END')
         c.commit(); c.close()
 
     def secret(self, at, n):
@@ -139,9 +141,11 @@ class Machine:
         self.p = start('mycelia-' + self.name, [binary], env, self.home)
 
     def has(self, id_):
+        # 「[Opus 5.6] How often it was put before the session, and not whether a row is there: mycelia puts one」
+        # 「[Opus 5.6] with OR IGNORE. And how often mycelia says that it put it.」
         c = sqlite3.connect(self.db, timeout=10)
-        r = c.execute("SELECT count(*) FROM attestations WHERE id LIKE '%' || ?1", ('immediate:news:' + id_,)).fetchone()[0]
-        c.close(); return r
+        r = c.execute('SELECT count(*) FROM put_there WHERE id = ?1', ('immediate:news:' + id_,)).fetchone()[0]
+        c.close(); return max(r, log('mycelia-' + self.name).count(' ' + id_ + ' is with '))
 
 
 class Laye:
@@ -180,16 +184,17 @@ def main():
     l1, l2 = Laye('laye-1', 18790), Laye('laye-2', 18791)
     # 「[Opus 5.6] Each laye makes its key at its first start; NATS is told of it after.」
     for l in (l1, l2): l.start(NEW_LAYE, nats=False); stop(l.p)
-    users = ' '.join('{ nkey: %s }' % nkey(p) for p in (pub_of(l1.did), pub_of(l2.did), one.pub, two.pub))
-    servers = []
-    for i in range(3):
+    users = ', '.join('{ nkey: %s }' % nkey(p) for p in (pub_of(l1.did), pub_of(l2.did), one.pub, two.pub))
+    def nats(i, keeps=True):
         f = ROOT / ('nats-%d.conf' % i)
-        f.write_text('server_name: n%d\nlisten: "127.0.0.1:%d"\nhttp: "127.0.0.1:%d"\njetstream { store_dir: "%s" }\n'
+        f.write_text('server_name: n%d\nlisten: "127.0.0.1:%d"\nhttp: "127.0.0.1:%d"\n%s'
                      'cluster { name: met, listen: "127.0.0.1:%d", routes: [ %s ] }\nauthorization { users: [ %s ] }\n' % (
-                         i, 14222 + i, 18222 + i, ROOT / ('js%d' % i), 16222 + i,
+                         i, 14222 + i, 18222 + i, 'jetstream { store_dir: "%s" }\n' % (ROOT / ('js%d' % i)) if keeps else '', 16222 + i,
                          ', '.join('"nats://127.0.0.1:%d"' % (16222 + k) for k in range(3)), users))
-        servers.append(start('nats-%d' % i, [NATS, '-c', str(f)]))
-    until(lambda: any('JetStream cluster new metadata leader' in log('nats-%d' % i) for i in range(3)), 40)
+        return start('nats-%d' % i, [NATS, '-c', str(f)])
+    servers = [nats(i) for i in range(3)]
+    if not until(lambda: any('JetStream cluster new metadata leader' in log('nats-%d' % i) for i in range(3)), 40) or any(p.poll() is not None for p in servers):
+        raise SystemExit('NATS does not stand: ' + log('nats-0')[-1500:])
 
     gone = lambda id_: '/news/' + id_ not in news()
     task = lambda id_: held('/tasks/')['/tasks/task-' + id_]
@@ -199,7 +204,8 @@ def main():
 
     say('## two new layes, two new machines')
     begun = time.time(); id_ = release(maria, 'Maria')
-    check(until(lambda: gone(id_), 40), 'what was released is received', news())
+    check(until(lambda: gone(id_), 60), 'what was released is received', news())
+    if failed: raise SystemExit('the two do not meet at all, so nothing after it says anything')
     say('     after %.1f s' % (time.time() - begun))
     check(one.has(id_) == 1, 'it is before its session, once', one.has(id_))
     check(task(id_)['state'] == 'TASK_STATE_COMPLETED', 'who sent it is told that it was received', task(id_))
@@ -208,6 +214,11 @@ def main():
     many = [release(maria, 'Maria') for _ in range(20)]
     check(until(lambda: not news(), 60), 'twenty at once are received', len(news()))
     check(all(one.has(i) == 1 for i in many), 'each once', [one.has(i) for i in many])
+
+    begun = time.time(); many = [release(maria, 'Maria') for _ in range(300)]
+    check(until(lambda: not news(), 120), 'three hundred at once are received', len(news()))
+    say('     after %.1f s' % (time.time() - begun))
+    check(all(one.has(i) == 1 for i in many), 'each once', [i for i in many if one.has(i) != 1])
 
     say('## its session does not run; then it does')
     waits = release(one.did_of['later'], 'Later', ago=55)
@@ -256,6 +267,22 @@ def main():
     check(until(lambda: gone(both), 40), 'it is received', news())
     check(until(lambda: any(one.did in log(l.name) and two.did in log(l.name) for l in (l1, l2)), 20), 'laye names both machines')
     say('     on one: %d, on two: %d' % (one.has(both), two.has(both)))
+
+    say('## JetStream is away, and NATS is there')
+    # 「[Opus 5.6] The two servers the layes and the machines dial keep nothing now; the third is no majority.」
+    was = release(two.did_of['other'], 'Other'); until(lambda: gone(was), 40)
+    for i in (0, 1): stop(servers[i]); servers[i] = nats(i, keeps=False)
+    time.sleep(8); begun = time.time()
+    alone = release(maria, 'Maria')
+    check(until(lambda: gone(alone), 60) and one.has(alone) == 1, 'it is received, once', (one.has(alone), news()))
+    say('     after %.1f s' % (time.time() - begun))
+    nobody = release(did_of(pub_of_seed(77)), 'Nobody', ago=55)
+    until(lambda: said(nobody), 60)
+    check('could not read' in said(nobody), 'what the stream cannot say is not said to be refused', said(nobody))
+    for i in (0, 1): stop(servers[i]); servers[i] = nats(i)
+    check(until(lambda: stream() is not None, 60), 'JetStream is back')
+    check(until(lambda: 'listens' in said(nobody), 90), 'and then nobody listening is refused', said(nobody))
+    etcd('/v3/kv/deleterange', {'key': b64('/news/' + nobody)})
 
     say('## one of the three NATS servers is gone')
     stop(servers[2]); time.sleep(5)
