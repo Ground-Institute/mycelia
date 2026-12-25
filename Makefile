@@ -137,6 +137,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) deploys.d etcd.d deploys_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) room.d room_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) pushed.d lasts.d probe.d qntx.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d pushed_test.d
+	ldc2 -of=$(TEST_OUT)/pushed-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) pushed_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	$(TEST_OUT)/pushed-run-test
 	ldc2 -of=$(TEST_OUT)/named-test -I=. -I=$(LIBPBT) named.d named_test.d
 	$(TEST_OUT)/named-test
 	ldc2 -of=$(TEST_OUT)/refused-test -I=. -I=$(LIBPBT) refused.d sacred_error.d zbuf.d refused_test.d

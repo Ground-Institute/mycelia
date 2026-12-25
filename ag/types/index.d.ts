@@ -37,7 +37,8 @@ export type View = { open?: string; armed?: { id: string; at: number }; moving?:
 // What `ground collected json` last said for this session: the lines it
 // holds, or, when it is no answer of the node's, what went wrong (ok false).
 // 「[Opus 5.5] over: the person's session is over, as mycelia said it (refused.d SESSION_OVER).」
-export type Said = { ok: boolean; text: string; lines: Line[]; over?: boolean }
+// 「[Opus 5.6] missing: what did not answer of what laye asked, a line each, where what did is in lines.」
+export type Said = { ok: boolean; text: string; lines: Line[]; over?: boolean; missing?: string[] }
 
 // A session that branched from this one, as `ground forks json` says it: its
 // id, and the name it holds, empty for none.

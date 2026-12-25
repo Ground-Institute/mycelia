@@ -1060,6 +1060,27 @@ test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($,
   await ui.unmount()
 })
 
+// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+// "it lands in front of the user, contextually at the exact point of interaction as it happens."
+// 「[Opus 5.6] In the words `ground collected` says it in (Ground-Institute/Ground-Code#421).」
+test('what did not answer is said in red over the pills, as it came, and the pills stand', async ($, on) => {
+  const half = JSON.stringify({ ...JSON.parse(KEPT), not_answered: [{ at: 'the laye behind it', status: 502 }] })
+  engine(on, [], half)
+  const ui = await mounted($)
+  const said = await ui.find({ type: 'Text', text: 'did not answer' })
+  expect(said?.text).toBe('did not answer, so what waits there is not shown: {"at":"the laye behind it","status":502}')
+  expect(said?.props.color).toBe('red')
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
+  await ui.unmount()
+})
+
+test('where all of it answered, nothing is said of it', async ($, on) => {
+  engine(on, [], JSON.stringify({ ...JSON.parse(KEPT), not_answered: [] }))
+  const ui = await mounted($)
+  expect(await ui.find({ type: 'Text', text: 'did not answer' })).toBeFalsy()
+  await ui.unmount()
+})
+
 // "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
 // 「[Opus 5.5] laye's 401 for a session past its end was drawn as laye not answering with an」
 // 「[Opus 5.5] Error, and its words never were (2026-12-12). mycelia now says it is over itself,」
