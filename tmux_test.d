@@ -372,6 +372,9 @@ unittest {
         ~ "  #[range=user|c-2]Maria a b c#[norange]"
         ~ "  #[range=user|namespaced.hand]#[fg=colour34]namespaced/handler.long.name#[default]#[norange]";
     assert(buf[0 .. n] == want, buf[0 .. n]);
+    // 「[Opus 5.6] What was released and is not with its session says why, beside what it says.」
+    n = drawnInto(`{"items":[{"id":"n-1","name":"Fia","note":"hi","not_yet":"no machine\nlistens","symbol":"+"}]}`, buf);
+    assert(buf[0 .. n] == "#[range=user|n-1]#[fg=colour34]Fia#[default] #[fg=colour244]hi#[default] #[fg=colour160]no machine listens#[default]#[norange]", buf[0 .. n]);
     assert(drawnInto(`{"items":[]}`, buf) == 0, "an empty row draws nothing");
     assert(drawnInto(`not json`, buf) == 0);
 }

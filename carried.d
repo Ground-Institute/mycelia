@@ -16,7 +16,7 @@ extern (C) nothrow @nogc {
     private int carry_from(const(char)* at, const(char)* as, Signs by);
     private int carry_wants(const(char)* keys);
     private void* carry_next(const(char)** says, int* length);
-    private void carry_done(void* message, int landed);
+    private void carry_done(void* message, int landed, const(char)* what);
     private void carry_why(char* out_, size_t size);
 }
 
@@ -55,7 +55,17 @@ string wantedOf(const string[] dids) {
 
 // 「[Fable 5.2] What one message is, read: none is left out, and why it cannot be put anywhere.」
 struct Told {
-    string id, did, detail, why;
+    string id, did, detail, until, why;
+}
+
+// "is the issue we were using NATS as a database in a sense?"
+// 「[Opus 5.6] What laye is answered: which message, and whether it stands where its session reads it. laye」
+// 「[Opus 5.6] takes nothing else for a receipt (laye-front, handed.rs).」
+string answerOf(string id, string why) {
+    import std.json : JSONValue;
+    JSONValue v = ["id": JSONValue(id), "landed": JSONValue(why.length == 0)];
+    if (why.length) v["why"] = why;
+    return v.toString();
 }
 
 Told toldOf(const(char)[] whole) {
@@ -71,10 +81,19 @@ Told toldOf(const(char)[] whole) {
     }
     t.id = text("id");
     t.did = text("did");
+    t.until = text("until");
     if (t.id.length == 0 || t.did.length == 0) { t.why = "it names no id and no agent"; return t; }
     auto name = text("name"), note = text("note");
     t.detail = (name.length ? name : "news") ~ (note.length ? ": " ~ note : "");
     return t;
+}
+
+// 「[Opus 5.6] Whether `until`, as laye writes a time (2026-12-25T11:22:25Z), is past. One that says none is not.」
+bool over(string until) {
+    import std.datetime.systime : Clock;
+    import std.datetime.timezone : UTC;
+    if (until.length != 20) return false;
+    return Clock.currTime(UTC()).toISOExtString()[0 .. 19] > until[0 .. 19];
 }
 
 // 「[Fable 5.2] Puts what one message says where its session reads it. True when it is there, or was.」
@@ -83,6 +102,9 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
     import sql : leaveNews, newsSeen, NEWS_BYTES;
     char[128] buf = void;
     auto session = buf[0 .. sessionOf(home, t.did, buf[])];
+    // 「[Opus 5.6] Its time on the row is over: laye has it wait for its person again, who can let it go under」
+    // 「[Opus 5.6] another id. What was asked of a machine that slept comes to it once it is awake.」
+    if (over(t.until)) { why = "its time on the row was over at " ~ t.until; return false; }
     // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     // 「[Fable 5.2] One that ended as it came is not handed it at its next start, with nobody asked.」
     if (session.length == 0 || !runs(home, session)) { why = "the session it is for does not run here any more"; return false; }
@@ -102,6 +124,8 @@ private __gshared {
     import dq.sign : Key;
     Key key_;
     string home_, asked_, saidWhy_;
+    // 「[Opus 5.6] Why each message that did not land did not, as it was said: laye asks for it every five seconds.」
+    string[string] saidNot_;
     bool going_;
 }
 
@@ -155,9 +179,13 @@ void pass() {
         auto t = toldOf(says[0 .. length]);
         string why = t.why;
         bool there = why.length == 0 && landed(home_, t, why);
-        if (!there) said("mycelia: %.*s for %.*s is not handed on: %.*s\n", cast(int) t.id.length, t.id.ptr,
-            cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
-        carry_done(message, there);
+        if (there) saidNot_.remove(t.id);
+        else if (t.id.length == 0 || saidNot_.get(t.id, null) != why) {
+            said("mycelia: %.*s for %.*s is not handed on: %.*s\n", cast(int) t.id.length, t.id.ptr,
+                cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
+            saidNot_[t.id] = why;
+        }
+        carry_done(message, there, answerOf(t.id, there ? null : why).toStringz);
     }
     char[1280] buf = void;
     carry_why(buf.ptr, buf.length);

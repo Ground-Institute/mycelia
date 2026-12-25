@@ -118,3 +118,44 @@ long test_says(const char *url, const char *nkey, signs s, const char *under, co
     natsOptions_Destroy(o);
     return holds;
 }
+
+// 「[Opus 5.6] laye's other way, for the test: one link that stays, as laye's does, and the answers on an」
+// 「[Opus 5.6] inbox of its own. Asks `what` under `under`; 1 once NATS has it.」
+static natsConnection *asks_over;
+static natsSubscription *answers_to;
+static natsInbox *inbox;
+
+int test_asks(const char *url, const char *nkey, signs s, const char *under, const char *what) {
+    by = s;
+    if (asks_over == NULL) {
+        natsOptions *o = NULL;
+        natsOptions_Create(&o);
+        natsOptions_SetURL(o, url);
+        natsOptions_SetNKey(o, nkey, signature, NULL);
+        natsStatus st = natsConnection_Connect(&asks_over, o);
+        natsOptions_Destroy(o);
+        if (st != NATS_OK) { asks_over = NULL; return 0; }
+        if (natsInbox_Create(&inbox) != NATS_OK
+            || natsConnection_SubscribeSync(&answers_to, asks_over, inbox) != NATS_OK) return 0;
+    }
+    return natsConnection_PublishRequestString(asks_over, under, inbox, what) == NATS_OK
+        && natsConnection_FlushTimeout(asks_over, 2000) == NATS_OK;
+}
+
+// 「[Opus 5.6] What was answered, in `out`: its length, 0 when nothing came yet, and -1 when NATS said that」
+// 「[Opus 5.6] nobody listens there.」
+int test_answer(char *out, int size) {
+    natsMsg *m = NULL;
+    if (answers_to == NULL) return 0;
+    natsStatus st = natsSubscription_NextMsg(&m, answers_to, 1);
+    if (st == NATS_NO_RESPONDERS || (st == NATS_OK && natsMsg_IsNoResponders(m))) {
+        natsMsg_Destroy(m);
+        return -1;
+    }
+    if (st != NATS_OK) return 0;
+    int n = natsMsg_GetDataLength(m);
+    if (n > size) n = size;
+    memcpy(out, natsMsg_GetData(m), (size_t) n);
+    natsMsg_Destroy(m);
+    return n;
+}

@@ -4,6 +4,11 @@
 // 「[Fable 5.2] it: it asks for what is said to each agent that runs here, and puts what comes in a list.」
 // 「[Fable 5.2] mycelia's loop takes from the list (carried.d), and only what it has put where the agent」
 // 「[Fable 5.2] reads it is confirmed. Nothing of D runs on this thread but the signature.」
+//
+// "is the issue we were using NATS as a database in a sense?"
+// 「[Opus 5.6] It comes two ways, and which of them a laye uses is that laye's: put on the stream, from which」
+// 「[Opus 5.6] it is pulled and confirmed; or asked under `handed.<key>`, where it is answered whether it landed」
+// 「[Opus 5.6] (laye-front, handed.rs) and nothing of it stays in NATS.」
 
 #include <pthread.h>
 #include <stdbool.h>
@@ -15,6 +20,8 @@
 #include "nats.h"
 
 #define STREAM "SAID"
+// 「[Opus 5.6] Not under `said.`, where the stream itself answers what is asked.」
+#define HANDED "handed."
 #define MOST_AGENTS 64
 #define MOST_WAITING 256
 #define KEY_BYTES 64
@@ -29,6 +36,8 @@ typedef int (*signs)(const char *nonce, unsigned char *signature);
 typedef struct {
     char key[KEY_BYTES];
     natsSubscription *sub;
+    // 「[Opus 5.6] What is asked under its key. It stands for as long as the session runs, also as `sub` ends.」
+    natsSubscription *asks;
     bool ended;
     bool wanted;
     // 「[Fable 5.2] How many seconds it has been asked for without a word against it.」
@@ -41,6 +50,8 @@ static char wanted[MOST_AGENTS][KEY_BYTES];
 static int wants;
 static natsMsg *waiting[MOST_WAITING];
 static int waits;
+// 「[Opus 5.6] What the answers go over: the one link, once it was made.」
+static natsConnection *answered_over;
 static signs sign_;
 // 「[Fable 5.2] The worker's alone, but for `ended`, which NATS's threads set under the lock.」
 static Agent agents[MOST_AGENTS];
@@ -65,14 +76,28 @@ static natsStatus signature(char **error, unsigned char **out, int *length, cons
     return NATS_OK;
 }
 
+static bool handed(natsMsg *m) {
+    return strncmp(natsMsg_GetSubject(m), HANDED, sizeof HANDED - 1) == 0;
+}
+
+static void answers(natsConnection *c, natsMsg *m, const char *what) {
+    const char *to = natsMsg_GetReply(m);
+    if (c == NULL || to == NULL) return;
+    natsStatus s = natsConnection_PublishString(c, to, what);
+    // 「[Opus 5.6] laye heard nothing, says so, and asks again.」
+    if (s != NATS_OK) say("laye was not answered on", to, natsStatus_GetText(s));
+}
+
 static void came(natsConnection *c, natsSubscription *s, natsMsg *m, void *none) {
-    (void) c; (void) s; (void) none;
+    (void) s; (void) none;
     pthread_mutex_lock(&held);
     bool room = waits < MOST_WAITING;
     if (room) waiting[waits++] = m;
     pthread_mutex_unlock(&held);
+    if (room) return;
     // 「[Fable 5.2] Not confirmed: NATS hands it again.」
-    if (!room) natsMsg_Destroy(m);
+    if (handed(m)) answers(c, m, "{\"landed\":false,\"why\":\"mycelia holds as many messages as it has room for\"}");
+    natsMsg_Destroy(m);
 }
 
 static void ended(natsConnection *c, natsSubscription *s, natsStatus st, void *agent) {
@@ -102,6 +127,10 @@ static void refused(char *reason, size_t size, natsStatus s, jsErrCode code) {
 static void drop(Agent *a, bool gone) {
     natsSubscription *s = a->sub;
     if (s != NULL) natsSubscription_Destroy(s);
+    if (gone) {
+        natsSubscription_Destroy(a->asks);
+        a->asks = NULL;
+    }
     pthread_mutex_lock(&held);
     a->sub = NULL;
     a->ended = false;
@@ -123,6 +152,17 @@ static natsStatus made(jsCtx *js, Agent *a, const jsConsumerConfig *as, jsErrCod
     jsConsumerConfig c = *as;
     c.Durable = a->key;
     return js_AddConsumer(NULL, js, STREAM, &c, NULL, code);
+}
+
+static bool listens(natsConnection *c, Agent *a) {
+    if (a->asks != NULL) return true;
+    char under[KEY_BYTES + sizeof HANDED];
+    snprintf(under, sizeof under, HANDED "%s", a->key);
+    natsStatus s = natsConnection_Subscribe(&a->asks, c, under, came, NULL);
+    if (s == NATS_OK) return true;
+    a->asks = NULL;
+    say("what is asked of an agent here is not heard", a->key, natsStatus_GetText(s));
+    return false;
 }
 
 static void take(jsCtx *js, Agent *a) {
@@ -197,7 +237,12 @@ static void *works(void *none) {
     natsConnection *c = NULL;
     jsCtx *js = NULL;
     for (;; sleep(1)) {
-        if (c == NULL && (c = link_()) == NULL) { sleep(4); continue; }
+        if (c == NULL) {
+            if ((c = link_()) == NULL) { sleep(4); continue; }
+            pthread_mutex_lock(&held);
+            answered_over = c;
+            pthread_mutex_unlock(&held);
+        }
         if (js == NULL) {
             jsOptions o;
             jsOptions_Init(&o);
@@ -228,6 +273,7 @@ static void *works(void *none) {
             bool over = a->ended;
             pthread_mutex_unlock(&held);
             if (!a->wanted) { drop(a, true); continue; }
+            if (!listens(c, a)) all = false;
             if (over) drop(a, false);
             if (a->sub == NULL) take(js, a);
             else if (a->well < 5) a->well++;
@@ -285,8 +331,14 @@ void *carry_next(const char **says, int *length) {
 }
 
 // 「[Fable 5.2] It is where its agent reads it: NATS keeps it no more. Else NATS hands it again, in ten seconds.」
-void carry_done(void *m, int landed) {
-    if (landed) natsMsg_Ack(m, NULL);
+// 「[Opus 5.6] Asked for, laye is told `what`, which is JSON.」
+void carry_done(void *m, int landed, const char *what) {
+    if (handed(m)) {
+        pthread_mutex_lock(&held);
+        natsConnection *c = answered_over;
+        pthread_mutex_unlock(&held);
+        answers(c, m, what);
+    } else if (landed) natsMsg_Ack(m, NULL);
     else natsMsg_NakWithDelay(m, 10000, NULL);
     natsMsg_Destroy(m);
 }

@@ -7,7 +7,7 @@ module carried_run_test;
 // 「[Fable 5.2] session that runs here is put in ground's store and is gone from NATS; what is said to」
 // 「[Fable 5.2] one that does not run waits there, and comes when it does.」
 
-import carried : carriedFrom, nkeyOf, pass, toldOf, wantedOf;
+import carried : answerOf, carriedFrom, nkeyOf, over, pass, toldOf, wantedOf;
 
 extern (C) {
     alias Signs = int function(const(char)*, ubyte*) nothrow @nogc;
@@ -15,6 +15,8 @@ extern (C) {
     long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
     long test_lasts(const(char)* url, const(char)* nkey, Signs s, const(char)* key, long anew);
     long test_made(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
+    int test_asks(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* what);
+    int test_answer(char* out_, int size);
 }
 
 private __gshared {
@@ -31,6 +33,7 @@ private extern (C) int byLaye(const(char)* nonce, ubyte* signature) nothrow @nog
 void main() {
     import core.thread : Thread;
     import core.time : MonoTime, msecs, seconds;
+    import std.algorithm : canFind;
     import dq.sign : readKey;
     import etc.c.sqlite3;
     import sacred_error : SacredError;
@@ -48,6 +51,9 @@ void main() {
     assert(nkeyOf(first) == "UDLVVGABQKYQVN6VJP7NHSLEA45A5YLS6PNKMIZFV4BBU2HXA5IRUVAL", nkeyOf(first));
     assert(wantedOf(["did:key:z6MkA", "Maria", "did:key:", "did:key:z6MkB"]) == "z6MkA\nz6MkB\n");
     assert(toldOf("{").why.length && toldOf(`{"id":"l1"}`).why.length);
+    assert(over("2026-12-25T00:00:00Z") && !over("2126-12-25T00:00:00Z") && !over(null));
+    assert(answerOf("l1", null) == `{"id":"l1","landed":true}`, answerOf("l1", null));
+    assert(answerOf("l1", "why") == `{"id":"l1","landed":false,"why":"why"}`, answerOf("l1", "why"));
 
     auto home = tempDir ~ "/mycelia-carried-" ~ thisProcessID.to!string;
     scope (exit) rmdirRecurse(home);
@@ -119,21 +125,69 @@ void main() {
         }
     }
     string under(string did) { return "said." ~ did["did:key:".length .. $]; }
+
+    // "is the issue we were using NATS as a database in a sense?"
+    // 「[Opus 5.6] What laye asks and is answered, with no stream made yet: nothing of it stays in NATS. An」
+    // 「[Opus 5.6] ask is answered by a pass, or refused by NATS where nobody listens for the agent.」
+    enum refused = "nobody listens";
+    string asked(string id, string did, string over_ = "2126-12-25T00:00:00Z") {
+        auto what = says(id, did)[0 .. $ - 1] ~ `,"until":"` ~ over_ ~ `"}`;
+        char[2048] buf = void;
+        // 「[Opus 5.6] An answer that came late to the ask before is not this one's.」
+        while (test_answer(buf.ptr, buf.length) != 0) {}
+        if (!test_asks(url.toStringz, nkey, &byLaye, ("handed." ~ did["did:key:".length .. $]).toStringz, what.toStringz)) return null;
+        auto by = MonoTime.currTime + 10.seconds;
+        while (MonoTime.currTime < by) {
+            pass();
+            auto n = test_answer(buf.ptr, buf.length);
+            if (n < 0) return refused;
+            if (n > 0) return buf[0 .. n].idup;
+            Thread.sleep(20.msecs);
+        }
+        return "no answer";
+    }
+    string yes(string id) { return `{"id":"` ~ id ~ `","landed":true}`; }
+    until(() => asked("ha", a) == yes("ha"), "what was asked of a session that runs here was never answered as landed");
+    assert(kept("ha").canFind("aa") && kept("ha").canFind(`Fia to Maria: send \"the\" export`), kept("ha"));
+    auto once = kept("ha");
+    assert(asked("ha", a) == yes("ha"), "asked again, what landed is not said to have");
+    assert(kept("ha") == once, "asked again, it was put there again");
+    assert(asked("hb", b) == refused, "a session that does not run is listened for");
+
+    // 「[Opus 5.6] Its time on the row is over: its person is asked again, so it is not handed on as well.」
+    auto late = asked("hc", a, "2026-12-25T00:00:00Z");
+    assert(late.canFind(`"landed":false`) && late.canFind("its time on the row was over"), late);
+    assert(kept("hc") is null, "what is past its time was handed on");
+
+    // 「[Opus 5.6] Ground's store does not take it: laye is told so and asks again, and then it lands.」
+    void sql(string s) { assert(sqlite3_exec(db, s.toStringz, null, null, null) == SQLITE_OK, s); }
+    sql("ALTER TABLE attestations RENAME TO away");
+    auto unkept = asked("hd", a);
+    sql("ALTER TABLE away RENAME TO attestations");
+    assert(unkept.canFind(`"landed":false`) && unkept.canFind("ground's store"), unkept);
+    assert(asked("hd", a) == yes("hd") && kept("hd") !is null, "what the store did not take never landed");
+
     long say(string id, string did) {
         return test_says(url.toStringz, nkey, &byLaye, under(did).toStringz, id.toStringz, says(id, did).toStringz);
     }
     long holds() { return test_says(url.toStringz, nkey, &byLaye, null, null, null); }
     until(() => say("la", a) >= 0, "NATS never took what is said");
+
+    // 「[Opus 5.6] A laye that asks puts it on the stream too, for a mycelia that only pulls. Both come here:」
+    // 「[Opus 5.6] it stands once, and is gone from NATS.」
+    assert(say("ha", a) >= 1);
+    until(() => holds() == 0, "what landed as it was asked stays on the stream");
+    assert(kept("ha") == once, "it came both ways and was put there twice");
     assert(say("lb", b) >= 1);
 
     until(() => kept("la") !is null, "what was said to a session that runs here never came");
-    import std.algorithm : canFind;
     assert(kept("la").canFind("aa") && kept("la").canFind(`Fia to Maria: send \"the\" export`), kept("la"));
     until(() => holds() == 1, "what came is still on NATS");
     assert(kept("lb") is null, "a session that does not run was handed something");
 
     starts("bb");
     until(() => kept("lb") !is null, "what waited never came to the session that started");
+    until(() => asked("hb", b) == yes("hb"), "what was asked of a session that started was never answered as landed");
     until(() => holds() == 0, "what came is still on NATS");
 
     // "we need to move on to completely using NATS"
@@ -145,6 +199,7 @@ void main() {
     remove(home ~ "/.claude/sessions/aa.json");
     foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
     assert(has(a) == had, "what a session said it has was taken from NATS as it ended");
+    assert(asked("he", a) == refused, "a session that ended is still listened for");
     starts("aa");
     assert(say("lc", a) >= 1);
     until(() => kept("lc") !is null, "what was said to a session that runs again never came");
