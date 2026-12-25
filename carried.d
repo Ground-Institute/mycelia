@@ -15,6 +15,7 @@ extern (C) nothrow @nogc {
     private alias Signs = int function(const(char)* nonce, ubyte* signature);
     private int carry_from(const(char)* at, const(char)* as, Signs by);
     private int carry_wants(const(char)* keys, int* unpulled);
+    private int carry_landed(const(char)* keys);
     private int carry_heard(char* out_, size_t size);
     private void* carry_next(const(char)** says, int* length);
     private void carry_done(void* message, int landed, const(char)* what, char* why, size_t size);
@@ -165,7 +166,8 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
 private __gshared {
     import dq.sign : Key;
     Key key_;
-    string home_, asked_, saidWhy_, by_, saidUnread_;
+    string home_, asked_, saidWhy_, by_, saidUnread_, endedUnread_;
+    bool endedKnown_;
     // 「[Opus 5.6] What was heard from NATS beside what is asked of it: the same over and over is said once.」
     bool[string] heard_;
     // 「[Opus 5.6] Why each message that did not land did not, as it was said: laye asks for it every five seconds.」
@@ -203,9 +205,32 @@ void carriedFrom(const(char)[] home) {
         putDID(did, key_.public_);
         by_ = did.slice().idup;
     }
+    answersForEnded();
     going_ = carry_from(at.toStringz, nkeyOf(key_.public_).toStringz, &signed) != 0;
     if (going_) said("mycelia: what is released to a session here is taken from NATS at %.*s\n", cast(int) at.length, at.ptr);
     else said("mycelia: what is released is not taken from NATS: no thread was made for it\n");
+}
+
+// "make it so the system cannot lie"
+// 「[Opus 5.6] The mycelia before this one can have put down what laye has no answer of yet, for a session that」
+// 「[Opus 5.6] ended since. Ground's store says for whom. Until that is read it is asked again, at each pass.」
+private void answersForEnded() {
+    import camefrom : keysOf;
+    import sql : newsFor;
+    import std.string : toStringz;
+    if (endedKnown_) return;
+    const(char)[] unread;
+    auto sessions = newsFor(home_, unread);
+    string now = unread.idup;
+    if (now.length == 0) {
+        endedKnown_ = true;
+        auto over = carry_landed(wantedOf(keysOf(home_, sessions, now)).toStringz);
+        if (over) said("mycelia: %d sessions more were sent something in the last day than mycelia listens for\n", over);
+    }
+    if (now == endedUnread_) return;
+    endedUnread_ = now;
+    if (now.length) said("mycelia: not every session that ended is answered for: %.*s\n", cast(int) now.length, now.ptr);
+    else said("mycelia: the sessions that ended are answered for\n");
 }
 
 // 「[Fable 5.2] Whether this mycelia takes what is released from NATS: MYCELIA_NATS names one.」
@@ -218,6 +243,7 @@ void pass() {
     import camefrom : runningHere;
     import std.string : toStringz;
     if (!going_) return;
+    answersForEnded();
     string unread;
     auto wanted = wantedOf(runningHere(home_, unread));
     if (unread != saidUnread_) {

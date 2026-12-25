@@ -89,6 +89,9 @@ static char barred_[512];
 #define BARRED_RESTS 10
 static char wanted[MOST_HEARD][KEY_BYTES];
 static int wants;
+// 「[Opus 5.6] Those something was put down for before this mycelia began, until the worker has them.」
+static char putFor[MOST_HEARD][KEY_BYTES];
+static int lands;
 static natsMsg *waiting[MOST_WAITING];
 static int waits;
 static signs sign_;
@@ -347,7 +350,7 @@ static void *works(void *none) {
     natsConnection *c = NULL;
     jsCtx *js = NULL;
     int calm = 0, from = 0;
-    static char now[MOST_HEARD][KEY_BYTES];
+    static char now[MOST_HEARD][KEY_BYTES], before[MOST_HEARD][KEY_BYTES];
     for (;; sleep(1)) {
         if (c == NULL && (c = dialed()) == NULL) { sleep(4); continue; }
         // 「[Opus 5.6] nats.c dials again by itself, but not after an error it does not know, nor after a sign-in」
@@ -393,6 +396,9 @@ static void *works(void *none) {
         pthread_mutex_lock(&held);
         int n = wants;
         memcpy(now, wanted, sizeof now);
+        int ended_ = lands;
+        memcpy(before, putFor, sizeof before);
+        lands = 0;
         pthread_mutex_unlock(&held);
         for (int i = 0; i < MOST_HEARD; i++) agents[i].wanted = false;
         for (int w = 0; w < n; w++) {
@@ -416,6 +422,20 @@ static void *works(void *none) {
                 pthread_mutex_unlock(&held);
             }
             if (a != NULL) { a->wanted = true; a->since = 0; }
+        }
+        // 「[Opus 5.6] As one that ended just now. One that runs has its place already, and goes before.」
+        for (int e = 0; e < ended_; e++) {
+            Agent *a = NULL, *free_ = NULL;
+            for (int i = 0; i < MOST_HEARD && a == NULL; i++) {
+                if (agents[i].key[0] && strcmp(agents[i].key, before[e]) == 0) a = &agents[i];
+                else if (!agents[i].key[0] && free_ == NULL) free_ = &agents[i];
+            }
+            if (a != NULL) continue;
+            if (free_ == NULL) { once("a session that ended is not answered for: others run in its place", before[e], ""); continue; }
+            pthread_mutex_lock(&held);
+            snprintf(free_->key, sizeof free_->key, "%s", before[e]);
+            pthread_mutex_unlock(&held);
+            free_->since = time(NULL);
         }
         bool all = true;
         int pulls = 0;
@@ -465,22 +485,37 @@ int carry_from(const char *at, const char *as, signs by) {
     return 1;
 }
 
-// 「[Fable 5.2] The agents that run here, each by its key: `z6Mk…\n` for each. How many it has no room for.」
-// 「[Opus 5.6] In `unpulled`, how many of the others the stream is not asked for.」
-int carry_wants(const char *keys, int *unpulled) {
+// 「[Opus 5.6] Each key of `keys` into `list`, and how many it has no room for.」
+static int listed(const char *keys, char list[MOST_HEARD][KEY_BYTES], int *many) {
     int over = 0;
-    pthread_mutex_lock(&held);
-    wants = 0;
+    *many = 0;
     while (*keys) {
         size_t n = strcspn(keys, "\n");
         if (n > 0 && n < KEY_BYTES) {
-            if (wants < MOST_HEARD) {
-                memcpy(wanted[wants], keys, n);
-                wanted[wants++][n] = 0;
+            if (*many < MOST_HEARD) {
+                memcpy(list[*many], keys, n);
+                list[(*many)++][n] = 0;
             } else over++;
         }
         keys += n + (keys[n] != 0);
     }
+    return over;
+}
+
+// 「[Opus 5.6] The agents something was put down for in the last day, whether they run or not. Those that do」
+// 「[Opus 5.6] not are answered for as one that ends now. How many it has no room for.」
+int carry_landed(const char *keys) {
+    pthread_mutex_lock(&held);
+    int over = listed(keys, putFor, &lands);
+    pthread_mutex_unlock(&held);
+    return over;
+}
+
+// 「[Fable 5.2] The agents that run here, each by its key: `z6Mk…\n` for each. How many it has no room for.」
+// 「[Opus 5.6] In `unpulled`, how many of the others the stream is not asked for.」
+int carry_wants(const char *keys, int *unpulled) {
+    pthread_mutex_lock(&held);
+    int over = listed(keys, wanted, &wants);
     *unpulled = wants > MOST_AGENTS ? wants - MOST_AGENTS : 0;
     pthread_mutex_unlock(&held);
     return over;

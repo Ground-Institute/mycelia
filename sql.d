@@ -448,6 +448,49 @@ bool newsSeen(const(char)[] home, const(char)[] id, out const(char)[] unread) {
     return step != SQLITE_DONE;
 }
 
+// "make it so the system cannot lie"
+// 「[Opus 5.6] The sessions something was put down for in the last day, each once: laye asks about a message for」
+// 「[Opus 5.6] a day at most. What is kept for a whole project names no session.」
+enum NEWS_FOR_SQL = "SELECT DISTINCT contexts FROM attestations WHERE id >= 'immediate:news:' AND id < 'immediate:news;' "
+    ~ "AND timestamp > strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 day')";
+
+// 「[Opus 5.6] `unread` is why that is not known, and is empty when it is.」
+string[] newsFor(const(char)[] home, out const(char)[] unread) {
+    import core.stdc.stdio : fopen, fclose;
+    import std.algorithm : endsWith, startsWith;
+    import std.string : fromStringz;
+
+    __gshared char[512] path = void;
+    if (dbPathInto(home, path[]) == 0) { unread = "ground's store has no place under this home"; return null; }
+    auto probe = fopen(&path[0], "rb");
+    if (probe is null) { unread = "ground's store is not there"; return null; }
+    fclose(probe);
+
+    sqlite3* db;
+    auto opened = openGround(&path[0], db);
+    if (opened != SQLITE_OK) { unread = storeSaid("did not open", null, opened); return null; }
+    sqlite3_stmt* stmt;
+    auto prepared = sqlite3_prepare_v2(db, NEWS_FOR_SQL.ptr, cast(int) NEWS_FOR_SQL.length, &stmt, null);
+    if (prepared != SQLITE_OK) {
+        unread = storeSaid("did not take the question", db, prepared);
+        sqlite3_close(db);
+        return null;
+    }
+    enum OPENS = `["session:`, CLOSES = `"]`;
+    string[] sessions;
+    int step;
+    while ((step = sqlite3_step(stmt)) == SQLITE_ROW) {
+        auto text = sqlite3_column_text(stmt, 0);
+        if (text is null) continue;
+        auto to = (cast(const(char)*) text).fromStringz;
+        if (to.startsWith(OPENS) && to.endsWith(CLOSES)) sessions ~= to[OPENS.length .. $ - CLOSES.length].idup;
+    }
+    if (step != SQLITE_DONE) unread = storeSaid("did not answer", db, step);
+    sqlite3_finalize(stmt);
+    sqlite3_close(db);
+    return sessions;
+}
+
 // Writes the item down. True when the row is in the store, whether this call
 // put it there or an earlier poll did.
 // 「[Opus 5.6] `why` is why it is not, in SQLite's words where it is SQLite that refused.」

@@ -158,10 +158,16 @@ string[] runningHere(const(char)[] home) {
 
 // 「[Opus 5.6] `unread` is what could not be read of them: who that is, is not among them.」
 string[] runningHere(const(char)[] home, out string unread) {
+    auto ids = runningIds(home, unread);
+    return keysOf(home, ids, unread);
+}
+
+// 「[Opus 5.6] The key each of these sessions has on this machine. `unread` is kept where it says something.」
+string[] keysOf(const(char)[] home, const(string)[] ids, ref string unread) {
     import sacred_error : SacredError;
     import signed : keptKey, putDID;
     string[] dids;
-    foreach (id; runningIds(home, unread)) {
+    foreach (id; ids) {
         if (!anId(id)) continue;
         ZBuf at, did;
         pathInto(at, home, id, "key");
