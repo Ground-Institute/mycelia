@@ -21,6 +21,7 @@ extern (C) nothrow @nogc {
     private void* carry_next(const(char)** says, int* length);
     private void carry_done(void* message, int landed, const(char)* what, char* why, size_t size);
     private void carry_why(char* out_, size_t size);
+    private void carry_at(char* out_, size_t size);
 }
 
 enum KEY = "did:key:";
@@ -189,7 +190,7 @@ bool landed(const(char)[] home, ref const Told t, out string why) {
 private __gshared {
     import dq.sign : Key;
     Key key_;
-    string home_, asked_, saidWhy_, by_, saidUnread_, endedUnread_, endedAsked_;
+    string home_, asked_, saidWhy_, by_, saidUnread_, endedUnread_, endedAsked_, saidAt_;
     bool endedKnown_;
     // 「[Opus 5.6] What was heard from NATS beside what is asked of it: the same over and over is said once.」
     bool[string] heard_;
@@ -306,6 +307,13 @@ void pass() {
         auto untold = buf[0 .. strlen(buf.ptr)];
         if (untold.length) said("mycelia: NATS was not told what became of %.*s: %.*s\n", cast(int) t.id.length, t.id.ptr,
             cast(int) untold.length, untold.ptr);
+    }
+    // 「[Opus 5.6] Which server it is on, said once it is and at each change: the line at the start says only」
+    // 「[Opus 5.6] where it will be looked for.」
+    carry_at(buf.ptr, buf.length);
+    if (buf[0 .. strlen(buf.ptr)] != saidAt_) {
+        saidAt_ = buf[0 .. strlen(buf.ptr)].idup;
+        said("mycelia: NATS is reached at %.*s\n", cast(int) saidAt_.length, saidAt_.ptr);
     }
     while (carry_heard(buf.ptr, buf.length)) {
         auto heard = buf[0 .. strlen(buf.ptr)];
