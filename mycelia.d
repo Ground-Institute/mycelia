@@ -307,7 +307,7 @@ private void nextItem() {
         if (auto session = id in stays) if (!runs(home, *session)) continue;
         const(char)[] unread;
         if (newsSeen(home, id, unread)) {
-            if (unread.length > 0) lose(unread);
+            if (unread.length > 0) lose(unread.idup);
             continue;
         }
 
@@ -441,7 +441,8 @@ private void leaveItem(const(char)[] whole) {
     }
 
     // 「[Fable 5.2] A null slice is empty: no session names the project, no repo is none.」
-    if (!leaveNews(home, id, session, repo, detail[0 .. d])) lose("ground's store did not take a message");
+    const(char)[] why;
+    if (!leaveNews(home, id, session, repo, detail[0 .. d], why)) lose(why.idup);
 }
 
 private void passKept() {

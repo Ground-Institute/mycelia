@@ -44,9 +44,13 @@ carry.o: carry.c
 # 「[Opus 5.6] An ask ends after 12 seconds, and not after five minutes: carried_run_test.d waits for one to end.」
 # 「[Opus 5.6] It is watched, and NATS's client is, so that memory that is read after it was let go ends the test there」
 # 「[Opus 5.6] and is said with who let it go: without this it is read as if nothing was wrong.」
-WATCHED = -g -O1 -fno-omit-frame-pointer -fsanitize=address
+# 「[Opus 5.6] On Linux alone. The pinned clang's AddressSanitizer (21.1.8) stands still on macOS 26.7.3 before main,」
+# 「[Opus 5.6] in an empty program too: it waits for its own lock (sampled in run 51846162421). A Mac runs the same」
+# 「[Opus 5.6] test unwatched.」
+WATCHED_BY = $(if $(filter Linux,$(shell uname -s)),-fsanitize=address)
+WATCHED = -g -O1 -fno-omit-frame-pointer $(WATCHED_BY)
 carry_watched.o: carry.c
-	$(CC) -c $(WATCHED) $(NATSC_FLAGS) -DASK_LASTS=12000 -I$(NATSC)/src -o $@ carry.c
+	$(CC) -c $(WATCHED) $(NATSC_FLAGS) -DASK_LASTS=12000 -DENDED_HEARD=10 -DMOST_AGENTS=8 -DMOST_HEARD=10 -I$(NATSC)/src -o $@ carry.c
 libnats_watched.a:
 	mkdir -p nats-watched
 	for f in $(NATSC)/src/*.c $(NATSC)/src/unix/*.c $(NATSC)/src/glib/*.c; do \
@@ -151,9 +155,9 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/camefrom-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/homes-test -I=. -I=$(LIBPBT) homes_test.d homes.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d -L-lsodium -L-lsqlite3
 	$(TEST_OUT)/homes-test
-	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 -Xcc=-fsanitize=address
+	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-run-test
-	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 -Xcc=-fsanitize=address
+	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 -Xcc=-fsanitize=address
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-several-run-test
 	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test

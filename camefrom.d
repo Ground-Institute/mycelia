@@ -6,6 +6,7 @@ module camefrom;
 // 「[Fable 5.2] ~/.qntx/sessions: `from` names the one before, `key` is who it is, `name` what it」
 // 「[Fable 5.2] holds. ground keeps `from` at a session's first start (Ground-Code lineage.d).」
 
+import sacred_error : SacredError;
 import zbuf : ZBuf;
 
 // 「[Fable 5.2] How far up is gone: a `from` that came round to itself ends here.」
@@ -77,6 +78,15 @@ void cameFromInto(ref ZBuf out_, const(char)[] home, const(char)[] session) {
 // 「[Fable 5.2] The session on this machine whose key is `did`, into dest: its length, 0 when none is.」
 // 「[Fable 5.2] A fork has a key from its start and a name only when it is given one.」
 size_t sessionOf(const(char)[] home, const(char)[] did, char[] dest) {
+    string unread;
+    return sessionOf(home, did, dest, unread);
+}
+
+// 「[Opus 5.6] `unread` is what could not be read on the way to finding none, and is empty when all was.」
+size_t sessionOf(const(char)[] home, const(char)[] did, char[] dest, out string unread) {
+    import core.stdc.errno : ENOENT, errno;
+    import core.stdc.string : strerror;
+    import std.string : fromStringz;
     import core.sys.posix.dirent : opendir, readdir, closedir;
     import sacred_error : SacredError;
     import signed : keptKey, putDID;
@@ -85,7 +95,10 @@ size_t sessionOf(const(char)[] home, const(char)[] did, char[] dest) {
     dir.put(home);
     dir.put("/.qntx/sessions");
     auto open = opendir(dir.ptr());
-    if (open is null) return 0;
+    if (open is null) {
+        if (errno != ENOENT) unread = dir.slice().idup ~ ": " ~ strerror(errno).fromStringz.idup;
+        return 0;
+    }
     scope (exit) closedir(open);
     for (auto entry = readdir(open); entry !is null; entry = readdir(open)) {
         size_t n = 0;
@@ -97,40 +110,71 @@ size_t sessionOf(const(char)[] home, const(char)[] did, char[] dest) {
         SacredError why;
         scope (exit) why.release();
         auto key = keptKey(at.ptr(), why);
-        if (!key.held) continue;
+        if (!key.held) { notRead(unread, at, why); continue; }
         putDID(its, key.public_);
         if (its.slice() != did) continue;
         dest[0 .. n] = id[];
+        unread = null;
         return n;
     }
     return 0;
 }
 
+// 「[Opus 5.6] A key that is there and does not read, said once with why. A session that has none is nobody」
+// 「[Opus 5.6] anything is asked of.」
+private void notRead(ref string unread, ref ZBuf at, ref const SacredError why) {
+    import signed : putError;
+    import std.file : exists;
+    if (unread.length || !at.slice().exists) return;
+    ZBuf said;
+    putError(said, why);
+    unread = said.slice().idup;
+}
+
 // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
 // 「[Fable 5.2] Whether a session runs on this machine.」
 bool runs(const(char)[] home, const(char)[] session) {
-    foreach (id; runningIds(home)) if (id == session) return true;
+    string unread;
+    return runs(home, session, unread);
+}
+
+// 「[Opus 5.6] `unread` is why that is not known, and is empty when it is.」
+bool runs(const(char)[] home, const(char)[] session, out string unread) {
+    foreach (id; runningIds(home, unread)) if (id == session) { unread = null; return true; }
     return false;
 }
 
 // 「[Opus 5.6] Whether any session runs on this machine: ag and ground read what is collected in one.」
 bool anyRuns(const(char)[] home) {
-    return runningIds(home).length > 0;
+    string unread;
+    return runningIds(home, unread).length > 0;
 }
 
 // 「[Fable 5.2] The sessions that run on this machine, by the key each has.」
 string[] runningHere(const(char)[] home) {
+    string unread;
+    return runningHere(home, unread);
+}
+
+// 「[Opus 5.6] `unread` is what could not be read of them: who that is, is not among them.」
+string[] runningHere(const(char)[] home, out string unread) {
+    auto ids = runningIds(home, unread);
+    return keysOf(home, ids, unread);
+}
+
+// 「[Opus 5.6] The key each of these sessions has on this machine. `unread` is kept where it says something.」
+string[] keysOf(const(char)[] home, const(string)[] ids, ref string unread) {
     import sacred_error : SacredError;
     import signed : keptKey, putDID;
     string[] dids;
-    foreach (id; runningIds(home)) {
+    foreach (id; ids) {
         if (!anId(id)) continue;
         ZBuf at, did;
         pathInto(at, home, id, "key");
         SacredError why;
         scope (exit) why.release();
         auto key = keptKey(at.ptr(), why);
-        if (!key.held) continue;
+        if (!key.held) { notRead(unread, at, why); continue; }
         putDID(did, key.public_);
         dids ~= did.slice().idup;
     }
@@ -139,7 +183,7 @@ string[] runningHere(const(char)[] home) {
 
 // 「[Fable 5.2] Claude Code keeps a file for each session that runs under ~/.claude/sessions, and its」
 // 「[Fable 5.2] pid answers (ground reads the same, lineage.d).」
-private string[] runningIds(const(char)[] home) {
+private string[] runningIds(const(char)[] home, out string unread) {
     import core.stdc.errno : errno, EPERM;
     import core.sys.posix.signal : kill;
     import std.file : dirEntries, exists, readText, SpanMode;
@@ -154,14 +198,21 @@ private string[] runningIds(const(char)[] home) {
                 auto said = parseJSON(readText(file));
                 auto id = "sessionId" in said;
                 auto pid = "pid" in said;
-                if (id is null || pid is null || id.type != JSONType.string || pid.type != JSONType.integer) continue;
+                if (id is null || pid is null || id.type != JSONType.string || pid.type != JSONType.integer) {
+                    if (unread.length == 0) unread = file ~ " does not name a session and its process";
+                    continue;
+                }
                 if (kill(cast(int) pid.integer, 0) == 0 || errno == EPERM) ids ~= id.str;
-            } catch (Exception gone) {
+            } catch (Exception e) {
                 // 「[Fable 5.2] Ended, or written to, as it was read: the next pass reads it again.」
+                // 「[Opus 5.6] One that ended took its file along. Of one that stands it is said.」
+                if (unread.length == 0 && file.exists) unread = file ~ " does not read: " ~ e.msg;
                 continue;
             }
         }
-    } catch (Exception unread) return ids;
+    } catch (Exception e) {
+        if (unread.length == 0) unread = under ~ " does not read: " ~ e.msg;
+    }
     return ids;
 }
 
