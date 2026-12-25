@@ -176,6 +176,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_short.o carry_test.o libnats.a
 	$(TEST_OUT)/stands-run-test
 	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh backlog_run_test.sh $(TEST_OUT)/backlog-run-test
+	ldc2 -of=$(TEST_OUT)/collected-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) collected_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	sh backlog_run_test.sh $(TEST_OUT)/collected-run-test
 	ldc2 -of=$(TEST_OUT)/deploys-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) deploys_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh deploys_run_test.sh $(TEST_OUT)/deploys-run-test
 	ldc2 -of=$(TEST_OUT)/running-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) running_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
