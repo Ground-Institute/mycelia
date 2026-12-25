@@ -15,6 +15,7 @@ extern (C) {
     long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
     long test_lasts(const(char)* url, const(char)* nkey, Signs s, const(char)* key, long anew);
     long test_made(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
+    void carry_why(char* out_, size_t size);
 }
 
 private __gshared {
@@ -96,8 +97,11 @@ void main() {
     free.close();
     auto url = "nats://127.0.0.1:" ~ port;
     environment["MYCELIA_NATS"] = url;
-    write(home ~ "/nats.conf", "listen: \"127.0.0.1:" ~ port ~ "\"\njetstream { store_dir: \"" ~ home ~ "/nats\" }\n"
-        ~ "authorization { users: [ { nkey: " ~ nkeyOf(laye.public_) ~ " } ] }\n");
+    void takes(string key, string more = "") {
+        write(home ~ "/nats.conf", "listen: \"127.0.0.1:" ~ port ~ "\"\njetstream { store_dir: \"" ~ home ~ "/nats\" }\n"
+            ~ "authorization { users: [ { nkey: " ~ key ~ " } ] }\n" ~ more);
+    }
+    takes(nkeyOf(laye.public_));
 
     // 「[Fable 5.2] It begins with NATS off, and takes what comes once it is on.」
     carriedFrom(home);
@@ -189,4 +193,37 @@ void main() {
     assert(made(c) == first_, "what NATS keeps of a session was made again as its ask ended");
     assert(say("lg", c) >= 1);
     until(() => kept("lg") !is null, "what was said to a session whose ask ended never came");
+
+    // 「[Opus 5.6] A NATS that takes nothing of this mycelia for a while, and then does: once it does not know its」
+    // 「[Opus 5.6] key, and once it answers a subscription with an error NATS's client does not know. What it」
+    // 「[Opus 5.6] refused with is said meanwhile, and what is said to a session after it comes.」
+    void again() {
+        kill(server);
+        wait(server);
+        server = spawnProcess([environment.get("NATS", "nats-server"), "-c", home ~ "/nats.conf"], File("/dev/null"), log, log);
+    }
+    string whyNot() {
+        char[1280] buf = 0;
+        carry_why(buf.ptr, buf.length);
+        return buf.ptr.fromStringz.idup;
+    }
+    string[] never;
+    void refusedFor(string id, string word) {
+        again();
+        bool said_;
+        foreach (_; 0 .. 150) { pass(); if (whyNot().canFind(word)) said_ = true; Thread.sleep(100.msecs); }
+        if (!said_) never ~= "why NATS refused was not said: " ~ word ~ "; it said: " ~ whyNot();
+        takes(nkeyOf(laye.public_));
+        again();
+        auto by = MonoTime.currTime + 40.seconds;
+        while (say(id, c) < 0) { assert(MonoTime.currTime < by, "NATS did not come back"); Thread.sleep(200.msecs); }
+        while (kept(id) is null && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
+        if (kept(id) is null) never ~= "nothing came any more once NATS had refused with: " ~ word ~ "; it said: " ~ whyNot();
+    }
+    takes(nkeyOf(first));
+    refusedFor("li", "Authorization Violation");
+    takes(nkeyOf(laye.public_), "max_subscriptions: 1\n");
+    refusedFor("lj", "maximum subscriptions exceeded");
+    import std.array : join;
+    assert(never.length == 0, never.join("\n"));
 }
