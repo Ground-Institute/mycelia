@@ -50,7 +50,7 @@ carry.o: carry.c
 WATCHED_BY = $(if $(filter Linux,$(shell uname -s)),-fsanitize=address)
 WATCHED = -g -O1 -fno-omit-frame-pointer $(WATCHED_BY)
 carry_watched.o: carry.c
-	$(CC) -c $(WATCHED) $(NATSC_FLAGS) -DASK_LASTS=12000 -I$(NATSC)/src -o $@ carry.c
+	$(CC) -c $(WATCHED) $(NATSC_FLAGS) -DASK_LASTS=12000 -DENDED_HEARD=10 -DMOST_AGENTS=8 -DMOST_HEARD=10 -I$(NATSC)/src -o $@ carry.c
 libnats_watched.a:
 	mkdir -p nats-watched
 	for f in $(NATSC)/src/*.c $(NATSC)/src/unix/*.c $(NATSC)/src/glib/*.c; do \
