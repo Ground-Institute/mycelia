@@ -5,13 +5,13 @@ module carried_several_run_test;
 //
 // 「[Opus 5.6] Three nats-servers of the test's own ($NATS, or the one on PATH), named to mycelia in one list. The」
 // 「[Opus 5.6] first does not know its key, the second does, the third is there for when the second goes. They are」
-// 「[Opus 5.6] no cluster here, so each message is put on the server it is to come from.」
+// 「[Opus 5.6] no cluster here, so each message is asked for at the server it is to come from.」
 
 import carried : carriedFrom, nkeyOf, pass;
 
 extern (C) {
     alias Signs = int function(const(char)*, ubyte*) nothrow @nogc;
-    long test_says(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* id, const(char)* what);
+    int test_asks(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* what);
     private void carry_at(char* out_, size_t size) nothrow @nogc;
 }
 
@@ -104,10 +104,11 @@ void main() {
             Thread.sleep(100.msecs);
         }
     }
-    void says(size_t i, string id) {
+    // 「[Opus 5.6] As laye does: asked again until it is there. A server nobody listens on refuses it.」
+    bool comes(size_t i, string id) {
         auto what = `{"id":"` ~ id ~ `","did":"` ~ a ~ `","name":"Fia to Maria","note":"send the export"}`;
-        until(() => test_says(urls[i].toStringz, nkeyOf(mine.public_).toStringz, &byMe, ("said." ~ a["did:key:".length .. $]).toStringz,
-            id.toStringz, what.toStringz) >= 0, "NATS never took " ~ id);
+        test_asks(urls[i].toStringz, nkeyOf(mine.public_).toStringz, &byMe, ("handed." ~ a["did:key:".length .. $]).toStringz, what.toStringz);
+        return kept(id);
     }
 
     // 「[Opus 5.6] Before them all one that tells of a server elsewhere, as a server of a cluster tells of the」
@@ -141,25 +142,22 @@ void main() {
     telling.start();
     scope (exit) { over = true; telling.join(); tells.close(); told.close(); }
 
-    says(1, "sa");
-    says(2, "sb");
     environment["MYCELIA_NATS"] = "nats://127.0.0.1:" ~ tells.localAddress.toPortString ~ "," ~ urls[0] ~ "," ~ urls[1] ~ "," ~ urls[2];
     carriedFrom(home);
-    until(() => kept("sa"), "the first refuses this key, and what stands at the second did not come");
+    until(() => comes(1, "sa"), "the first refuses this key, and what is asked at the second did not come");
     until(() => on() == urls[1], "in the order given");
-    assert(!kept("sb"));
+    assert(!comes(2, "sb"));
 
     ends(1);
-    until(() => kept("sb"), "the one it was on went, and what stands at the next did not come");
+    until(() => comes(2, "sb"), "the one it was on went, and what is asked at the next did not come");
     until(() => on() == urls[2], "it does not say which server it is on");
 
     // 「[Opus 5.6] The second is back, and mycelia stays where it is; it returns when the third goes.」
     starts(1);
-    says(1, "sc");
-    foreach (_; 0 .. 50) { pass(); Thread.sleep(100.msecs); }
+    foreach (_; 0 .. 50) { comes(1, "sc"); pass(); Thread.sleep(100.msecs); }
     assert(on() == urls[2] && !kept("sc"), "it left a server that is there: it is on " ~ on());
     ends(2);
-    until(() => kept("sc"), "the third went, and what stands at the second did not come");
+    until(() => comes(1, "sc"), "the third went, and what is asked at the second did not come");
     until(() => on() == urls[1], "it does not say which server it is on");
     starts(2);
     assert(asked > 0, "the one that tells of another was never dialed");
