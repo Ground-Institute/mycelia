@@ -251,13 +251,14 @@ def main():
     pathlib.Path(str(one.db) + '.away').rename(one.db)
     check(until(lambda: gone(no), 40) and one.has(no) == 1, 'it lands once ground takes it again', news())
 
-    say('## it landed, its session ended, and both layes restarted before etcd had the answer')
+    say('## it landed, its session ended, and mycelia and both layes restarted before etcd had the answer')
     one.runs('ends'); time.sleep(8); ends = one.did_of['ends']
     last = release(ends, 'Ends')
     # 「[Opus 5.6] etcd stands still the moment the message is with its session, as near as this can see it.」
     until(lambda: one.has(last) == 1, 40, .005)
     etcd_.send_signal(signal.SIGSTOP); say('     etcd stands still')
-    one.ends('ends'); [stop(l.p) for l in (l1, l2)]; time.sleep(8)
+    # 「[Opus 5.6] And mycelia restarted too: what it knows of who ended is in ground's store.」
+    one.ends('ends'); [stop(l.p) for l in (l1, l2)]; stop(one.p); one.mycelia(NEW_MYC); time.sleep(8)
     etcd_.send_signal(signal.SIGCONT)
     unmarked = not gone(last)
     say('     etcd had it before it stood still:', not unmarked)
@@ -282,10 +283,10 @@ def main():
     say('     after %.1f s' % (time.time() - begun))
     nobody = release(did_of(pub_of_seed(77)), 'Nobody', ago=55)
     until(lambda: said(nobody), 60)
-    check('could not read' in said(nobody), 'what the stream cannot say is not said to be refused', said(nobody))
+    check('could not' in said(nobody), 'that it is not on the stream is said beside that nobody listens', said(nobody))
     for i in (0, 1): stop(servers[i]); servers[i] = nats(i)
     check(until(lambda: stream() is not None, 60), 'JetStream is back')
-    check(until(lambda: 'listens' in said(nobody), 90), 'and then nobody listening is refused', said(nobody))
+    check(until(lambda: 'listens' in said(nobody) and 'could not' not in said(nobody), 90), 'and then nobody listening is all that is said', said(nobody))
     etcd('/v3/kv/deleterange', {'key': b64('/news/' + nobody)})
 
     say('## one of the three NATS servers is gone')
