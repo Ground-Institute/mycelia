@@ -22,7 +22,7 @@ jobs:
             echo "$3 is $2 at $(cat "got/$3/head")"
           }
           get Ground-Institute/laye built-pull-174 new-laye
-          get Ground-Institute/laye built-pull-170 old-laye
+          get Ground-Institute/laye built-main old-laye
           get Ground-Institute/mycelia built-pull-135 new-mycelia
           get Ground-Institute/mycelia built-main old-mycelia
           for l in new-laye old-laye; do
