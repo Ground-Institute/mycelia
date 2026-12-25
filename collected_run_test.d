@@ -99,11 +99,15 @@ int main() {
 
     // 「[Opus 5.6] Twelve seconds is two askings more, where one that is refused is asked again after five.」
     auto nobody = as("nobody", "", "", t => t.canFind("user name is empty"), 12);
+    check(nobody.text.canFind(`"title":"etcd did not give what is collected"`) && nobody.text.canFind(`"why":"etcdserver: user name is empty"`),
+        "nobody: the Error says what was not done, and why in etcd's words", nobody.text);
+    check(nobody.text.canFind(`{\"code\":3,\"message\":\"etcdserver: user name is empty\"}`), "nobody: and holds etcd's answer whole", nobody.text);
     check(nobody.text.canFind("400"), "nobody: with etcd's status beside its words", nobody.text);
     check(nobody.log.count(NOT_READ) == 1 && nobody.log.canFind("user name is empty"), "nobody: the refusal is in the log, once, with etcd's words", nobody.log);
     check(nobody.refused == 1, "nobody: what etcd refuses is not asked again five seconds later", nobody.refused.to!string);
 
     auto picks = as("picks", "picks", environment["QNTX_ETCD_PASSWORD_FILE"], t => t.canFind("permission denied"), 7);
+    check(picks.text.canFind(`"why":"etcdserver: permission denied"`) && picks.text.canFind("403"), "picks: the Error says that it may not", picks.text);
     check(picks.log.count(NOT_READ) == 1, "picks: a role that does not reach it is said once", picks.log);
     check(picks.refused == 1, "picks: and is asked for once", picks.refused.to!string);
 
