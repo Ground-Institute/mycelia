@@ -14,6 +14,7 @@ import etcd : base64Into, unbase64Into, keysBodyInto, keyBodyInto, watchBodyInto
 // 「[Opus 5.6] no such word is said whole.」
 static assert(wordsOf(`{"code":7,"message":"etcdserver: permission denied"}`) == "etcdserver: permission denied");
 static assert(wordsOf(`{"code":3,"message":"etcdserver: user name is empty"}`) == "etcdserver: user name is empty");
+static assert(wordsOf(`{"code": 7, "message": "etcdserver: permission denied"}`) == "etcdserver: permission denied");
 static assert(wordsOf("404 page not found") == "404 page not found");
 
 // 「[Opus 5.6] What etcd refuses is not asked again every five seconds; an etcd that is away is.」

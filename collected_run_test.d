@@ -101,7 +101,8 @@ int main() {
     auto nobody = as("nobody", "", "", t => t.canFind("user name is empty"), 12);
     check(nobody.text.canFind(`"title":"etcd did not give what is collected"`) && nobody.text.canFind(`"why":"etcdserver: user name is empty"`),
         "nobody: the Error says what was not done, and why in etcd's words", nobody.text);
-    check(nobody.text.canFind(`{\"code\":3,\"message\":\"etcdserver: user name is empty\"}`), "nobody: and holds etcd's answer whole", nobody.text);
+    // 「[Opus 5.6] etcd's builds differ in whether a space stands between the two.」
+    check(nobody.text.canFind(`"raw":"{\"code\":3,`) && nobody.text.canFind(`\"message\":\"etcdserver: user name is empty\"}"`), "nobody: and holds etcd's answer whole", nobody.text);
     check(nobody.text.canFind("400"), "nobody: with etcd's status beside its words", nobody.text);
     check(nobody.log.count(NOT_READ) == 1 && nobody.log.canFind("user name is empty"), "nobody: the refusal is in the log, once, with etcd's words", nobody.log);
     check(nobody.refused == 1, "nobody: what etcd refuses is not asked again five seconds later", nobody.refused.to!string);
