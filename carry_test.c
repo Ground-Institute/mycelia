@@ -147,6 +147,15 @@ static natsInbox *inbox;
 
 int test_asks(const char *url, const char *nkey, signs s, const char *under, const char *what) {
     by = s;
+    // 「[Opus 5.6] nats.c closes a link for good when NATS refused it twice (carry.c, works).」
+    if (asks_over != NULL && natsConnection_IsClosed(asks_over)) {
+        natsSubscription_Destroy(answers_to);
+        natsInbox_Destroy(inbox);
+        natsConnection_Destroy(asks_over);
+        answers_to = NULL;
+        inbox = NULL;
+        asks_over = NULL;
+    }
     if (asks_over == NULL) {
         natsOptions *o = NULL;
         natsOptions_Create(&o);
