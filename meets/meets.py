@@ -110,6 +110,10 @@ def stream():
                 if s['name'] == 'SAID' and s.get('cluster', {}).get('leader') == 'n%d' % i: return s['state']['messages']
 
 
+# 「[Opus 5.6] mycelia takes for a session's id what Claude Code gives one: hex and dashes (camefrom.d, anId).」
+id_of = lambda s: '%s-0000-4000-8000-000000000000' % s.encode().hex()[:8].ljust(8, '0')
+
+
 class Machine:
     def __init__(self, name, seed, sessions):
         self.name, self.home = name, ROOT / name
@@ -118,7 +122,7 @@ class Machine:
         self.secret('.qntx/key', seed)
         self.did_of = {}
         for s, k in sessions.items():
-            (self.home / '.qntx/sessions' / s).mkdir(); self.secret('.qntx/sessions/%s/key' % s, k); self.did_of[s] = did_of(pub_of_seed(k))
+            (self.home / '.qntx/sessions' / id_of(s)).mkdir(); self.secret('.qntx/sessions/%s/key' % id_of(s), k); self.did_of[s] = did_of(pub_of_seed(k))
         self.db = self.home / '.local/share/ground/ground.db'
         c = sqlite3.connect(self.db)
         c.execute('CREATE TABLE attestations (id TEXT PRIMARY KEY, subjects TEXT, predicates TEXT, contexts TEXT, actors TEXT, timestamp TEXT, source TEXT, attributes TEXT)')
@@ -131,10 +135,10 @@ class Machine:
 
     def runs(self, s):
         self.sleeps[s] = subprocess.Popen(['sleep', '3600'])
-        (self.home / '.claude/sessions' / (s + '.json')).write_text(json.dumps({'sessionId': s, 'pid': self.sleeps[s].pid}))
+        (self.home / '.claude/sessions' / (id_of(s) + '.json')).write_text(json.dumps({'sessionId': id_of(s), 'pid': self.sleeps[s].pid}))
 
     def ends(self, s):
-        self.sleeps[s].kill(); self.sleeps[s].wait(); (self.home / '.claude/sessions' / (s + '.json')).unlink()
+        self.sleeps[s].kill(); self.sleeps[s].wait(); (self.home / '.claude/sessions' / (id_of(s) + '.json')).unlink()
 
     def mycelia(self, binary):
         env = {'HOME': str(self.home), 'PATH': os.environ['PATH'], 'MYCELIA_NATS': 'nats://127.0.0.1:14222'}
