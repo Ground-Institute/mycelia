@@ -198,10 +198,10 @@ void main() {
     // 「[Opus 5.6] NATS's client held of it is let go. That it landed is still said to NATS, and touches none of」
     // 「[Opus 5.6] that (Makefile, WATCHED). An ask here lasts 12 seconds; nobody passes for 20.」
     until(() => holds() == 1, "what came is still on NATS");
-    assert(say("lh", c) == 2);
+    assert(say("m136", c) == 2);
     Thread.sleep(20.seconds);
-    assert(kept("lh") is null, "it was handed on with nobody passing");
-    until(() => kept("lh") !is null, "what came before an ask ended was never handed on");
+    assert(kept("m136") is null, "it was handed on with nobody passing");
+    until(() => kept("m136") !is null, "what came before an ask ended was never handed on");
     until(() => holds() == 1, "what came before an ask ended is still on NATS after it landed");
     // 「[Opus 5.6] A NATS that takes nothing of this mycelia for a while, and then does: once it does not know its」
     // 「[Opus 5.6] key, and once it answers a subscription with an error NATS's client does not know. What it」
