@@ -77,7 +77,7 @@ void main() {
         putDID(did, key.public_);
         return did.slice().idup;
     }
-    foreach (d; ["/.qntx/sessions/aa", "/.qntx/sessions/bb", "/.qntx/sessions/cc", "/.qntx/sessions/dd", "/.qntx/sessions/fd", "/.qntx/sessions/fe", "/.claude/sessions", "/.local/share/ground", "/nats"]) mkdirRecurse(home ~ d);
+    foreach (d; ["/.qntx/sessions/aa", "/.qntx/sessions/bb", "/.qntx/sessions/cc", "/.qntx/sessions/dd", "/.qntx/sessions/fd", "/.qntx/sessions/fe", "/.qntx/sessions/ff", "/.claude/sessions", "/.local/share/ground", "/nats"]) mkdirRecurse(home ~ d);
     secret(home ~ "/.qntx/key", "0");
     secret(home ~ "/.qntx/sessions/aa/key", "1");
     secret(home ~ "/.qntx/sessions/bb/key", "2");
@@ -85,6 +85,7 @@ void main() {
     secret(home ~ "/.qntx/sessions/dd/key", "4");
     secret(home ~ "/.qntx/sessions/fd/key", "d");
     secret(home ~ "/.qntx/sessions/fe/key", "e");
+    secret(home ~ "/.qntx/sessions/ff/key", "f");
     void starts(string session) {
         write(home ~ "/.claude/sessions/" ~ session ~ ".json", `{"sessionId":"` ~ session ~ `","pid":` ~ thisProcessID.to!string ~ `}`);
     }
@@ -294,6 +295,42 @@ void main() {
     until(() => holds() == 0, "what came is still on NATS");
     until(() => lasts() == day && has(a) > had, "a session that was let go is not kept again");
     assert(made(a) != since && given(a) == 1, "a session was handed again what it said it has: " ~ given(a).to!string);
+
+    // "regardless of policy, we are being terribly inefficient"
+    // 「[Opus 5.6] A session that ends within its first seconds leaves nothing in NATS. Here those are five」
+    // 「[Opus 5.6] (Makefile, carry_watched.o).」
+    auto y = didOf(home ~ "/.qntx/sessions/ff/key");
+    until(() => holds() == 0, "what came is still on NATS");
+    starts("ff");
+    foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
+    remove(home ~ "/.claude/sessions/ff.json");
+    foreach (_; 0 .. 80) { pass(); Thread.sleep(100.msecs); }
+    assert(made(y) == -1, "NATS keeps something for a day of a session that ran for two seconds");
+
+    // 「[Opus 5.6] What is said to a session in those seconds stands on NATS, and comes after them, once.」
+    starts("ff");
+    foreach (_; 0 .. 10) { pass(); Thread.sleep(100.msecs); }
+    assert(say("ly", y) == 1);
+    foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
+    assert(made(y) == -1 && kept("ly") is null && holds() == 1, "a session was asked for on the stream in its first seconds");
+    until(() => kept("ly") !is null, "what was said to a session in its first seconds never came");
+    until(() => holds() == 0, "what came is still on NATS");
+    foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
+    assert(given(y) == 1, "what was said to a session in its first seconds came more than once: " ~ given(y).to!string);
+
+    // 「[Opus 5.6] A session NATS keeps something of already waits for nothing where mycelia knows nothing of it:」
+    // 「[Opus 5.6] so it is after a restart, and here once it was let go of.」
+    auto made_ = made(y);
+    remove(home ~ "/.claude/sessions/ff.json");
+    until(() => asked("ly", y) == refused, "a session is listened for longer than what it was sent lasts");
+    assert(say("lz", y) == 1);
+    auto from_ = MonoTime.currTime;
+    starts("ff");
+    until(() => kept("lz") !is null, "what was said to a session NATS keeps something of never came");
+    auto waited = (MonoTime.currTime - from_).total!"msecs";
+    assert(waited < 4000 && made(y) == made_, "a session NATS keeps something of waited as a new one does: " ~ waited.to!string ~ " ms");
+    remove(home ~ "/.claude/sessions/ff.json");
+    until(() => holds() == 0, "what came is still on NATS");
 
     // "we need to move on to completely using NATS"
     // 「[Opus 5.6] An ask ends by its time while its session runs, and what NATS keeps of that session stays:」
