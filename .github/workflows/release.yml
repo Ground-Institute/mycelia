@@ -198,6 +198,8 @@ jobs:
   stack-macos:
     if: github.ref_type == 'branch' && github.event_name == 'push'
     runs-on: macos-latest
+    # 「[Opus 5.6] As in ci.yml: one that hangs ends, with its log. Good runs took up to 5 minutes.」
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
