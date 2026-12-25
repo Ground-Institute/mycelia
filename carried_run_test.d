@@ -15,8 +15,10 @@ extern (C) {
     long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
     long test_lasts(const(char)* url, const(char)* nkey, Signs s, const(char)* key, long anew);
     long test_made(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
-    void carry_why(char* out_, size_t size);
 }
+
+// 「[Opus 5.6] What mycelia has to say of NATS now (carry.c).」
+private extern (C) void carry_why(char* out_, size_t size);
 
 private __gshared {
     import dq.sign : Key;
@@ -231,9 +233,9 @@ void main() {
         if (kept(id) is null) never ~= "nothing came any more once NATS had refused with: " ~ word ~ "; it said: " ~ whyNot();
     }
     takes(nkeyOf(first));
-    refusedFor("li", "Authorization Violation");
+    refusedFor("m137a", "Authorization Violation");
     takes(nkeyOf(laye.public_), "max_subscriptions: 1\n");
-    refusedFor("lj", "maximum subscriptions exceeded");
+    refusedFor("m137b", "maximum subscriptions exceeded");
     import std.array : join;
     assert(never.length == 0, never.join("\n"));
 }
