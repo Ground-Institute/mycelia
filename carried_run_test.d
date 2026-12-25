@@ -20,6 +20,8 @@ extern (C) {
 
 // 「[Opus 5.6] What mycelia has to say of NATS now (carry.c).」
 private extern (C) void carry_why(char* out_, size_t size);
+private extern (C) nothrow @nogc void carry_done(void* message, int landed, char* why, size_t size);
+private extern (C) nothrow @nogc void* test_answered();
 
 private __gshared {
     import dq.sign : Key;
@@ -267,6 +269,40 @@ void main() {
     refusedFor("m137a", "Authorization Violation");
     takes(nkeyOf(laye.public_), "max_subscriptions: 1\n");
     refusedFor("m137b", "maximum subscriptions exceeded");
+    // 「[Opus 5.6] A NATS that is there and takes nothing. mycelia's one loop says to it what landed, and does not」
+    // 「[Opus 5.6] wait for it longer than it waits for anything of NATS; what comes after NATS takes again, comes.」
+    import core.sys.posix.signal : SIGCONT, SIGSTOP;
+    __gshared long longest, tried;
+    __gshared char[256] stood = 0;
+    __gshared bool ended_;
+    kill(server, SIGSTOP);
+    auto confirms = new Thread({
+        char[256] not = 0;
+        auto end = MonoTime.currTime + 30.seconds;
+        while (stood[0] == 0 && MonoTime.currTime < end) {
+            auto from = MonoTime.currTime;
+            carry_done(test_answered(), 1, not.ptr, not.length);
+            auto took = (MonoTime.currTime - from).total!"msecs";
+            if (took > longest) longest = took;
+            tried++;
+            stood[] = not[];
+        }
+        ended_ = true;
+    });
+    confirms.isDaemon = true;
+    confirms.start();
+    foreach (_; 0 .. 400) { if (ended_) break; Thread.sleep(100.msecs); }
+    immutable stands = !ended_, answered = tried;
+    kill(server, SIGCONT);
+    if (stands) never ~= "a NATS that takes nothing held mycelia for 40 seconds, at answer " ~ answered.to!string;
+    else {
+        if (stood[0] == 0) never ~= "NATS took " ~ answered.to!string ~ " answers while it stood still, so this shows nothing";
+        if (longest > 6000) never ~= "a NATS that takes nothing held mycelia for " ~ longest.to!string ~ " ms";
+        auto by = MonoTime.currTime + 60.seconds;
+        while (say("m137c", c) < 0) { assert(MonoTime.currTime < by, "NATS did not come back"); Thread.sleep(200.msecs); }
+        while (kept("m137c") is null && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
+        if (kept("m137c") is null) never ~= "nothing came any more once NATS had stood still; it said: " ~ whyNot();
+    }
     import std.array : join;
     assert(never.length == 0, never.join("\n"));
 }
