@@ -184,7 +184,7 @@ def main():
     if not until(well, 30): raise SystemExit('etcd: ' + log('etcd')[-1500:])
 
     one = Machine('one', 101, {'maria': 1, 'ends': 2, 'later': 3, 'shared': 4})
-    two = Machine('two', 102, {'other': 5, 'shared': 4})
+    two = Machine('two', 102, {'other': 5, 'shared': 4, 'nobody': 77})
     l1, l2 = Laye('laye-1', 18790), Laye('laye-2', 18791)
     # 「[Opus 5.6] Each laye makes its key at its first start; NATS is told of it after.」
     for l in (l1, l2): l.start(NEW_LAYE, nats=False); stop(l.p)
@@ -281,13 +281,14 @@ def main():
     alone = release(maria, 'Maria')
     check(until(lambda: gone(alone), 60) and one.has(alone) == 1, 'it is received, once', (one.has(alone), news()))
     say('     after %.1f s' % (time.time() - begun))
-    nobody = release(did_of(pub_of_seed(77)), 'Nobody', ago=55)
+    nobody = release(two.did_of['nobody'], 'Nobody', ago=55)
     until(lambda: said(nobody), 60)
     check('could not' in said(nobody), 'that it is not on the stream is said beside that nobody listens', said(nobody))
     for i in (0, 1): stop(servers[i]); servers[i] = nats(i)
     check(until(lambda: stream() is not None, 60), 'JetStream is back')
     check(until(lambda: 'listens' in said(nobody) and 'could not' not in said(nobody), 90), 'and then nobody listening is all that is said', said(nobody))
-    etcd('/v3/kv/deleterange', {'key': b64('/news/' + nobody)})
+    two.runs('nobody')
+    check(until(lambda: gone(nobody), 40) and two.has(nobody) == 1, 'it is received once its session runs, once', (two.has(nobody), news()))
 
     say('## one of the three NATS servers is gone')
     stop(servers[2]); time.sleep(5)
