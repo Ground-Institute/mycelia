@@ -1259,6 +1259,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     long passAt = 0;
     bool pressed = false;
     // "it needs to move to laye anyways"
+    {
+        import puts : buryTheDead;
+        import said : said;
+        if (auto dead = buryTheDead()) said("mycelia: buried %d dead children of the mycelia this was before\n", dead);
+    }
     // Where a laye is named, what is collected is asked of it, in the
     // person's session, and neither the node nor the node's etcd is.
     bool atLaye = laye() !is null && collects !is null;

@@ -186,5 +186,15 @@ void main() {
     asked(2200, "ground is gone", 1);
     assert(linesOf(args).length == before + 3, "a ground that did not answer does not keep a note from being brought");
 
+    // 「[Opus 5.6] A machine without ground: it is said, once a minute it is asked, and no child is left dead.」
+    environment["MYCELIA_GROUND"] = "/nowhere/ground";
+    foreach (minute; 0 .. 5) asked(2300 + 60 * minute, none, 0);
+    assert(readText(kept) == "2540\n/nowhere/ground behind did not say how far behind sky is: it exited -1: Failed to execute '/nowhere/ground' (No such file or directory)",
+        readText(kept));
+    {
+        import core.sys.posix.sys.wait : waitpid, WNOHANG;
+        assert(waitpid(-1, null, WNOHANG) <= 0, "a ground that is not there left a dead child");
+    }
+
     writeln("sky: 0 failed");
 }

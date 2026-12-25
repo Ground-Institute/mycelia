@@ -304,6 +304,18 @@ private void brings() {
     if (to.length && hands.length) asks(["incident", to] ~ hands);
 }
 
+// 「[Opus 5.6] Why the system would not run the file at path; null where it would. std.process leaves the」
+// 「[Opus 5.6] child of a start that fails to nobody, and its process number is never handed back: q, which」
+// 「[Opus 5.6] keeps no ground, held 454 dead children on 2026-12-25, one more each minute, of the 2293 it may have.」
+private string unrunnable(string path) {
+    import core.stdc.errno : errno;
+    import core.stdc.string : strerror;
+    import core.sys.posix.unistd : access, X_OK;
+    import std.string : fromStringz, indexOf, toStringz;
+    if (path.indexOf('/') < 0 || access(path.toStringz, X_OK) == 0) return null;
+    return "Failed to execute '" ~ path ~ "' (" ~ strerror(errno).fromStringz.idup ~ ")";
+}
+
 // 「[Fable 5.2] Once a pass. ground is started and the loop goes on; its answer is read on the pass」
 // 「[Fable 5.2] that finds it ended.」
 void pass(const(char)[] home, long now) {
@@ -339,6 +351,10 @@ void pass(const(char)[] home, long now) {
     brings();
     try {
         asked_ = commandOf(environment.get("MYCELIA_GROUND", ""), home);
+        if (auto why = unrunnable(asked_[0])) {
+            answered(home, -1, why);
+            return;
+        }
         out_ = pipeProcess(asked_, Redirect.stdout | Redirect.stderrToStdout);
         going_ = true;
     } catch (Exception e) {
