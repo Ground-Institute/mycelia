@@ -216,21 +216,40 @@ void wake() {
 // 「[Fable 5.2] Waits up to ms for bytes on any ask, or for fd to have a caller; fd below 0」
 // 「[Fable 5.2] is no fd. True when fd has one.」
 bool waitAsks(int fd, int ms) {
+    const(int)[1] one = fd;
+    return firstAsking(one[], ms) == 0;
+}
+
+// 「[Opus 5.6] The same for more than one: which of fds has a caller, the first of them; -1 when none.」
+int firstAsking(scope const(int)[] fds, int ms) {
+    enum MOST = 4;
+    assert(fds.length <= MOST);
     if (multi is null) multi = curl_multi_init();
     if (multi is null) {
-        // 「[Fable 5.2] Nothing can be out without it, so this is a wait on fd alone.」
+        // 「[Fable 5.2] Nothing can be out without it, so this is a wait on fds alone.」
         import core.sys.posix.poll : poll, pollfd, POLLIN;
         // 「[Opus 5.5] poll on no fd waits ms: musl's druntime declares no usleep (the release's build, 2026-12-05).」
-        if (fd < 0) { poll(null, 0, ms); return false; }
-        pollfd p;
-        p.fd = fd;
-        p.events = POLLIN;
-        return poll(&p, 1, ms) > 0 && (p.revents & POLLIN) != 0;
+        // 「[Opus 5.6] And poll passes over an fd below 0.」
+        pollfd[MOST] p;
+        foreach (i, fd; fds) {
+            p[i].fd = fd;
+            p[i].events = POLLIN;
+        }
+        if (poll(fds.length ? p.ptr : null, cast(uint) fds.length, ms) <= 0) return -1;
+        foreach (i, _; fds) if (p[i].revents & POLLIN) return cast(int) i;
+        return -1;
     }
-    WaitFd w;
-    w.fd = fd;
-    w.events = CURL_WAIT_POLLIN;
+    WaitFd[MOST] w;
+    int[MOST] of;
+    uint given;
+    foreach (i, fd; fds) {
+        if (fd < 0) continue;
+        w[given].fd = fd;
+        w[given].events = CURL_WAIT_POLLIN;
+        of[given++] = cast(int) i;
+    }
     int n;
-    curl_multi_poll(multi, fd >= 0 ? &w : null, fd >= 0 ? 1 : 0, ms, &n);
-    return fd >= 0 && (w.revents & CURL_WAIT_POLLIN) != 0;
+    curl_multi_poll(multi, given ? w.ptr : null, given, ms, &n);
+    foreach (i; 0 .. given) if (w[i].revents & CURL_WAIT_POLLIN) return of[i];
+    return -1;
 }

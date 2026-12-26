@@ -5,7 +5,8 @@ module running_run_test;
 // 「[Fable 5.2] whose first member answers nobody, with a home of its own.」
 
 import core.stdc.stdio : printf;
-import running : asking, changes, leaseOf, owed, pass, PREFIX, READING, readingJson, RING, runningFrom, slotAfter, stands;
+import running : asking, changes, leaseOf, owed, pass, PREFIX, READING, RING, runningFrom, slotAfter, stands;
+import says : readingJson;
 import std.conv : text, to;
 
 __gshared int failed;

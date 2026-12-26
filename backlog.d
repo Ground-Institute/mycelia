@@ -20,10 +20,14 @@ module backlog;
 // 「[Fable 5.2] as the user of its am.toml's [etcd]. That user's role is what lets it reach」
 // 「[Fable 5.2] /backlog/ and nothing else. With no user named it asks as nobody.」
 
+import etcd : Stays, leaseBody;
 import http : Http;
 import machine : Machine, Unread;
 
 enum PREFIX = "/backlog/";
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+// 「[Opus 5.6] Seconds that an item put back stays, where it came without an end of its own.」
+enum BACK_STAYS = 3 * 3600;
 // 「[Fable 5.2] The key after every key under the prefix: '/' + 1 is '0'.」
 enum PREFIX_END = "/backlog0";
 
@@ -126,12 +130,13 @@ size_t keyBodyInto(const(char)[] keyB64, char[] dest) {
 }
 
 // 「[Fable 5.2] What /v3/kv/put is asked, to put an item back that could not be placed.」
-size_t putBodyInto(const(char)[] keyB64, const(char)[] value, char[] dest) {
+size_t putBodyInto(const(char)[] keyB64, const(char)[] value, Stays stays, char[] dest) {
     auto w = Out(dest);
     w.put(`{"key":"`);
     w.put(keyB64);
     w.put(`","value":"`);
     w.putB64(value);
+    if (stays.lease.length) { w.put(`","lease":"`); w.put(stays.lease); }
     w.put(`"}`);
     return w.full ? 0 : w.o;
 }
@@ -196,6 +201,9 @@ private __gshared {
     const(char)[] kind, name;
     char[ITEM_BYTES + 64] itemBuf = void;
     const(char)[] item;
+    // 「[Opus 5.6] The lease the item was held under in etcd: put back, it goes when it would have.」
+    char[32] leaseBuf = void;
+    const(char)[] itemLease;
     // 「[Fable 5.2] What was last said of etcd not answering, and of a key left there.」
     Once refusal, left;
 }
@@ -408,6 +416,13 @@ private void gotValue(ref const Http r, void*) {
         next();
         return;
     }
+    import json : jsonString;
+    auto held = jsonString(answer[0 .. r.len], "lease");
+    itemLease = null;
+    if (held.length > 0 && held.length <= leaseBuf.length) {
+        leaseBuf[0 .. held.length] = held[];
+        itemLease = leaseBuf[0 .. held.length];
+    }
     char[600] request = 0;
     auto b = keyBodyInto(key64[0 .. key64Len], request[]);
     if (!ask("/v3/kv/deleterange", request[0 .. b], &gotTaken)) going = false;
@@ -431,15 +446,34 @@ private void gotTaken(ref const Http r, void*) {
         case Placed.failed:
             said("mycelia: %.*s/%.*s could not be placed in ramen's backlog, and is put back: %.*s\n",
                 cast(int) kind.length, kind.ptr, cast(int) name.length, name.ptr, cast(int) why.length, why.ptr);
-            char[ITEM_BYTES * 2 + 700] request = 0;
-            auto b = putBodyInto(key64[0 .. key64Len], item, request[]);
-            if (!ask("/v3/kv/put", request[0 .. b], &gotBack)) {
+            if (itemLease.length) { putBack(itemLease); return; }
+            if (!ask("/v3/lease/grant", leaseBody(BACK_STAYS), &gotLease)) {
                 lost("etcd was not asked");
                 going = false;
             }
             return;
     }
     next();
+}
+
+private void gotLease(ref const Http r, void*) {
+    import json : jsonString;
+    auto id = r.code == 0 && r.status == 200 ? jsonString(answer[0 .. r.len], "ID") : null;
+    if (id.length == 0) {
+        lost("etcd gave it no lease");
+        going = false;
+        return;
+    }
+    putBack(id);
+}
+
+private void putBack(const(char)[] lease) {
+    char[ITEM_BYTES * 2 + 700] request = 0;
+    auto b = putBodyInto(key64[0 .. key64Len], item, Stays.underLease(lease), request[]);
+    if (!ask("/v3/kv/put", request[0 .. b], &gotBack)) {
+        lost("etcd was not asked");
+        going = false;
+    }
 }
 
 private void gotBack(ref const Http r, void*) {

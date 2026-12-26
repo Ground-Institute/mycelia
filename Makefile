@@ -26,7 +26,7 @@ else
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
 SOURCES = bin/mycelia.d mycelia.d camefrom.d homes.d running.d carried.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
-          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d carries.d incident.d $(PBT)
+          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d says.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d carries.d incident.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
 # "Just use NATS"
@@ -200,6 +200,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	sh deploys_run_test.sh $(TEST_OUT)/deploys-run-test
 	ldc2 -of=$(TEST_OUT)/running-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) running_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh deploys_run_test.sh $(TEST_OUT)/running-run-test
+	ldc2 -of=$(TEST_OUT)/says-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) says_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	$(TEST_OUT)/says-run-test
 
 # The app lives under PREFIX/lib, and ~/.local/bin/mycelia points into it,
 # which is what launchd and systemd run. Renamed into place, never copied over

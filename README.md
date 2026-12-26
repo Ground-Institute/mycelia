@@ -152,6 +152,14 @@ project {
 「[Opus 5.5] neither is a service of which nothing stands yet. mycelia's own service says it for the」
 「[Opus 5.5] whole machine. A Mac's kernel keeps no steal, so there it holds nothing.」
 
+"nodes ask their own mycelia, and mycelia stops writing its readings and their history to etcd"
+
+「[Opus 5.6] What the machine says of itself, whether it is ready for work and why not, and what it has,」
+「[Opus 5.6] mycelia says to whoever calls at a door of its own: `/run/mycelia/says.sock` where it is the」
+「[Opus 5.6] system's, `~/.local/state/ug/says.sock` where it is a person's. The caller says nothing and」
+「[Opus 5.6] reads to the end: `200` and the reading as JSON on the next line, or `0` and why there is」
+「[Opus 5.6] none. Every user of the machine may call (`says.d`).」
+
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
 ""Sky down for N minutes""
