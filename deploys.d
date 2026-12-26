@@ -175,6 +175,31 @@ bool roundDue(long now, long last, long every) {
     return every <= 0 || last == 0 || now / every != last / every;
 }
 
+// 「[Opus 5.6] Rounds far apart all begin at the first member named: on Z, 2026-12-26, one part of mycelia」
+// 「[Opus 5.6] asked q and another l, and of the 65726 bytes Z sent in ten minutes 15700 kept its path to l」
+// 「[Opus 5.6] awake. One that reached nobody goes once more, AGAIN seconds later and at the next member.」
+enum AGAIN = 60;
+
+struct Rounds {
+    long every, last;
+    private bool missed, again;
+
+    bool due(long now) const { return roundDue(now, last, every) || missed && now - last >= AGAIN; }
+
+    // 「[Opus 5.6] A round begins: the member it asks, where `at` was asked before it.」
+    size_t begin(long now, size_t at) {
+        again = !roundDue(now, last, every);
+        last = now;
+        missed = false;
+        return every > 0 && !again ? 0 : at;
+    }
+
+    void unreached() { missed = every > 0 && !again; }
+
+    // 「[Opus 5.6] Whether the next member is asked soon.」
+    bool goesAgain() const { return missed; }
+}
+
 // 「[Opus 5.5] --- In mycelia's loop ---」
 
 // 「[Opus 5.5] Who is asked for a deploy: puts.d's deployNow. A test hands something of its own.」
@@ -191,7 +216,7 @@ private __gshared {
     string passwordFile_;
     string pass_;
     bool going;
-    long every_, last_;
+    Rounds rounds;
     char[1 << 16] answer = void;
     string[] names;
     size_t nameAt;
@@ -233,7 +258,11 @@ private bool answered(ref const Http r, const(char)[] what) {
         auto was = endpoints_[at_];
         at_ = (at_ + 1) % endpoints_.length;
         pass_ = null;
-        why ~= "; " ~ endpoints_[at_] ~ " is asked from now on, in place of " ~ was;
+        if (rounds.every <= 0) why ~= "; " ~ endpoints_[at_] ~ " is asked from now on, in place of " ~ was;
+    }
+    if (r.code != 0 && !r.overran) {
+        rounds.unreached();
+        if (rounds.goesAgain()) why ~= "; " ~ endpoints_[at_] ~ " is asked in " ~ AGAIN.to!string ~ " seconds";
     }
     sayOnce(refusal, what ~ ": " ~ why);
     going = false;
@@ -244,7 +273,7 @@ private bool ask(const(char)[] path, const(char)[] body_, void function(ref cons
     import asks : askAs;
     import http : ToNode;
     auto url = endpoints_[at_] ~ path;
-    return askAs(url, true, body_, pass_.length ? pass_ : null, false, ToNode(), answer[], 10, done_, null, every_ > 0);
+    return askAs(url, true, body_, pass_.length ? pass_ : null, false, ToNode(), answer[], 10, done_, null, rounds.every > 0);
 }
 
 // 「[Opus 5.5] Whether a reading is out.」
@@ -283,8 +312,7 @@ void deploysFrom() {
     endpoints_ = all;
     at_ = 0;
     auto apart = environment.get(EVERY_NAMED, "");
-    every_ = everyOf(apart);
-    last_ = 0;
+    rounds = Rounds(everyOf(apart));
     machine_ = machine;
     user_ = user;
     passwordFile_ = file;
@@ -293,8 +321,8 @@ void deploysFrom() {
     auto as = user.length ? user : "nobody";
     said("mycelia: deploys asked of %.*s, and of each service this machine's pbt names, are read from etcd at %.*s as %.*s\n",
         cast(int) machine.length, machine.ptr, cast(int) at.length, at.ptr, cast(int) as.length, as.ptr);
-    if (every_ > 0)
-        said("mycelia: deploys are read every %lld seconds, and the connection to etcd is let go of after each\n", every_);
+    if (rounds.every > 0)
+        said("mycelia: deploys are read every %lld seconds, and the connection to etcd is let go of after each\n", rounds.every);
     else if (apart.length)
         said("mycelia: deploys are read at each pass: %s names no seconds: %.*s\n", EVERY_NAMED.ptr, cast(int) apart.length, apart.ptr);
 }
@@ -308,10 +336,10 @@ void pass(long now) {
         return;
     }
     waits.line = null;
-    if (!roundDue(now, last_, every_)) return;
-    last_ = now;
+    if (!rounds.due(now)) return;
+    at_ = rounds.begin(now, at_);
     // 「[Opus 5.6] What etcd gave to ask with ends unused in about the time of such a round.」
-    if (every_ > 0) pass_ = null;
+    if (rounds.every > 0) pass_ = null;
     names = [machine_];
     foreach (n; namesOf()) {
         bool had;

@@ -16,6 +16,7 @@ module sent;
 
 import asks : askAs;
 import etcd : leaseBody, Stays;
+import deploys : Rounds;
 import http : Http, ToNode;
 
 enum LIMIT = "/limit/";
@@ -178,7 +179,8 @@ private __gshared {
     string nft_, path_, machine_, user_, passwordFile_, pass_;
     string[] endpoints_;
     size_t at_;
-    long every_, countedAt, askedAt, now_;
+    Rounds rounds;
+    long countedAt, now_;
     bool going, again;
     Kept kept_;
     Said said_;
@@ -233,8 +235,8 @@ void sentFrom(const(char)[] home) {
     user_ = user;
     passwordFile_ = file;
     pass_ = null;
-    every_ = everyOf(environment.get(EVERY_NAMED, ""));
-    countedAt = askedAt = 0;
+    rounds = Rounds(everyOf(environment.get(EVERY_NAMED, "")));
+    countedAt = 0;
     said_ = Said.init;
     refusal = refusalHere = null;
     nft_ = nft;
@@ -244,15 +246,14 @@ void sentFrom(const(char)[] home) {
 
 // 「[Opus 5.6] Once a pass: counted every EVERY seconds, and a round to etcd when one is due and none is out.」
 void pass(long now) {
-    import deploys : roundDue;
     if (nft_.length == 0) return;
     now_ = now;
-    auto far = every_ > 0;
-    auto due = !going && (far ? roundDue(now, askedAt, every_) : askedAt == 0 || now - askedAt >= EVERY);
+    auto far = rounds.every > 0;
+    auto due = !going && (far ? rounds.due(now) : rounds.last == 0 || now - rounds.last >= EVERY);
     if (!due && countedAt != 0 && now >= countedAt && now - countedAt < EVERY) return;
     countedAt = now;
     if (!countHere() || !due) return;
-    askedAt = now;
+    at_ = rounds.begin(now, at_);
     again = false;
     if (far) pass_ = null;
     going = user_.length && pass_.length == 0 ? signIn() : readLimit();
@@ -330,7 +331,7 @@ private bool hold(long quota, long used) {
 }
 
 private bool ask(string path, const(char)[] body_, void function(ref const Http, void*) done) {
-    return askAs(endpoints_[at_] ~ path, true, body_, pass_.length ? pass_ : null, false, ToNode(), answer[], 10, done, null, every_ > 0);
+    return askAs(endpoints_[at_] ~ path, true, body_, pass_.length ? pass_ : null, false, ToNode(), answer[], 10, done, null, rounds.every > 0);
 }
 
 private bool answered(ref const Http r, string what) {
@@ -354,6 +355,7 @@ private bool answered(ref const Http r, string what) {
         at_ = (at_ + 1) % endpoints_.length;
         pass_ = null;
     }
+    if (r.code != 0 && !r.overran) rounds.unreached();
     sayOnce(refusal, "in etcd, " ~ what ~ ": " ~ why);
     return false;
 }
