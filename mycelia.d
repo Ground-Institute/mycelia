@@ -1313,7 +1313,7 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import deploys : deploysFrom;
         deploysFrom();
     }
-    // "Mycelia owns readings / it puts them in etcd"
+    // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     {
         import running : runningFrom;
         runningFrom(home);

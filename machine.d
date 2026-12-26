@@ -11,7 +11,8 @@ module machine;
 // 「[Opus 5.5] reading here.」
 //
 // "Mycelia owns readings / it puts them in etcd"
-// 「[Opus 5.5] running.d puts it there, at /machine/<machine>.」
+// "nodes ask their own mycelia, and mycelia stops writing its readings and their history to etcd"
+// 「[Opus 5.6] says.d says it to whoever on the machine asks.」
 
 // 「[Fable 5.2] What the kernel said in one reading, as the C side fills it: levels as they」
 // 「[Fable 5.2] are now, and counters that only go up: since boot, and the net's since this」
