@@ -105,7 +105,10 @@ int main() {
     check(true, "and a door nobody stands at is not waited on");
 
     auto again = openAt(path, why);
-    check(again >= 0 && called(path) >= 0, "a mycelia started again opens the door again");
+    auto back = called(path);
+    answer(again);
+    check(again >= 0 && told(back).startsWith("200\n"), "a mycelia started again opens the door again");
+    check(!exists(path ~ ".next"), "and leaves nothing beside it");
     auto refused = openAt(text(home, "/", "a-name-that-is-far-longer-than-any-place-a-socket-may-have-on-a-machine-of-any-kind-we-run-mycelia-on", ".sock"), why);
     check(refused < 0 && why.canFind("longer than"), "a place no socket can have is said: " ~ why);
 

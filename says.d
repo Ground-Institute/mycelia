@@ -77,12 +77,16 @@ int openAt(string path, out string why) {
     import core.sys.posix.sys.socket : AF_UNIX, bind, listen, sockaddr, socket, SOCK_STREAM;
     import core.sys.posix.sys.stat : chmod;
     import core.sys.posix.sys.un : sockaddr_un;
+    import core.stdc.stdio : rename;
     import core.sys.posix.unistd : close, unlink;
     import std.file : exists, mkdirRecurse;
     import std.path : dirName;
     import std.string : fromStringz, toStringz;
     sockaddr_un at;
-    if (path.length + 1 > at.sun_path.length) {
+    // 「[Opus 5.6] Opened beside the door before it and moved onto it, so a caller finds one or the other:」
+    // 「[Opus 5.6] where it finds none, it takes the machine for one that has no mycelia.」
+    auto beside = path ~ ".next";
+    if (beside.length + 1 > at.sun_path.length) {
         why = path ~ " is longer than a socket's place may be";
         return -1;
     }
@@ -96,14 +100,15 @@ int openAt(string path, out string why) {
         why = e.msg;
         return -1;
     }
-    unlink(path.toStringz);
+    unlink(beside.toStringz);
     auto fd = socket(AF_UNIX, SOCK_STREAM, 0);
     at.sun_family = AF_UNIX;
-    foreach (i, c; path) at.sun_path[i] = c;
+    foreach (i, c; beside) at.sun_path[i] = c;
     // 「[Opus 5.6] A caller that left before it was let in is not waited for: O_NONBLOCK.」
     if (fd < 0 || bind(fd, cast(sockaddr*) &at, cast(uint) sockaddr_un.sizeof) != 0
-        || chmod(path.toStringz, 438) != 0 // 0666
-        || listen(fd, 128) != 0 || fcntl(fd, F_SETFL, O_NONBLOCK) != 0) {
+        || chmod(beside.toStringz, 438) != 0 // 0666
+        || listen(fd, 128) != 0 || fcntl(fd, F_SETFL, O_NONBLOCK) != 0
+        || rename(beside.toStringz, path.toStringz) != 0) {
         why = strerror(errno).fromStringz.idup;
         if (fd >= 0) close(fd);
         return -1;
