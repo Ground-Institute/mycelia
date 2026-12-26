@@ -1373,7 +1373,7 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         }
         {
             import deploys : deploysPass = pass;
-            deploysPass();
+            deploysPass(now);
         }
         {
             import running : runningPass = pass;

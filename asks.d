@@ -44,6 +44,7 @@ private struct Msg {
 }
 
 private enum {
+    CURLOPT_FORBID_REUSE   = 75,
     CURLOPT_TCP_KEEPALIVE  = 213,
     CURLOPT_PIPEWAIT       = 237,
     CURLINFO_EFFECTIVE_URL = 0x100000 + 1,
@@ -87,8 +88,9 @@ bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done,
 // 「[Fable 5.2] The same for what is not a GET of a node: a press is a POST made in the」
 // 「[Fable 5.2] person's session, the door's ticket is spent as nobody. `signs` is ground's」
 // 「[Fable 5.2] key signing it; without it `token` is the far end's own, or nothing.」
+// 「[Opus 5.6] `letsGo`: the connection is closed with its answer, and not kept for a next ask.」
 bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] token, bool signs, ToNode node,
-           char[] dest, int timeoutSec, Done done, void* who = null) {
+           char[] dest, int timeoutSec, Done done, void* who = null, bool letsGo = false) {
     import core.stdc.stdlib : malloc, free;
     if (multi is null) multi = curl_multi_init();
     if (multi is null) return false;
@@ -119,6 +121,7 @@ bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] toke
         curl_easy_setopt(h, CURLOPT_PIPEWAIT, 1L);
         // 「[Fable 5.2] A kept connection the far end has dropped is found by the kernel.」
         curl_easy_setopt(h, CURLOPT_TCP_KEEPALIVE, 1L);
+        if (letsGo) curl_easy_setopt(h, CURLOPT_FORBID_REUSE, 1L);
         if (curl_multi_add_handle(multi, h) != 0) {
             settle(h, -1, o.held, r);
             curl_easy_cleanup(h);

@@ -383,6 +383,12 @@ int buryTheDead() {
 // 「[Fable 5.2] it starts again as that. Where the pbt does not say so it asks GitHub nothing.」
 enum EVERY = 10 * 60;
 
+// 「[Opus 5.6] When the next asking is. A machine that says how far apart its rounds to etcd are」
+// 「[Opus 5.6] (deploys.d) has them by its clock, and this then goes by it too, so the two go out as one.」
+long nextAsking(long now, long apart) {
+    return apart > 0 ? (now / EVERY + 1) * EVERY : now + EVERY;
+}
+
 // 「[Fable 5.2] What `runs` answers on mycelia's socket: "200", then what runs here as mycelia」
 // 「[Fable 5.2] put it or was started: the project, its commit, since when, as which process and」
 // 「[Fable 5.2] from which file; then what the last asking came to and when; then, line by line,」
@@ -667,8 +673,9 @@ private void asking() {
         // "we always want to let a healthy server run for 5m before it next decides to switch again"
         // 「[Opus 5.5] Meanwhile what stands of each service that says healthy_for is watched.」
         import core.stdc.time : time;
+        import deploys : EVERY_NAMED;
         import stands : HEALTH_EVERY, noteHealth;
-        auto due = cast(long) time(null) + EVERY;
+        auto due = nextAsking(cast(long) time(null), secondsNamed(EVERY_NAMED, 0));
         long watchedAt;
         while (cast(long) time(null) < due) {
             if (atomicLoad(now_)) break;

@@ -160,6 +160,13 @@ project {
 「[Opus 5.6] reads to the end: `200` and the reading as JSON on the next line, or `0` and why there is」
 「[Opus 5.6] none. Every user of the machine may call (`says.d`).」
 
+"regardless of policy, we are being terribly inefficient"
+
+「[Opus 5.6] A machine that pays for what it sends names in `MYCELIA_ETCD_EVERY` how many seconds apart」
+「[Opus 5.6] mycelia reads the deploys asked of it, and mycelia then keeps no connection to etcd between」
+「[Opus 5.6] two rounds, and asks for builds along with a round. A deploy asked of such a machine waits as」
+「[Opus 5.6] long as that. Unsaid, they are read every five seconds.」
+
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
 ""Sky down for N minutes""
