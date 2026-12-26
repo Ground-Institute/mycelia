@@ -30,7 +30,7 @@ struct Moment {
 }
 pragma(mangle, "clock_gettime") extern (C) int clockSays(int clock, Moment* at) nothrow @nogc;
 
-double secondsOf(int clock) {
+double secondsOf(int clock) nothrow @nogc {
     Moment m;
     if (clockSays(clock, &m) != 0) return 0;
     return m.seconds + m.nanoseconds / 1e9;
@@ -38,12 +38,27 @@ double secondsOf(int clock) {
 
 string what_;
 double from_ = 0, worked_ = 0, allowed_ = 0;
+shared immutable(char)* step_;
 
 public:
+
+// 「[Opus 5.6] Seconds that count while the machine is awake.」
+double awake() nothrow @nogc {
+    return secondsOf(AWAKE);
+}
+
+// 「[Opus 5.6] What the loop is at, for another thread to say. It ends in a 0: every step is named by a」
+// 「[Opus 5.6] literal.」
+immutable(char)* stepNow() nothrow @nogc {
+    import core.atomic : atomicLoad;
+    auto step = atomicLoad(step_);
+    return step is null ? "began".ptr : step;
+}
 
 // 「[Opus 5.6] The loop is at `what` from here on, for at most `allowed` seconds where that is a wait: what」
 // 「[Opus 5.6] it was at before ended here, and is said where it took long.」
 void nowAt(string what, double allowed = 0) {
+    import core.atomic : atomicStore;
     import said : said;
     auto now = secondsOf(AWAKE), worked = secondsOf(WORKED);
     if (what_.length) {
@@ -51,6 +66,7 @@ void nowAt(string what, double allowed = 0) {
         if (line.length) said("mycelia: %.*s\n", cast(int) line.length, line.ptr);
     }
     what_ = what;
+    atomicStore(step_, what.ptr);
     from_ = now;
     worked_ = worked;
     allowed_ = allowed;

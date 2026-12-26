@@ -5,8 +5,13 @@ module says;
 //
 // 「[Opus 5.6] What the machine says of itself and what it has, said to whoever on this machine calls at」
 // 「[Opus 5.6] a door of its own. The door answers that alone, and hears nothing: a caller says nothing, is」
-// 「[Opus 5.6] answered and let go, so none of them can hold mycelia's loop. What a person does goes」
-// 「[Opus 5.6] through the other door (mycelia.d SOCKET), which only that person's user opens.」
+// 「[Opus 5.6] answered and let go. What a person does goes through the other door (mycelia.d SOCKET),」
+// 「[Opus 5.6] which only that person's user opens.」
+//
+// "its loop can stall ?"
+// 「[Opus 5.6] It did: a node on k waited ten seconds for what its machine says (2026-12-26 02:32:39). So the」
+// 「[Opus 5.6] loop keeps what is said after each reading, and a thread at the door hands it out. That thread」
+// 「[Opus 5.6] reads no disk, waits for no lock, and is none the collector stops.」
 
 // 「[Opus 5.6] Where the door is: of a mycelia that is the system's own, in the system's run folder,」
 // 「[Opus 5.6] where only root makes a file and every user of the machine comes; of a person's, in that」
@@ -50,22 +55,79 @@ string readingJson(const(char)[] answer, const(char)[] says = null, const(char)[
     return o.length ? o ~ "}" : null;
 }
 
-// 「[Opus 5.5] What the machine has now, as the socket answers it.」
-string readingNow() {
+// 「[Opus 5.6] How old a reading may be, in seconds, before the door says that instead of it: a node」
+// 「[Opus 5.6] would go by a machine as it was.」
+enum OLD = 30.0;
+
+private enum UNREAD = "0\nmycelia has not read the machine yet\n";
+private enum TOO_LONG = "0\nwhat the machine says is longer than mycelia keeps for a caller\n";
+
+// 「[Opus 5.6] What the door answers, as the loop kept it: while mycelia puts nothing, and while it does,」
+// 「[Opus 5.6] which begins and ends between two readings.」
+private struct Kept {
+    char[4096][2] text;
+    size_t[2] length;
+    double at;
+}
+// 「[Opus 5.6] The nth kept is in kept_[n % 2], and keptLast is the last n that is whole. The loop writes」
+// 「[Opus 5.6] over the one before the last, so what is being handed out changes only once keptLast did,」
+// 「[Opus 5.6] and then it is taken again.」
+private __gshared Kept[2] kept_;
+private shared uint keptLast;
+
+// 「[Opus 5.6] The loop keeps what the machine says, right after it read it. Nobody else does.」
+void keep() {
+    import core.atomic : atomicFence, atomicLoad, atomicStore;
+    import held : awake;
     import machine : machineNow, saidInto;
-    import puts : puttingNow, servicesHold, timeStolen;
+    import puts : servicesHold, timeStolen;
     import ready : saysOf;
+    auto at = awake();
     char[1024] text = void;
     auto has = machineNow();
-    auto now = saysOf(has, servicesHold(), puttingNow() ? "mycelia asks what to put, and puts it" : null, timeStolen());
-    auto itself = saysOf(has, null, null, timeStolen());
-    return readingJson(text[0 .. saidInto(has, text[])], now.says, now.why, itself.says, itself.why);
+    auto numbers = text[0 .. saidInto(has, text[])];
+    auto services = servicesHold(), stolen = timeStolen();
+    auto itself = saysOf(has, null, null, stolen);
+    auto n = atomicLoad(keptLast) + 1;
+    auto kept = &kept_[n % 2];
+    atomicFence();
+    foreach (i, putting; [null, "mycelia asks what to put, and puts it"]) {
+        auto now = saysOf(has, services, putting, stolen);
+        auto reading = readingJson(numbers, now.says, now.why, itself.says, itself.why);
+        string whole = reading.length ? "200\n" ~ reading ~ "\n" : UNREAD;
+        if (whole.length > kept.text[i].length) whole = TOO_LONG;
+        kept.text[i][0 .. whole.length] = whole[];
+        kept.length[i] = whole.length;
+    }
+    kept.at = at;
+    atomicStore(keptLast, n);
 }
 
-// 「[Opus 5.6] What the door answers: 200 and the reading, or 0 and why there is none.」
-string answerNow() {
-    auto reading = readingNow();
-    return reading.length ? "200\n" ~ reading ~ "\n" : "0\nmycelia has not read the machine yet\n";
+// 「[Opus 5.6] What the door answers: 200 and the reading, or 0 and why there is none. Gives how much of」
+// 「[Opus 5.6] dest it took.」
+size_t answerInto(char[] dest, double now, bool putting) nothrow @nogc {
+    import core.atomic : atomicFence, atomicLoad;
+    import core.stdc.stdio : snprintf;
+    import held : stepNow;
+    size_t put(const(char)[] whole) nothrow @nogc {
+        auto n = whole.length < dest.length ? whole.length : dest.length;
+        dest[0 .. n] = whole[0 .. n];
+        return n;
+    }
+    while (true) {
+        auto n = atomicLoad(keptLast);
+        if (n == 0) return put(UNREAD);
+        auto kept = &kept_[n % 2];
+        auto at = kept.at;
+        auto length = kept.length[putting];
+        auto took = length <= kept.text[putting].length ? put(kept.text[putting][0 .. length]) : 0;
+        atomicFence();
+        if (atomicLoad(keptLast) != n) continue;
+        if (now - at <= OLD) return took;
+        auto said = snprintf(dest.ptr, dest.length,
+            "0\nmycelia has not read the machine for %.0f s: its loop is held while it %s\n", now - at, stepNow());
+        return said < 0 ? 0 : said < dest.length ? said : dest.length - 1;
+    }
 }
 
 // 「[Opus 5.6] The door, opened at path for every user who can come there. -1 when it could not be,」
@@ -73,7 +135,6 @@ string answerNow() {
 int openAt(string path, out string why) {
     import core.stdc.errno : errno;
     import core.stdc.string : strerror;
-    import core.sys.posix.fcntl : fcntl, F_SETFL, O_NONBLOCK;
     import core.sys.posix.sys.socket : AF_UNIX, bind, listen, sockaddr, socket, SOCK_STREAM;
     import core.sys.posix.sys.stat : chmod;
     import core.sys.posix.sys.un : sockaddr_un;
@@ -104,11 +165,9 @@ int openAt(string path, out string why) {
     auto fd = socket(AF_UNIX, SOCK_STREAM, 0);
     at.sun_family = AF_UNIX;
     foreach (i, c; beside) at.sun_path[i] = c;
-    // 「[Opus 5.6] A caller that left before it was let in is not waited for: O_NONBLOCK.」
     if (fd < 0 || bind(fd, cast(sockaddr*) &at, cast(uint) sockaddr_un.sizeof) != 0
         || chmod(beside.toStringz, 438) != 0 // 0666
-        || listen(fd, 128) != 0 || fcntl(fd, F_SETFL, O_NONBLOCK) != 0
-        || rename(beside.toStringz, path.toStringz) != 0) {
+        || listen(fd, 128) != 0 || rename(beside.toStringz, path.toStringz) != 0) {
         why = strerror(errno).fromStringz.idup;
         if (fd >= 0) close(fd);
         return -1;
@@ -116,13 +175,42 @@ int openAt(string path, out string why) {
     return fd;
 }
 
-// 「[Opus 5.6] One caller at the door, answered and let go.」
-void answer(int fd) {
+// 「[Opus 5.6] Callers at the door are answered from here on, each let go before the next. False, and the」
+// 「[Opus 5.6] door is closed, where no thread was made for it: a caller is refused, and waits for nobody.」
+bool answers(int fd) {
+    import core.sys.posix.pthread : pthread_create, pthread_t;
+    import core.sys.posix.unistd : close;
+    pthread_t t;
+    if (pthread_create(&t, null, &doorMain, cast(void*) cast(size_t) fd) == 0) return true;
+    close(fd);
+    return false;
+}
+
+private extern (C) void* doorMain(void* at) {
+    import core.stdc.errno : ECONNABORTED, EINTR, errno;
+    import core.stdc.string : strerror;
     import core.sys.posix.sys.socket : accept;
-    import core.sys.posix.unistd : close, write;
-    auto c = accept(fd, null, null);
-    if (c < 0) return;
-    auto said = answerNow();
-    write(c, said.ptr, said.length);
-    close(c);
+    import core.sys.posix.unistd : close, sleep, write;
+    import held : awake;
+    import puts : puttingNow;
+    import said : said;
+    auto fd = cast(int) cast(size_t) at;
+    int refused;
+    while (true) {
+        auto c = accept(fd, null, null);
+        if (c < 0) {
+            auto why = errno;
+            if (why == EINTR || why == ECONNABORTED) continue;
+            if (why != refused)
+                said("mycelia: no caller was let in to hear what this machine says: %s; it is tried each second\n", strerror(why));
+            refused = why;
+            sleep(1);
+            continue;
+        }
+        refused = 0;
+        char[4096] whole = void;
+        auto n = answerInto(whole[], awake(), puttingNow());
+        write(c, whole.ptr, n);
+        close(c);
+    }
 }
