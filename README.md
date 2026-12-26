@@ -226,6 +226,13 @@ project {
 「[Fable 5.2] place in the vault and the link that opens it in Obsidian. `mycelia incident <node> <command>`」
 「[Fable 5.2] is the same by hand (`incident.d`).」
 
+"yes, i want to reach any agent from anywhere"
+
+「[Opus 5.6] `MYCELIA_AGENTS` names agents that run where mycelia finds no session of them, each by its」
+「[Opus 5.6] did:key, an `=`, and the program that hands it what is said to it. mycelia listens for them on」
+「[Opus 5.6] NATS as for the sessions that run here, and laye is answered with what the program came to」
+「[Opus 5.6] (`hands.d`).」
+
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.
 
