@@ -1,11 +1,12 @@
 module says_run_test;
 
 // "nodes ask their own mycelia, and mycelia stops writing its readings and their history to etcd"
+// "its loop can stall ?"
 // 「[Opus 5.6] The door that says what the machine says, opened in a folder of the test's own and called」
-// 「[Opus 5.6] at as a node calls.」
+// 「[Opus 5.6] at as a node calls. The test is mycelia's loop, and does nothing for a caller.」
 
 import core.stdc.stdio : printf;
-import says : answer, doorOf, OF_SYSTEM, openAt;
+import says : answerInto, answers, doorOf, keep, OF_SYSTEM, OLD, openAt;
 import std.conv : text;
 
 __gshared int failed;
@@ -44,12 +45,12 @@ string told(int fd) {
 }
 
 int main() {
-    import asks : firstAsking, waitAsks;
     import core.stdc.time : time;
     import core.sys.posix.unistd : close, getpid;
+    import held : awake, nowAt;
     import machine : beat;
     import ready : NOT_READY, OVERLOADED, READY, WORKING;
-    import std.algorithm : canFind, startsWith;
+    import std.algorithm : canFind, endsWith, startsWith;
     import std.file : exists, getAttributes, mkdirRecurse, rmdirRecurse, tempDir;
     import std.json : parseJSON;
     import unbroken : unbroken;
@@ -68,17 +69,14 @@ int main() {
     check(door >= 0, "the door opens, its folders made on the way: " ~ why);
     check(path.exists && (getAttributes(path) & 511) == 438, "for every user who can come there");
 
-    check(firstAsking([-1, door], 50) == -1, "nobody has called");
-    auto early = called(path);
-    check(early >= 0 && firstAsking([-1, door], 1000) == 1, "a caller is seen, and at which door");
-    answer(door);
-    check(told(early) == "0\nmycelia has not read the machine yet\n", "a machine not read yet says that");
+    check(answers(door), "and has a thread of its own");
+
+    check(told(called(path)) == "0\nmycelia has not read the machine yet\n", "a machine not read yet says that");
 
     auto was = cast(long) time(null);
     beat(home, was);
-    auto one = called(path);
-    answer(door);
-    auto said = told(one);
+    keep();
+    auto said = told(called(path));
     check(said.startsWith("200\n{"), "one that is read says what it has");
     if (said.startsWith("200\n{")) {
         auto reading = parseJSON(said[4 .. $]);
@@ -87,27 +85,52 @@ int main() {
         check(reading["says"].str == READY || ("why" in reading) !is null, "with why, where it takes no work");
     }
 
-    // 「[Opus 5.6] One that says nothing and stays is let go like the others, and the next is answered.」
-    auto stays = called(path), next = called(path);
-    auto from = time(null);
-    answer(door);
-    answer(door);
-    check(told(next).startsWith("200\n") && time(null) - from < 2, "a caller that stays holds up no other");
-    close(stays);
+    // 「[Opus 5.6] What mycelia puts begins and ends between two readings, and is said at once.」
+    char[4096] whole = void;
+    auto still = whole[0 .. answerInto(whole[], awake(), false)].idup;
+    auto putting = whole[0 .. answerInto(whole[], awake(), true)].idup;
+    check(still == said && putting.canFind("mycelia asks what to put, and puts it"), "what it puts is said without a reading after it");
 
-    auto left = called(path);
-    close(left);
-    answer(door);
-    auto after = called(path);
-    answer(door);
-    check(told(after).startsWith("200\n"), "one that left before its answer ends nothing");
-    answer(door);
-    check(true, "and a door nobody stands at is not waited on");
+    // 「[Opus 5.6] The loop is at one step, and gets no further.」
+    nowAt("asked systemd");
+    auto within = whole[0 .. answerInto(whole[], awake() + OLD - 1, false)].idup;
+    check(within == said, "a loop that is held a while is not noticed");
+    auto after = whole[0 .. answerInto(whole[], awake() + OLD + 1, false)].idup;
+    check(after.startsWith("0\nmycelia has not read the machine for 3") && after.canFind("its loop is held while it asked systemd"),
+        "past that it is said, and what holds it: " ~ after);
+
+    // 「[Opus 5.6] One that says nothing and stays is let go like the others, and the next is answered.」
+    auto from = awake();
+    auto stays = called(path);
+    check(told(called(path)).startsWith("200\n"), "a caller that stays holds up no other");
+    close(stays);
+    close(called(path));
+    check(told(called(path)).startsWith("200\n"), "one that left before its answer ends nothing");
+    foreach (_; 0 .. 500) if (!told(called(path)).startsWith("200\n")) failed++;
+    auto took = awake() - from;
+    check(took < 2, text("and five hundred after each other are answered in ", took, " s"));
+
+    // 「[Opus 5.6] Kept over and over while it is handed out: what is handed out is one reading, whole.」
+    {
+        import core.atomic : atomicLoad, atomicStore;
+        import core.thread : Thread;
+        shared bool done;
+        auto keeps = new Thread({ while (!atomicLoad(done)) keep(); });
+        keeps.start();
+        int torn, handed;
+        auto until = awake() + 1;
+        while (awake() < until) {
+            auto one = whole[0 .. answerInto(whole[], awake(), (handed & 1) == 1)];
+            if (!one.startsWith("200\n{") || !one.endsWith("}\n") || one[4 .. $].canFind("200\n")) torn++;
+            handed++;
+        }
+        atomicStore(done, true);
+        keeps.join();
+        check(torn == 0 && handed > 1000, text("of ", handed, " handed out while others were kept, ", torn, " were not whole"));
+    }
 
     auto again = openAt(path, why);
-    auto back = called(path);
-    answer(again);
-    check(again >= 0 && told(back).startsWith("200\n"), "a mycelia started again opens the door again");
+    check(again >= 0 && answers(again) && told(called(path)).startsWith("200\n"), "a mycelia started again opens the door again");
     check(!exists(path ~ ".next"), "and leaves nothing beside it");
     auto refused = openAt(text(home, "/", "a-name-that-is-far-longer-than-any-place-a-socket-may-have-on-a-machine-of-any-kind-we-run-mycelia-on", ".sock"), why);
     check(refused < 0 && why.canFind("longer than"), "a place no socket can have is said: " ~ why);

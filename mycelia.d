@@ -1083,13 +1083,10 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
 
 __gshared const(char)[] agHome;
 
-// 「[Opus 5.6] A caller at the door that says what the machine says (says.d) is answered here as well.」
-private __gshared int saysDoor = -1;
-
 // Waits up to seconds for presses, answering each as it comes. True when a
 // press was made in the person's session.
 private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pairs pairs) {
-    import asks : firstAsking, turn;
+    import asks : waitAsks, turn;
     import held : nowAt;
     import core.sys.posix.sys.socket : accept;
     import core.sys.posix.unistd : read, write, close;
@@ -1108,19 +1105,12 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             pressMade = false;
             return pressed;
         }
-        const(int)[2] here = [fd, saysDoor];
         nowAt("waited for a call", left);
-        auto called = firstAsking(here[], cast(int) left * 1000);
+        auto called = waitAsks(fd, cast(int) left * 1000);
         nowAt("took in what it had asked for");
         turn();
         if (alsoTurn !is null) alsoTurn();
-        if (called < 0) continue;
-        if (called == 1) {
-            import says : answer;
-            nowAt("said what the machine says");
-            answer(saysDoor);
-            continue;
-        }
+        if (!called) continue;
         nowAt("answered a call at its socket");
         auto c = accept(fd, null, null);
         if (c < 0) continue;
@@ -1273,11 +1263,15 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     {
         import core.sys.posix.unistd : getuid;
         import said : said;
-        import says : doorOf, openAt;
+        import says : answers, doorOf, openAt;
         auto path = doorOf(home, getuid());
         string why;
-        saysDoor = openAt(path, why);
-        if (saysDoor < 0) said("mycelia: what this machine says is said to no caller: %.*s could not be opened: %.*s\n",
+        auto door = openAt(path, why);
+        if (door >= 0 && !answers(door)) {
+            door = -1;
+            why = "no thread was made for it";
+        }
+        if (door < 0) said("mycelia: what this machine says is said to no caller: %.*s could not be opened: %.*s\n",
             cast(int) path.length, path.ptr, cast(int) why.length, why.ptr);
         else said("mycelia: what this machine says is said to whoever calls at %.*s\n", cast(int) path.length, path.ptr);
     }
@@ -1360,6 +1354,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             nowAt("read the machine");
             beat(home, now);
             stealSaid(stealLately());
+        }
+        {
+            import says : keep;
+            nowAt("kept what the machine says");
+            keep();
         }
         // "right, but. then you would say, why not make Mycelia mem pressure aware"
         // 「[Opus 5.5] Where work stands still for memory, nothing is put, and what the machine names stands」

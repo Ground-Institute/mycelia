@@ -498,7 +498,7 @@ private void sayRoom(bool asking) {
 
 // 「[Opus 5.5] Whether a round is under way, in which mycelia asks what to put, and puts it.」
 private shared bool puttingNow_;
-bool puttingNow() {
+bool puttingNow() nothrow @nogc {
     import core.atomic : atomicLoad;
     return atomicLoad(puttingNow_);
 }
