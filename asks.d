@@ -44,6 +44,8 @@ private struct Msg {
 }
 
 private enum {
+    CURLOPT_FORBID_REUSE   = 75,
+    CURLOPT_UNIX_SOCKET_PATH = 10_231,
     CURLOPT_TCP_KEEPALIVE  = 213,
     CURLOPT_PIPEWAIT       = 237,
     CURLINFO_EFFECTIVE_URL = 0x100000 + 1,
@@ -63,6 +65,8 @@ private struct Out {
     // 「[Fable 5.2] What a POST carries, copied: libcurl reads it until the transfer ends,」
     // 「[Fable 5.2] and the one that asked has gone on by then.」
     char* body_;
+    // 「[Opus 5.6] Asked of a program on this machine, by its socket: no connection of the machine's.」
+    bool here;
 }
 
 // 「[Fable 5.2] How many asks are out at once: a pass's one, and each session's pull requests.」
@@ -87,8 +91,10 @@ bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done,
 // 「[Fable 5.2] The same for what is not a GET of a node: a press is a POST made in the」
 // 「[Fable 5.2] person's session, the door's ticket is spent as nobody. `signs` is ground's」
 // 「[Fable 5.2] key signing it; without it `token` is the far end's own, or nothing.」
+// 「[Opus 5.6] `letsGo`: the connection is closed with its answer, and not kept for a next ask.」
+// 「[Opus 5.6] `socket`: the path of the socket the ask goes to, whatever host its url names.」
 bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] token, bool signs, ToNode node,
-           char[] dest, int timeoutSec, Done done, void* who = null) {
+           char[] dest, int timeoutSec, Done done, void* who = null, bool letsGo = false, const(char)* socket = null) {
     import core.stdc.stdlib : malloc, free;
     if (multi is null) multi = curl_multi_init();
     if (multi is null) return false;
@@ -119,6 +125,9 @@ bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] toke
         curl_easy_setopt(h, CURLOPT_PIPEWAIT, 1L);
         // 「[Fable 5.2] A kept connection the far end has dropped is found by the kernel.」
         curl_easy_setopt(h, CURLOPT_TCP_KEEPALIVE, 1L);
+        if (letsGo) curl_easy_setopt(h, CURLOPT_FORBID_REUSE, 1L);
+        if (socket !is null) curl_easy_setopt(h, CURLOPT_UNIX_SOCKET_PATH, socket);
+        o.here = socket !is null;
         if (curl_multi_add_handle(multi, h) != 0) {
             settle(h, -1, o.held, r);
             curl_easy_cleanup(h);
@@ -129,7 +138,7 @@ bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] toke
         o.easy = h;
         o.done = done;
         o.who = who;
-        asked_++;
+        if (socket is null) asked_++;
         return true;
     }
     return false;
@@ -163,7 +172,7 @@ void turn() {
             if (o.easy !is easy) continue;
             long made = 0;
             curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &made);
-            if (made > 0) {
+            if (made > 0 && !o.here) {
                 // 「[Fable 5.2] Said each time, so how often the connection is lost is on record.」
                 import said : said;
                 opened_ += made;
@@ -216,40 +225,21 @@ void wake() {
 // 「[Fable 5.2] Waits up to ms for bytes on any ask, or for fd to have a caller; fd below 0」
 // 「[Fable 5.2] is no fd. True when fd has one.」
 bool waitAsks(int fd, int ms) {
-    const(int)[1] one = fd;
-    return firstAsking(one[], ms) == 0;
-}
-
-// 「[Opus 5.6] The same for more than one: which of fds has a caller, the first of them; -1 when none.」
-int firstAsking(scope const(int)[] fds, int ms) {
-    enum MOST = 4;
-    assert(fds.length <= MOST);
     if (multi is null) multi = curl_multi_init();
     if (multi is null) {
-        // 「[Fable 5.2] Nothing can be out without it, so this is a wait on fds alone.」
+        // 「[Fable 5.2] Nothing can be out without it, so this is a wait on fd alone.」
         import core.sys.posix.poll : poll, pollfd, POLLIN;
         // 「[Opus 5.5] poll on no fd waits ms: musl's druntime declares no usleep (the release's build, 2026-12-05).」
-        // 「[Opus 5.6] And poll passes over an fd below 0.」
-        pollfd[MOST] p;
-        foreach (i, fd; fds) {
-            p[i].fd = fd;
-            p[i].events = POLLIN;
-        }
-        if (poll(fds.length ? p.ptr : null, cast(uint) fds.length, ms) <= 0) return -1;
-        foreach (i, _; fds) if (p[i].revents & POLLIN) return cast(int) i;
-        return -1;
+        if (fd < 0) { poll(null, 0, ms); return false; }
+        pollfd p;
+        p.fd = fd;
+        p.events = POLLIN;
+        return poll(&p, 1, ms) > 0 && (p.revents & POLLIN) != 0;
     }
-    WaitFd[MOST] w;
-    int[MOST] of;
-    uint given;
-    foreach (i, fd; fds) {
-        if (fd < 0) continue;
-        w[given].fd = fd;
-        w[given].events = CURL_WAIT_POLLIN;
-        of[given++] = cast(int) i;
-    }
+    WaitFd w;
+    w.fd = fd;
+    w.events = CURL_WAIT_POLLIN;
     int n;
-    curl_multi_poll(multi, given ? w.ptr : null, given, ms, &n);
-    foreach (i; 0 .. given) if (w[i].revents & CURL_WAIT_POLLIN) return of[i];
-    return -1;
+    curl_multi_poll(multi, fd >= 0 ? &w : null, fd >= 0 ? 1 : 0, ms, &n);
+    return fd >= 0 && (w.revents & CURL_WAIT_POLLIN) != 0;
 }

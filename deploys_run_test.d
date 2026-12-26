@@ -96,10 +96,10 @@ bool readyNow() { return ready_; }
 string[] namesNow() { return ["layedev", "T"]; }
 
 // 「[Opus 5.5] One pass, and its asks moved along until it is through, ten seconds at most.」
-void passOnce() {
+void passOnce(long now = 0) {
     import asks : turn, waitAsks;
     import core.time : MonoTime, seconds;
-    pass();
+    pass(now);
     // 「[Opus 5.6] By the clock: a wait ends at each answer, so a count of waits is not seconds.」
     auto until = MonoTime.currTime + 10.seconds;
     while (MonoTime.currTime < until) {
@@ -213,6 +213,45 @@ int main() {
         sleep(3);
         passes();
         check(calls[$ - 1] == "9 abcd-nl/raven T T" && held("/deploy/T/abcd-nl/raven") is null, "it is done once mycelia is let in again");
+    }
+
+    // "regardless of policy, we are being terribly inefficient"
+    // 「[Opus 5.6] A machine whose rounds are 300 seconds apart: read at the round, not between two, and」
+    // 「[Opus 5.6] over a connection that is gone when the round is.」
+    {
+        import asks : allAsked = asked, opened;
+        import std.process : environment;
+        environment["MYCELIA_ETCD_EVERY"] = "300";
+        deploysFrom();
+        // 「[Opus 5.6] The first member answers nobody: each round goes once more, a minute later, at the」
+        // 「[Opus 5.6] next one. The first to get there takes up the connection the passes above kept.」
+        passOnce(2700);
+        passOnce(2760);
+        before = calls.length;
+        auto asks_ = allAsked();
+        passOnce(3300);
+        check(allAsked() - asks_ == 1, "a round begins at the first member, which answers nobody");
+        passOnce(3301);
+        passOnce(3359);
+        check(allAsked() - asks_ == 1, "and nobody is asked again within the minute");
+        asks_ = allAsked();
+        auto opened_ = opened();
+        passOnce(3360);
+        check(allAsked() - asks_ == 3 && opened() - opened_ == 3, "a round lets its user in and reads two names, each over a connection of its own, so the round before kept none: "
+            ~ (allAsked() - asks_).to!string ~ " asked, " ~ (opened() - opened_).to!string ~ " opened");
+        check(put("/deploy/T/far/apart", "8 far"), "far/apart 8 was asked of T after its round");
+        asks_ = allAsked();
+        foreach (now; [3361, 3420, 3500, 3599]) passOnce(now);
+        check(allAsked() == asks_ && calls.length == before, "between two rounds etcd is asked nothing");
+        passOnce(3602);
+        passOnce(3662);
+        check(calls.length == before + 1 && calls[$ - 1] == "8 far/apart T T" && held("/deploy/T/far/apart") is null,
+            "the next round does it and takes it out");
+        environment["MYCELIA_ETCD_EVERY"] = "often";
+        deploysFrom();
+        asks_ = allAsked();
+        foreach (now; [4000, 4001]) passOnce(now);
+        check(allAsked() - asks_ >= 4, "what names no seconds changes nothing: each pass reads");
     }
 
     printf("deploys: %d failed\n", failed);

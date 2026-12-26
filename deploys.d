@@ -152,6 +152,54 @@ string[] endpointsOf(const(char)[] named) {
     return all;
 }
 
+// "why should we keep each node up to date about its Mycelia readings all the time? cant it be asked when needed? like for github actions distribution?"
+// 「[Opus 5.6] A machine that pays for what it sends says how far apart its rounds are: seconds, in」
+// 「[Opus 5.6] MYCELIA_ETCD_EVERY. Unsaid, a pass reads as it always did. After anything that goes to」
+// 「[Opus 5.6] another machine Tailscale pings it for 45 seconds, and etcd pokes each connection it holds」
+// 「[Opus 5.6] every 30, so such a round lets go of its connections. 0 when none is said, or it is no number.」
+enum EVERY_NAMED = "MYCELIA_ETCD_EVERY";
+
+long everyOf(const(char)[] said) {
+    if (said.length == 0 || said.length > 6) return 0;
+    long n;
+    foreach (c; said) {
+        if (c < '0' || c > '9') return 0;
+        n = n * 10 + (c - '0');
+    }
+    return n;
+}
+
+// 「[Opus 5.6] Whether another round is due: they go by the machine's clock, at each whole number of」
+// 「[Opus 5.6] every, so what else goes out as seldom (the builds, puts.d) goes out with them.」
+bool roundDue(long now, long last, long every) {
+    return every <= 0 || last == 0 || now / every != last / every;
+}
+
+// 「[Opus 5.6] Rounds far apart all begin at the first member named: on Z, 2026-12-26, one part of mycelia」
+// 「[Opus 5.6] asked q and another l, and of the 65726 bytes Z sent in ten minutes 15700 kept its path to l」
+// 「[Opus 5.6] awake. One that reached nobody goes once more, AGAIN seconds later and at the next member.」
+enum AGAIN = 60;
+
+struct Rounds {
+    long every, last;
+    private bool missed, again;
+
+    bool due(long now) const { return roundDue(now, last, every) || missed && now - last >= AGAIN; }
+
+    // 「[Opus 5.6] A round begins: the member it asks, where `at` was asked before it.」
+    size_t begin(long now, size_t at) {
+        again = !roundDue(now, last, every);
+        last = now;
+        missed = false;
+        return every > 0 && !again ? 0 : at;
+    }
+
+    void unreached() { missed = every > 0 && !again; }
+
+    // 「[Opus 5.6] Whether the next member is asked soon.」
+    bool goesAgain() const { return missed; }
+}
+
 // 「[Opus 5.5] --- In mycelia's loop ---」
 
 // 「[Opus 5.5] Who is asked for a deploy: puts.d's deployNow. A test hands something of its own.」
@@ -168,6 +216,7 @@ private __gshared {
     string passwordFile_;
     string pass_;
     bool going;
+    Rounds rounds;
     char[1 << 16] answer = void;
     string[] names;
     size_t nameAt;
@@ -209,7 +258,11 @@ private bool answered(ref const Http r, const(char)[] what) {
         auto was = endpoints_[at_];
         at_ = (at_ + 1) % endpoints_.length;
         pass_ = null;
-        why ~= "; " ~ endpoints_[at_] ~ " is asked from now on, in place of " ~ was;
+        if (rounds.every <= 0) why ~= "; " ~ endpoints_[at_] ~ " is asked from now on, in place of " ~ was;
+    }
+    if (r.code != 0 && !r.overran) {
+        rounds.unreached();
+        if (rounds.goesAgain()) why ~= "; " ~ endpoints_[at_] ~ " is asked in " ~ AGAIN.to!string ~ " seconds";
     }
     sayOnce(refusal, what ~ ": " ~ why);
     going = false;
@@ -220,7 +273,7 @@ private bool ask(const(char)[] path, const(char)[] body_, void function(ref cons
     import asks : askAs;
     import http : ToNode;
     auto url = endpoints_[at_] ~ path;
-    return askAs(url, true, body_, pass_.length ? pass_ : null, false, ToNode(), answer[], 10, done_);
+    return askAs(url, true, body_, pass_.length ? pass_ : null, false, ToNode(), answer[], 10, done_, null, rounds.every > 0);
 }
 
 // 「[Opus 5.5] Whether a reading is out.」
@@ -258,6 +311,8 @@ void deploysFrom() {
     }
     endpoints_ = all;
     at_ = 0;
+    auto apart = environment.get(EVERY_NAMED, "");
+    rounds = Rounds(everyOf(apart));
     machine_ = machine;
     user_ = user;
     passwordFile_ = file;
@@ -266,17 +321,25 @@ void deploysFrom() {
     auto as = user.length ? user : "nobody";
     said("mycelia: deploys asked of %.*s, and of each service this machine's pbt names, are read from etcd at %.*s as %.*s\n",
         cast(int) machine.length, machine.ptr, cast(int) at.length, at.ptr, cast(int) as.length, as.ptr);
+    if (rounds.every > 0)
+        said("mycelia: deploys are read every %lld seconds, and the connection to etcd is let go of after each\n", rounds.every);
+    else if (apart.length)
+        said("mycelia: deploys are read at each pass: %s names no seconds: %.*s\n", EVERY_NAMED.ptr, cast(int) apart.length, apart.ptr);
 }
 
 // 「[Opus 5.5] Once a pass: a reading is started when none is out. Until puts' first round is」
 // 「[Opus 5.5] over, what this machine serves is not known, and nothing is read.」
-void pass() {
+void pass(long now) {
     if (endpoints_.length == 0 || going) return;
     if (!isReady()) {
         sayOnce(waits, "waits for the first round, which says what this machine serves");
         return;
     }
     waits.line = null;
+    if (!rounds.due(now)) return;
+    at_ = rounds.begin(now, at_);
+    // 「[Opus 5.6] What etcd gave to ask with ends unused in about the time of such a round.」
+    if (rounds.every > 0) pass_ = null;
     names = [machine_];
     foreach (n; namesOf()) {
         bool had;

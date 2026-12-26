@@ -160,6 +160,27 @@ project {
 「[Opus 5.6] reads to the end: `200` and the reading as JSON on the next line, or `0` and why there is」
 「[Opus 5.6] none. Every user of the machine may call (`says.d`).」
 
+"regardless of policy, we are being terribly inefficient"
+
+「[Opus 5.6] A machine that pays for what it sends names in `MYCELIA_ETCD_EVERY` how many seconds apart」
+「[Opus 5.6] mycelia reads the deploys asked of it, and mycelia then keeps no connection to etcd between」
+「[Opus 5.6] two rounds, and asks for builds along with a round. A deploy asked of such a machine waits as」
+「[Opus 5.6] long as that. Unsaid, they are read every five seconds.」
+
+"set our own limiter, and see where things would fail first."
+
+「[Opus 5.6] Where `MYCELIA_NFT` names nft, mycelia counts what the machine sent this UTC month, says it in」
+「[Opus 5.6] etcd under `/sent/<machine>`, and holds the machine to the bytes `/limit/<machine>` says, else to」
+「[Opus 5.6] the limit its image came with. The kernel holds it, so it is held with no mycelia too. The image」
+「[Opus 5.6] makes the table `inet egress`, with a counter `card` on each packet the card lets out and a quota」
+「[Opus 5.6] `spent` that drops what is over (`sent.d`).」
+
+"so we kind of have an idea where 100mb are going for example."
+
+「[Opus 5.6] Where it went is said with it, by name: the tailnet's machines, `github`, `relay` for Tailscale's」
+「[Opus 5.6] own servers, and the `rest`. The image makes the sets `sent` or `sent6`, and `tailnet`, in the same」
+「[Opus 5.6] table; tailscaled says who is where (`went.d`).」
+
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
 ""Sky down for N minutes""
@@ -204,6 +225,13 @@ project {
 「[Fable 5.2] asks its node with, and gives the node's answer back to what handed it out: the note's」
 「[Fable 5.2] place in the vault and the link that opens it in Obsidian. `mycelia incident <node> <command>`」
 「[Fable 5.2] is the same by hand (`incident.d`).」
+
+"yes, i want to reach any agent from anywhere"
+
+「[Opus 5.6] `MYCELIA_AGENTS` names agents that run where mycelia finds no session of them, each by its」
+「[Opus 5.6] did:key, an `=`, and the program that hands it what is said to it. mycelia listens for them on」
+「[Opus 5.6] NATS as for the sessions that run here, and laye is answered with what the program came to」
+「[Opus 5.6] (`hands.d`).」
 
 "i see, so the tmux row, would just be named like, ground_tmux"
 ground_tmux draws the row from the store and asks the node nothing.

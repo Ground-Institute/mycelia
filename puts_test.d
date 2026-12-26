@@ -93,3 +93,7 @@ static assert(holdsOf(false, "steal over the last minute is 9.0%, over max_steal
 static assert(holdsOf(true, null) == "work stands still for memory");
 static assert(holdsOf(true, "steal over the last minute is 9.0%, over max_steal, 5%")
     == "work stands still for memory; steal over the last minute is 9.0%, over max_steal, 5%");
+
+// 「[Opus 5.6] Rounds to etcd that are far apart, and the asking for builds, go out as one.」
+static assert(nextAsking(1000, 0) == 1000 + EVERY);
+static assert(nextAsking(1000, 300) == 1200 && nextAsking(1200, 300) == 1800);

@@ -25,8 +25,8 @@ else
 # 「[Opus 5.5] The pbt reader is libpbt, in Ground-Code, at the commit flake.lock pins; the dev shell names it.」
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
-SOURCES = bin/mycelia.d mycelia.d camefrom.d homes.d running.d carried.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
-          http.d asks.d said.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d says.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d carries.d incident.d $(PBT)
+SOURCES = bin/mycelia.d mycelia.d camefrom.d homes.d running.d carried.d hands.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
+          http.d asks.d said.d held.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d says.d sent.d went.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d carries.d incident.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
 # "Just use NATS"
@@ -139,6 +139,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) etcd.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d etcd_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) backlog.d backlog_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) deploys.d etcd.d deploys_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) went.d asks.d http.d went_test.d
+	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) sent.d went.d deploys.d etcd.d sent_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) room.d room_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) pushed.d lasts.d probe.d qntx.d mycelia.d refused.d sacred_error.d zbuf.d tmux.d statusline.d json.d pushed_test.d
 	ldc2 -of=$(TEST_OUT)/pushed-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) pushed_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
@@ -155,10 +157,12 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/camefrom-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/homes-test -I=. -I=$(LIBPBT) homes_test.d homes.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d -L-lsodium -L-lsqlite3
 	$(TEST_OUT)/homes-test
-	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
+	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d hands.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-run-test
-	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 -Xcc=-fsanitize=address
+	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d hands.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-several-run-test
+	ldc2 -of=$(TEST_OUT)/hands-run-test -I=. -I=$(LIBPBT) hands_run_test.d carried.d hands.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
+	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/hands-run-test
 	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test
 	ldc2 -of=$(TEST_OUT)/asks-test -I=. -I=$(LIBPBT) asks.d asks_test.d said.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
@@ -167,6 +171,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) inuse.d inuse_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) ready.d ready_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) stills.d stills_test.d
+	ldc2 -of=$(TEST_OUT)/held-test -I=. -I=$(LIBPBT) held.d said.d held_test.d
+	$(TEST_OUT)/held-test
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) sky.d sky_test.d
 	ldc2 -of=$(TEST_OUT)/serves-test -I=. -I=$(LIBPBT) serves_test.d serves.d $(PBT) sacred_error.d refused.d zbuf.d
 	$(TEST_OUT)/serves-test
@@ -178,7 +184,7 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/puts-run-test
 	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. -I=$(LIBPBT) puts.d room.d app.d stands.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-deploy-test
-	ldc2 -of=$(TEST_OUT)/sky-run-test -I=. -I=$(LIBPBT) sky.d asked.d said.d stills.d sky_run_test.d
+	ldc2 -of=$(TEST_OUT)/sky-run-test -I=. -I=$(LIBPBT) sky.d hands.d asked.d said.d stills.d sky_run_test.d
 	$(TEST_OUT)/sky-run-test
 	ldc2 -of=$(TEST_OUT)/activity-run-test -I=. -I=$(LIBPBT) activity.d asked.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d said.d activity_run_test.d -L-lcurl -L-lsodium
 	$(TEST_OUT)/activity-run-test
@@ -200,6 +206,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	sh deploys_run_test.sh $(TEST_OUT)/deploys-run-test
 	ldc2 -of=$(TEST_OUT)/running-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) running_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh deploys_run_test.sh $(TEST_OUT)/running-run-test
+	ldc2 -of=$(TEST_OUT)/sent-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) sent_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
+	sh deploys_run_test.sh $(TEST_OUT)/sent-run-test
 	ldc2 -of=$(TEST_OUT)/says-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) says_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	$(TEST_OUT)/says-run-test
 

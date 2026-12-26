@@ -46,6 +46,8 @@ private enum {
     CURLINFO_RESPONSE_CODE = 0x200000 + 2,
     CURLINFO_RETRY_AFTER   = 0x600000 + 57,
     CURLOPT_FILETIME       = 69,
+    CURLOPT_PREREQFUNCTION = 20_312,
+    CURLOPT_PREREQDATA     = 10_313,
     CURLINFO_FILETIME_T    = 0x600000 + 14,
     CURL_ERROR_SIZE        = 256,
 }
@@ -345,6 +347,17 @@ private extern (C) size_t intoFile(char* ptr, size_t size, size_t nmemb, void* u
     return fwrite(ptr, 1, size * nmemb, cast(FILE*) user);
 }
 
+// "so we kind of have an idea where 100mb are going for example."
+// 「[Opus 5.6] Told the address of the far end of a download, and of each one it is sent on to, with the url」
+// 「[Opus 5.6] it was asked by (went.d). It is called in the thread that downloads.」
+__gshared void function(const(char)[] url, const(char)[] address) reached;
+
+private extern (C) int atAddress(void* url, const(char)* far, const(char)*, int, int) {
+    import core.stdc.string : strlen;
+    if (reached !is null && far !is null) reached(*cast(const(char)[]*) url, far[0 .. strlen(far)]);
+    return 0;
+}
+
 // GET a url, the body written to the file at path. A status that is not 200
 // leaves whatever the far end said in the file; the caller reads the status first.
 // 「[Fable 5.2] `follows`: a far end that sends the caller on is followed, five times at most.」
@@ -411,6 +424,8 @@ private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const
     }
     curl_easy_setopt(h, CURLOPT_WRITEDATA, f);
     curl_easy_setopt(h, CURLOPT_FILETIME, 1L);
+    curl_easy_setopt(h, CURLOPT_PREREQFUNCTION, &atAddress);
+    curl_easy_setopt(h, CURLOPT_PREREQDATA, cast(void*) &url);
     if (headers !is null) curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
 
     r.code = curl_easy_perform(h);
