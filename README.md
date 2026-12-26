@@ -175,6 +175,12 @@ project {
 「[Opus 5.6] makes the table `inet egress`, with a counter `card` on each packet the card lets out and a quota」
 「[Opus 5.6] `spent` that drops what is over (`sent.d`).」
 
+"so we kind of have an idea where 100mb are going for example."
+
+「[Opus 5.6] Where it went is said with it, by name: the tailnet's machines, `github`, `relay` for Tailscale's」
+「[Opus 5.6] own servers, and the `rest`. The image makes the sets `sent` or `sent6`, and `tailnet`, in the same」
+「[Opus 5.6] table; tailscaled says who is where (`went.d`).」
+
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
 ""Sky down for N minutes""
