@@ -194,8 +194,8 @@ private string labelOf(string dnsName) {
     return dnsName[0 .. n];
 }
 
-// 「[Opus 5.6] The tailnet's machines, of what tailscaled says at /status: where each is reached directly now,」
-// 「[Opus 5.6] and its addresses inside.」
+// 「[Opus 5.6] The tailnet's machines, of what tailscaled says at /status: the address and port each is reached」
+// 「[Opus 5.6] at directly now, beside the ones it was reached at before, and its addresses inside.」
 bool peersOf(const(char)[] answer, ref string[string] outside, ref string[string] inside) {
     import std.json : JSONType, parseJSON;
     try {
@@ -209,16 +209,24 @@ bool peersOf(const(char)[] answer, ref string[string] outside, ref string[string
             if (auto its = "TailscaleIPs" in one)
                 if (its.type == JSONType.array) foreach (ip; its.array) inside[ip.str] = name;
             auto at = "CurAddr" in one ? one["CurAddr"].str : null;
-            if (at.length == 0) continue;
-            outside[at] = name;
-            auto address = addressOf(at).idup;
-            auto other = address in outside;
-            outside[address] = other is null || *other == name ? name : null;
+            if (at.length) outside[at] = name;
         }
         return true;
     } catch (Exception) {
         return false;
     }
+}
+
+// 「[Opus 5.6] With each address by itself too, where one machine alone is behind it.」
+string[string] alsoAlone(const string[string] outside) {
+    string[string] all;
+    foreach (at, name; outside) {
+        all[at] = name;
+        auto address = addressOf(at).idup;
+        auto other = address in all;
+        all[address] = other is null || *other == name ? name : null;
+    }
+    return all;
 }
 
 // 「[Opus 5.6] Tailscale's relays, of what tailscaled says at /derpmap.」
@@ -379,7 +387,7 @@ void count(const(char)[] table, const(char)[] month) {
         scope (exit) guards.unlock();
         foreach (ref one; github) if (one.len) outside[one.is_[0 .. one.len].idup] = GITHUB;
     }
-    foreach (at, name; peersOutside) outside[at] = name;
+    foreach (at, name; alsoAlone(peersOutside)) outside[at] = name;
     went_ = counted(went_, month.idup, now, outside, peersInside);
     try {
         mkdirRecurse(path_.dirName);
@@ -397,7 +405,9 @@ Line[] lines() { return linesOf(went_); }
 bool asking() { return asking_; }
 
 // 「[Opus 5.6] Asks tailscaled who is where, for the next count. A name that comes later loses nothing: its」
-// 「[Opus 5.6] counter is the kernel's.」
+// 「[Opus 5.6] counter is the kernel's. But tailscaled says where a machine is only while something goes there and」
+// 「[Opus 5.6] about a minute after (T, 2026-12-26). Asked as a round began, Z named l, and not q, which got the」
+// 「[Opus 5.6] most: so it is asked each minute and as a round ends, and what it said is remembered.」
 void askNames(long now) {
     if (asking_) return;
     auto which = relaysAt == 0 || now - relaysAt >= RELAYS_EVERY || now < relaysAt;
@@ -431,7 +441,8 @@ private void gotRelays(ref const Http r, void*) {
 }
 
 private void gotPeers(ref const Http r, void*) {
-    string[string] outside, inside;
+    string[string] inside;
+    auto outside = peersOutside.dup;
     if (!answered(r, "its peers")) return;
     if (!peersOf(answer[0 .. r.len], outside, inside)) {
         sayOnce("what tailscaled said of its peers does not read");

@@ -18,7 +18,7 @@ import asks : askAs;
 import etcd : leaseBody, Stays;
 import deploys : Rounds;
 import http : Http, ToNode;
-import went : Line, linesNow = lines, toJson;
+import went : askNames, Line, linesNow = lines, toJson;
 
 enum LIMIT = "/limit/";
 enum SENT = "/sent/";
@@ -257,6 +257,7 @@ void pass(long now) {
     auto due = !going && (far ? rounds.due(now) : rounds.last == 0 || now - rounds.last >= EVERY);
     if (!due && countedAt != 0 && now >= countedAt && now - countedAt < EVERY) return;
     countedAt = now;
+    askNames(now);
     if (!countHere() || !due) return;
     countWhere();
     at_ = rounds.begin(now, at_);
@@ -299,12 +300,11 @@ private bool countHere() {
 // 「[Opus 5.6] Where it went, each time a round goes out and not each minute: nft took 0.14 s to say 5000」
 // 「[Opus 5.6] addresses (T, 2026-12-26). What went since the last one before a reboot is in the rest.」
 private void countWhere() {
-    import went : askNames, count;
+    import went : count;
     string table;
     // 「[Opus 5.6] What nft says where it fails is no table, and count says it.」
     nftRan(["-j", "list", "table", "inet", "egress"], table);
     count(table, kept_.month);
-    askNames(now_);
 }
 
 private bool keep(Kept k) {
@@ -412,6 +412,7 @@ private bool readLimit() { return ask("/v3/kv/range", limitBody(machine_), &gotL
 private void gotLimit(ref const Http r, void*) {
     import etcd : valueInto;
     if (!answered(r, "its limit was not read, and the one it has holds")) return;
+    askNames(now_);
     auto value = new char[r.len + 1];
     auto n = valueInto(answer[0 .. r.len], value);
     auto k = kept_;

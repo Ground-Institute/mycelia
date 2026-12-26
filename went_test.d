@@ -13,7 +13,7 @@ enum PEERS = `{"Version": "1.104.7", "Self": {"HostName": "t"}, "Peer": {
     "nodekey:2": {"HostName": "q", "DNSName": "q.tail.abcd.nl.", "TailscaleIPs": ["100.64.0.6"], "CurAddr": "192.0.2.6:41641", "Addrs": null, "Relay": "fra"},
     "nodekey:3": {"HostName": "g", "DNSName": "g.tail.abcd.nl.", "TailscaleIPs": ["100.64.0.4"], "CurAddr": "", "Addrs": null, "Relay": "nyc"}}}`;
 
-string[string] outside() { string[string] o, i; assert(peersOf(PEERS, o, i)); return o; }
+string[string] outside() { string[string] o, i; assert(peersOf(PEERS, o, i)); return alsoAlone(o); }
 string[string] inside() { string[string] o, i; assert(peersOf(PEERS, o, i)); return i; }
 static assert(outside() == ["[2001:db8::40]:41641": "k", "2001:db8::40": "k", "192.0.2.6:41641": "q", "192.0.2.6": "q"], "a peer that is not reached directly has no address there");
 static assert(addressOf("192.0.2.6:443") == "192.0.2.6" && addressOf("[2001:db8::1]:443") == "2001:db8::1");
@@ -22,9 +22,13 @@ static assert(addressOf("192.0.2.6:443") == "192.0.2.6" && addressOf("[2001:db8:
 string[string] home() {
     string[string] o, i;
     assert(peersOf(`{"Peer": {"1": {"DNSName": "l.tail.example.org.", "CurAddr": "192.0.2.3:50941"}, "2": {"DNSName": "t.tail.example.org.", "CurAddr": "192.0.2.3:41641"}}}`, o, i));
-    return o;
+    return alsoAlone(o);
 }
 static assert(whoAt(home(), "192.0.2.3:50941") == "l" && whoAt(home(), "192.0.2.3:41641") == "t" && whoAt(home(), "192.0.2.3:443") is null);
+// 「[Opus 5.6] Where q was is remembered while it is said to be nowhere, and as what it is now where another has it.」
+string[string] after(string says) { string[string] o = ["192.0.2.6:41641": "q"], i; assert(peersOf(says, o, i)); return o; }
+static assert(after(`{"Peer": {"1": {"DNSName": "q.tail.example.org.", "CurAddr": ""}}}`) == ["192.0.2.6:41641": "q"]);
+static assert(after(`{"Peer": {"1": {"DNSName": "k.tail.example.org.", "CurAddr": "192.0.2.6:41641"}}}`) == ["192.0.2.6:41641": "k"]);
 static assert(whoAt(outside(), "192.0.2.6:443") == "q" && whoAt(outside(), "203.0.113.9:443") is null);
 static assert(inside() == ["100.64.0.2": "k", "fd7a:115c:a1e0::2": "k", "100.64.0.6": "q", "100.64.0.4": "g"]);
 static assert(() { string[string] o, i; return !peersOf("404 page not found", o, i) && !peersOf(`[]`, o, i); }());

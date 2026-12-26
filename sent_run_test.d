@@ -74,9 +74,13 @@ void went(long toQ, long toRelay, long toNobody, long inside) {
         ~ elem("203.0.113.9", 443, toNobody) ~ `]}}, {"set": {"name": "tailnet", "elem": [` ~ elem("100.64.0.6", 2379, inside) ~ `]}}`);
 }
 
-// 「[Opus 5.6] tailscaled, as it answered on T, on a socket of this test's. It ends with the test.」
+// 「[Opus 5.6] tailscaled, as it answered on T, on a socket of this test's. It ends with the test. It says where q」
+// 「[Opus 5.6] is once something went there, and not before: on T, 2026-12-26, z was at no address, had one for a」
+// 「[Opus 5.6] minute after a connection, and then none again. So Z named github and l, and not q.」
+__gshared ulong openedBefore;
 void tailscaledAt(string path) {
     import core.thread : Thread;
+    import asks : opened;
     import std.socket : AddressFamily, Socket, SocketType, UnixAddress;
     auto listens = new Socket(AddressFamily.UNIX, SocketType.STREAM);
     listens.bind(new UnixAddress(path));
@@ -89,7 +93,7 @@ void tailscaledAt(string path) {
             enum RELAYS = "GET /localapi/v0/derpmap HTTP/1.1\r\nHost: local-tailscaled.sock\r\n";
             auto relays = n > RELAYS.length && asked[0 .. RELAYS.length] == RELAYS;
             auto says = relays ? `{"Regions": {"4": {"Nodes": [{"Name": "4c", "IPv4": "198.51.100.4"}]}}}`
-                : `{"Peer": {"1": {"DNSName": "q.tail.example.org.", "TailscaleIPs": ["100.64.0.6"], "CurAddr": "192.0.2.6:41641"}}}`;
+                : `{"Peer": {"1": {"DNSName": "q.tail.example.org.", "TailscaleIPs": ["100.64.0.6"], "CurAddr": "` ~ (opened() > openedBefore ? "192.0.2.6:41641" : "") ~ `"}}}`;
             one.send("HTTP/1.1 200 OK\r\nContent-Length: " ~ says.length.to!string ~ "\r\n\r\n" ~ says);
             one.close();
         }
@@ -99,7 +103,9 @@ void tailscaledAt(string path) {
 }
 
 void passAt(long now) {
+    import asks : opened;
     import went : askingNames = asking;
+    openedBefore = opened();
     import asks : turn, waitAsks;
     import core.time : MonoTime, seconds;
     pass(now);
@@ -239,8 +245,11 @@ int main() {
         passAt(NEW_YEAR + 6_780);
         passAt(NEW_YEAR + 6_900);
         passAt(NEW_YEAR + 6_960);
+        // 「[Opus 5.6] The round that reached q is the one that learns where it is.」
+        passAt(NEW_YEAR + 7_200);
+        passAt(NEW_YEAR + 7_260);
         auto to = said()["to"].toString;
-        check(to == `[{"name":"q","said":9000,"sent":30000},{"name":"relay","sent":2000},{"name":"rest","sent":8300}]`, "named, it is said at once: " ~ to);
+        check(to == `[{"name":"q","said":9000,"sent":30000},{"name":"relay","sent":2000},{"name":"rest","sent":8300}]`, "named, it is said in the next round: " ~ to);
         // 「[Opus 5.6] A reboot, and a mycelia that starts again: what went stands, by name too.」
         set("card", 0);
         went(100, 0, 0, 50);
@@ -248,8 +257,8 @@ int main() {
         sends(100);
         passAt(NEW_YEAR + 10_800);
         passAt(NEW_YEAR + 10_860);
-        passAt(NEW_YEAR + 11_100);
-        passAt(NEW_YEAR + 11_160);
+        passAt(NEW_YEAR + 14_400);
+        passAt(NEW_YEAR + 14_460);
         s = said();
         check(s["sent"].integer == 40_400 && s["to"][0]["sent"].integer == 30_100 && s["to"][0]["said"].integer == 9_050 && s["to"][1]["sent"].integer == 2_000,
             "after a reboot what went to each stands: " ~ s.toString);
@@ -273,7 +282,7 @@ int main() {
     {
         auto stood = said().toString;
         write(home ~ "/gone", "");
-        passAt(NEW_YEAR + 11_400);
+        passAt(NEW_YEAR + 14_700);
         check(said().toString == stood, "where nft says nothing, nothing is said in etcd");
     }
 
