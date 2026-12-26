@@ -161,6 +161,17 @@ int main() {
     passAt(NEW_YEAR + 3_605);
     check(said()["sent"].integer == 300, "and is said each hour");
 
+    // 「[Opus 5.6] What etcd let mycelia in with ends after a second here: a pause does not wait a round for it.」
+    {
+        import core.sys.posix.unistd : sleep;
+        ctl(["put", "/limit/T", `{"egress": 0, "month": "2027-01", "at": "2027-01-01T01:00:00Z"}`]);
+        sleep(3);
+        passAt(NEW_YEAR + 3_665);
+        check(at("quota") == 0 && said()["held"].boolean, "let in anew, it is held in the same round");
+        ctl(["del", "/limit/T"]);
+        passAt(NEW_YEAR + 3_725);
+    }
+
     // 「[Opus 5.6] Rounds far apart: counted each minute, and nothing asked of etcd between two.」
     {
         import asks : allAsked = asked;

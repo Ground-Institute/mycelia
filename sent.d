@@ -179,7 +179,7 @@ private __gshared {
     string[] endpoints_;
     size_t at_;
     long every_, countedAt, askedAt, now_;
-    bool going;
+    bool going, again;
     Kept kept_;
     Said said_;
     char[1 << 14] answer = void;
@@ -253,6 +253,7 @@ void pass(long now) {
     countedAt = now;
     if (!countHere() || !due) return;
     askedAt = now;
+    again = false;
     if (far) pass_ = null;
     going = user_.length && pass_.length == 0 ? signIn() : readLimit();
 }
@@ -337,7 +338,16 @@ private bool answered(ref const Http r, string what) {
     import std.conv : to;
     if (r.code == 0 && r.status == 200 && !r.overran) return true;
     going = false;
-    if (r.status == 401) pass_ = null;
+    // 「[Opus 5.6] What etcd lets a user in with ends. It is let in anew at once, once a round: a person who」
+    // 「[Opus 5.6] pauses a machine does not wait another round for it.」
+    if (r.status == 401 && pass_.length) {
+        pass_ = null;
+        if (!again) {
+            again = true;
+            going = signIn();
+            return false;
+        }
+    }
     string why = r.why().idup;
     if (why.length == 0) why = "it answered " ~ r.status.to!string ~ " " ~ jsonString(answer[0 .. r.len], "message").idup;
     if (r.code != 0 && !r.overran && endpoints_.length > 1) {
