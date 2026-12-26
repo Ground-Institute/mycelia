@@ -167,6 +167,14 @@ project {
 「[Opus 5.6] two rounds, and asks for builds along with a round. A deploy asked of such a machine waits as」
 「[Opus 5.6] long as that. Unsaid, they are read every five seconds.」
 
+"set our own limiter, and see where things would fail first."
+
+「[Opus 5.6] Where `MYCELIA_NFT` names nft, mycelia counts what the machine sent this UTC month, says it in」
+「[Opus 5.6] etcd under `/sent/<machine>`, and holds the machine to the bytes `/limit/<machine>` says, else to」
+「[Opus 5.6] the limit its image came with. The kernel holds it, so it is held with no mycelia too. The image」
+「[Opus 5.6] makes the table `inet egress`, with a counter `card` on each packet the card lets out and a quota」
+「[Opus 5.6] `spent` that drops what is over (`sent.d`).」
+
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
 ""Sky down for N minutes""
