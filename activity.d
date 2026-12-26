@@ -173,49 +173,127 @@ long unixOf(string stamp) {
         return 0;
 }
 
-// 「[Opus 5.6] What the work says of itself now: the first line of what works prints, asked with the moment of」
-// 「[Opus 5.6] the press. Empty where it says nothing or did not run, and why says the last.」
-private string saysOf(const(string)[] works, long since, out string why) {
+// "it's just feed and ask."
+// 「[Opus 5.6] What the work says of itself now: a line to feed, and the question it waits on an answer to, by the」
+// 「[Opus 5.6] name the work gave it. Each is empty where there is none.」
+struct Says {
+    string line;
+    string of;
+    string question;
+}
+
+// 「[Opus 5.6] The first line is what is fed, the second is `<name> <question>`.」
+Says saysIn(string printed) {
+    import std.string : indexOf, splitLines, strip;
+    auto lines = printed.splitLines;
+    Says s;
+    if (lines.length) s.line = lines[0].strip;
+    if (lines.length < 2) return s;
+    auto second = lines[1].strip;
+    const at = second.indexOf(' ');
+    if (at > 0) {
+        s.of = second[0 .. at];
+        s.question = second[at + 1 .. $].strip;
+    }
+    return s;
+}
+
+// 「[Opus 5.6] works is run with the moment of the press, and says how the work goes; or with that, a question's name」
+// 「[Opus 5.6] and what it came to, which it hands to the work. Nothing where it did not run, and why says the last.」
+private Says worked(const(string)[] works, long since, const(string)[] handed, out string why) {
     import std.conv : to_ = to;
     import std.process : Config, execute;
-    import std.string : splitLines, strip;
     try {
-        auto r = execute(works ~ since.to_!string, null, Config.stderrPassThrough, 4096);
-        if (r.status != 0) {
-            why = works[0] ~ " exited " ~ r.status.to_!string ~ " and did not say how the work goes";
-            return null;
-        }
-        auto lines = r.output.splitLines;
-        return lines.length ? lines[0].strip : null;
-    } catch (Exception e) {
+        auto r = execute(works ~ since.to_!string ~ handed, null, Config.stderrPassThrough, 4096);
+        if (r.status == 0) return saysIn(r.output);
+        why = works[0] ~ " exited " ~ r.status.to_!string ~ (handed.length
+            ? " and " ~ handed[1] ~ " did not reach the one who asked" : " and did not say how the work goes");
+    } catch (Exception e)
         why = works[0] ~ " did not run: " ~ e.msg;
-        return null;
+    return Says.init;
+}
+
+// 「[Opus 5.6] What was pressed on question, on the activity a yes left standing: yes, no, or `! ` and why there is」
+// 「[Opus 5.6] none. closes is when the service ends the activity, which an answer puts off.」
+private string askedOn(To to, const(string)[] works, long since, string question, string of, ref long closes, Pace pace) {
+    import core.stdc.time : time;
+    import core.thread : Thread;
+    import core.time : MonoTime;
+    import std.json : JSONType;
+    JSONValue said;
+    if (auto no = call(to, "Ask", askOf(to, question, of, closes), said)) return "! " ~ no;
+    auto told = MonoTime.currTime;
+    while (time(null) < closes) {
+        if (auto no = call(to, "Answer", JSONValue(["activity": to.name]), said)) return "! " ~ no;
+        if (strOf(said, "proposal") == question && said.type == JSONType.object)
+            if (auto answer = "answer" in said) {
+                auto option = strOf(*answer, "option");
+                if (option.length) {
+                    if (const later = unixOf(strOf(*answer, "closes"))) closes = later;
+                    return option;
+                }
+            }
+        // 「[Opus 5.6] The work goes on hearing that it is carried while its question waits.」
+        if (MonoTime.currTime - told >= pace.feedsEvery) {
+            string why;
+            worked(works, since, null, why);
+            told = MonoTime.currTime;
+        }
+        Thread.sleep(pace.readsEvery);
     }
+    return "! " ~ question ~ " was not answered: nothing was pressed while the activity stood, until " ~ stampOf(closes);
 }
 
 // "Mycelia would be able to say multiple things about this, including that the ritual is approved"
 // "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+// "it's just feed and ask."
 // 「[Opus 5.6] After a yes, until the service ends the activity: that it is approved, and then each line the」
-// 「[Opus 5.6] work says that is not the one fed before it. The press is kept by then, so what is not fed is」
-// 「[Opus 5.6] said and changes nothing of it.」
+// 「[Opus 5.6] work says that is not the one fed before it, and each question it asks. The press is kept by then,」
+// 「[Opus 5.6] so what is not fed is said and changes nothing of it.」
 private void feedsOf(To to, const(string)[] works, long pressed, long closes, Pace pace) {
     import core.stdc.time : time;
     import core.thread : Thread;
     JSONValue said;
-    string fed, unsaid;
-    auto line = "Approved";
-    while (true) {
-        if (line.length && line != fed) {
-            if (auto no = call(to, "Feed", feedOf(to, line, closes), said)) {
-                say(line ~ " was not fed: " ~ no);
-                return;
-            }
-            fed = line;
+    // 「[Opus 5.6] over is the question that was last seen to its end, and sinceAsked whether a line was fed after it.」
+    string fed, unsaid, over, came;
+    bool sinceAsked;
+    bool feeds(string line) {
+        if (auto no = call(to, "Feed", feedOf(to, line, closes), said)) {
+            say(line ~ " was not fed: " ~ no);
+            return false;
         }
-        Thread.sleep(pace.feedsEvery);
+        sinceAsked = true;
+        return true;
+    }
+    auto now = Says("Approved");
+    while (true) {
+        if (now.line.length && now.line != fed) {
+            if (!feeds(now.line)) return;
+            fed = now.line;
+        }
+        if (now.question.length && now.of != over) {
+            // "same rule for approval, but for an approval a feed needs to have been displayed first."
+            auto of = fed;
+            if (!sinceAsked) {
+                of = "You said " ~ came;
+                if (!feeds(of)) return;
+            }
+            say("asked on the phone: " ~ now.question);
+            const got = askedOn(to, works, pressed, now.question, of, closes, pace);
+            say(now.question ~ " " ~ got);
+            over = now.of;
+            if (got[0] != '!') {
+                came = got;
+                sinceAsked = false;
+            }
+            string unhanded;
+            worked(works, pressed, [now.of, got], unhanded);
+            if (unhanded.length) say(unhanded);
+        } else
+            Thread.sleep(pace.feedsEvery);
         if (time(null) >= closes) return;
         string why;
-        line = saysOf(works, pressed, why);
+        now = worked(works, pressed, null, why);
         if (why.length && why != unsaid) say(why);
         unsaid = why;
     }

@@ -30,6 +30,8 @@ final class Far {
     Heard[] heard;
     string[][string] answers;
     int[string] statuses;
+    // 「[Opus 5.6] A call is answered this often, and from then on refused.」
+    int[string] refusesAfter;
     Thread serving;
     bool over;
 
@@ -75,6 +77,8 @@ final class Far {
             h.said = parseJSON(got[head + 4 .. head + 4 + length]);
             heard ~= h;
             auto status = h.rpc in statuses ? statuses[h.rpc] : 200;
+            if (auto left = h.rpc in refusesAfter)
+                if ((*left)-- <= 0) status = 400;
             string answer = "{}";
             if (auto next = h.rpc in answers) {
                 answer = (*next)[0];
@@ -184,6 +188,59 @@ void main() {
             ~ stampOf(time(null) + 2) ~ `"}}`];
         assert(ask(to, home, "sky", feed, question, 1500, quick, ["/bin/sh", works]) == 0);
         assert(far.heard[$ - 1].rpc == "Answer");
+    }
+
+    // "it's just feed and ask."
+    // 「[Opus 5.6] What the work asks after a yes is asked on the same activity, of the line fed last, and what was」
+    // 「[Opus 5.6] pressed is handed back to it. The answer gives the activity its time anew.」
+    {
+        import core.stdc.time : time;
+        import std.array : replace;
+        import std.file : readText, write;
+        enum asked = "Did you pull the cable?";
+        auto handed = buildPath(dir, "handed");
+        auto works = buildPath(dir, "asking");
+        // 「[Opus 5.6] says is what the work prints until it was handed an answer, after is what it prints from then on.」
+        string[] fedWhile(string says, string after, string[] answers, long stays = 2) {
+            far.heard = null;
+            if (exists(handed)) remove(handed);
+            remove(keptPathOf(home));
+            write(works, "if [ $# -eq 3 ]; then echo \"$2 $3\" >> " ~ handed ~ "; exit; fi\n"
+                ~ "if [ -e " ~ handed ~ " ]; then " ~ after ~ "; else " ~ says ~ "; fi\n");
+            const closes = stampOf(time(null) + stays);
+            far.answers["Answer"] = [`{"start":"` ~ started ~ `","proposal":"` ~ question ~ `","answer":{"option":"yes","closes":"` ~ closes ~ `"}}`];
+            foreach (one; answers) far.answers["Answer"] ~= one.replace("CLOSES", stampOf(time(null) + stays + 1));
+            assert(ask(to, home, "sky", feed, question, 1500, quick, ["/bin/sh", works]) == 0);
+            string[] went;
+            foreach (h; far.heard[4 .. $])
+                if (h.rpc == "Feed") went ~= h.said["name"].str;
+                else if (h.rpc == "Ask") went ~= h.said["proposal"].str ~ " of " ~ h.said["of"].str;
+            return went;
+        }
+        enum waits = `{"start":"` ~ started ~ `","proposal":"` ~ asked ~ `"}`;
+        enum pressedNo = `{"start":"` ~ started ~ `","proposal":"` ~ asked ~ `","answer":{"option":"no","closes":"CLOSES"}}`;
+        enum says = "echo 'Reading the journal'; echo '17 " ~ asked ~ "'";
+
+        auto went = fedWhile(says, "echo 'It was not the cable'", [waits, waits, pressedNo]);
+        assert(went == ["Approved", "Reading the journal", asked ~ " of Reading the journal", "It was not the cable"], went.to!string);
+        assert(readText(handed) == "17 no\n", readText(handed));
+
+        // "same rule for approval, but for an approval a feed needs to have been displayed first."
+        // 「[Opus 5.6] A question after a question, with no line between: what was pressed is fed, and it is asked of that.」
+        went = fedWhile(says, "echo 'Reading the journal'; if [ $(wc -l < " ~ handed ~ ") -eq 1 ]; then echo '18 " ~ asked ~ "'; fi", [pressedNo]);
+        assert(went == ["Approved", "Reading the journal", asked ~ " of Reading the journal", "You said no", asked ~ " of You said no"], went.to!string);
+        assert(readText(handed) == "17 no\n18 no\n", readText(handed));
+
+        // 「[Opus 5.6] Nobody pressed while the activity stood: the work is told, and waits for nobody.」
+        fedWhile(says, "echo x", [waits], 1);
+        assert(readText(handed).startsWith("17 ! " ~ asked ~ " was not answered"), readText(handed));
+
+        // 「[Opus 5.6] What the service refuses is handed to the one who asked, whole, and the feeding goes on.」
+        far.refusesAfter["Ask"] = 1;
+        went = fedWhile(says, "echo 'Going on without'", [waits]);
+        far.refusesAfter = null;
+        assert(readText(handed).startsWith("17 ! Ask: ") && readText(handed).canFind("400"), readText(handed));
+        assert(went[$ - 1] == "Going on without", went.to!string);
     }
 
     // 「[Fable 5.2] Asked again while it waits, as a mycelia started again does: nothing is started, the answer is read.」
