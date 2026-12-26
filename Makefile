@@ -25,7 +25,7 @@ else
 # 「[Opus 5.5] The pbt reader is libpbt, in Ground-Code, at the commit flake.lock pins; the dev shell names it.」
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
-SOURCES = bin/mycelia.d mycelia.d camefrom.d homes.d running.d carried.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
+SOURCES = bin/mycelia.d mycelia.d camefrom.d homes.d running.d carried.d hands.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
           http.d asks.d said.d held.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d says.d sent.d went.d inuse.d serves.d puts.d app.d stands.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d carries.d incident.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
@@ -157,10 +157,12 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/camefrom-test
 	ldc2 -unittest -main -of=$(TEST_OUT)/homes-test -I=. -I=$(LIBPBT) homes_test.d homes.d camefrom.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d -L-lsodium -L-lsqlite3
 	$(TEST_OUT)/homes-test
-	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
+	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d hands.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-run-test
-	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
+	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d hands.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-several-run-test
+	ldc2 -of=$(TEST_OUT)/hands-run-test -I=. -I=$(LIBPBT) hands_run_test.d carried.d hands.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
+	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/hands-run-test
 	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test
 	ldc2 -of=$(TEST_OUT)/asks-test -I=. -I=$(LIBPBT) asks.d asks_test.d said.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d -L-lcurl -L-lsodium
@@ -182,7 +184,7 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/puts-run-test
 	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. -I=$(LIBPBT) puts.d room.d app.d stands.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-deploy-test
-	ldc2 -of=$(TEST_OUT)/sky-run-test -I=. -I=$(LIBPBT) sky.d asked.d said.d stills.d sky_run_test.d
+	ldc2 -of=$(TEST_OUT)/sky-run-test -I=. -I=$(LIBPBT) sky.d hands.d asked.d said.d stills.d sky_run_test.d
 	$(TEST_OUT)/sky-run-test
 	ldc2 -of=$(TEST_OUT)/activity-run-test -I=. -I=$(LIBPBT) activity.d asked.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d said.d activity_run_test.d -L-lcurl -L-lsodium
 	$(TEST_OUT)/activity-run-test

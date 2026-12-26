@@ -264,15 +264,45 @@ bool takes() {
     return going_;
 }
 
+// 「[Opus 5.6] What an agent's own program is given of a message (hands.d).」
+string lineOf(ref const Told t) {
+    import std.json : JSONValue;
+    JSONValue v = ["id": t.id, "detail": t.detail];
+    if (t.until.length) v["until"] = t.until;
+    return v.toString();
+}
+
+// 「[Opus 5.6] Says to laye what became of a message: an empty why is that it is with its agent.」
+private void answers(void* message, string id, string did, string why) {
+    import core.stdc.string : strlen;
+    import std.string : toStringz;
+    if (why.length == 0) saidNot_.remove(id);
+    else if (id.length == 0 || saidNot_.get(id, null) != why) {
+        said("mycelia: %.*s for %.*s is not handed on: %.*s\n", cast(int) id.length, id.ptr,
+            cast(int) did.length, did.ptr, cast(int) why.length, why.ptr);
+        // 「[Opus 5.6] What laye asks for no more is never seen to land: past this many each is said once more.」
+        if (saidNot_.length >= 1024) saidNot_.clear();
+        saidNot_[id] = why;
+    }
+    char[2048] buf = void;
+    carry_done(message, why.length == 0, answerOf(id, why, by_).toStringz, buf.ptr, buf.length);
+    auto untold = buf[0 .. strlen(buf.ptr)];
+    if (untold.length) said("mycelia: NATS was not told what became of %.*s: %.*s\n", cast(int) id.length, id.ptr,
+        cast(int) untold.length, untold.ptr);
+}
+
 // 「[Fable 5.2] Once a pass: who runs here, and what came for them.」
 void pass() {
+    import hands : agents, programOf, step, take;
     import homes : holding, runHere, served;
     import std.string : toStringz;
     if (!going_) return;
     answersForEnded();
     string unread;
     auto homes = holding(served(home_));
-    auto wanted = wantedOf(runHere(homes, unread));
+    string[] dids = runHere(homes, unread);
+    foreach (one; agents()) dids ~= one.did;
+    auto wanted = wantedOf(dids);
     if (unread != saidUnread_) {
         saidUnread_ = unread;
         if (unread.length) said("mycelia: not every session that runs here is known: %.*s\n", cast(int) unread.length, unread.ptr);
@@ -291,22 +321,20 @@ void pass() {
     int length;
     while (auto message = carry_next(&says, &length)) {
         auto t = toldOf(says[0 .. length]);
+        if (t.why.length == 0)
+            if (auto program = programOf(t.did)) {
+                take(program, t.id, t.did, lineOf(t), message);
+                continue;
+            }
         string why = t.why;
         bool there = why.length == 0 && landed(homes, t, why);
         // 「[Opus 5.6] An empty reason is what laye takes for a receipt (answerOf).」
         if (!there && why.length == 0) why = "it did not land, and nothing said why";
-        if (there) saidNot_.remove(t.id);
-        else if (t.id.length == 0 || saidNot_.get(t.id, null) != why) {
-            said("mycelia: %.*s for %.*s is not handed on: %.*s\n", cast(int) t.id.length, t.id.ptr,
-                cast(int) t.did.length, t.did.ptr, cast(int) why.length, why.ptr);
-            // 「[Opus 5.6] What laye asks for no more is never seen to land: past this many each is said once more.」
-            if (saidNot_.length >= 1024) saidNot_.clear();
-            saidNot_[t.id] = why;
-        }
-        carry_done(message, there, answerOf(t.id, there ? null : why, by_).toStringz, buf.ptr, buf.length);
-        auto untold = buf[0 .. strlen(buf.ptr)];
-        if (untold.length) said("mycelia: NATS was not told what became of %.*s: %.*s\n", cast(int) t.id.length, t.id.ptr,
-            cast(int) untold.length, untold.ptr);
+        answers(message, t.id, t.did, why);
+    }
+    foreach (one; step()) {
+        if (one.why.length == 0) said("mycelia: %.*s is with %.*s\n", cast(int) one.id.length, one.id.ptr, cast(int) one.did.length, one.did.ptr);
+        foreach (ask; one.asks) answers(ask, one.id, one.did, one.why);
     }
     // 「[Opus 5.6] Which server it is on, said once it is and at each change: the line at the start says only」
     // 「[Opus 5.6] where it will be looked for.」
