@@ -97,7 +97,7 @@ fi
 next=$(printf '%s' "$commit" | tr '0-9a-f' '1-9a-f0')
 built=/tmp/github/Ground-Institute/mycelia/releases/download/built-main
 mkdir -p "$built" /tmp/served/pbt /tmp/served/kept
-LC_ALL=C sed "s/$commit/$next/g" "$asset" > "$built/mycelia-x86_64-linux-$next"
+LC_ALL=C sed "s/$commit/$next/g" "$asset" > "$built/mycelia-$(uname -m)-linux-$next"
 printf '%s\n' "$next" > "$built/head"
 cp "$asset" /tmp/served/kept/mycelia
 chmod +x /tmp/served/kept/mycelia
@@ -150,7 +150,7 @@ until_runs() {
 pulled=$(printf '%s' "$next" | tr '0-9a-f' '1-9a-f0')
 pull=/tmp/github/Ground-Institute/mycelia/releases/download/built-pull-7
 mkdir -p "$pull"
-LC_ALL=C sed "s/$commit/$pulled/g" "$asset" > "$pull/mycelia-x86_64-linux-$pulled"
+LC_ALL=C sed "s/$commit/$pulled/g" "$asset" > "$pull/mycelia-$(uname -m)-linux-$pulled"
 printf '%s\n' "$pulled" > "$pull/head"
 ask pull 7
 if ! until_runs "$pulled" "follows pull request 7"; then
