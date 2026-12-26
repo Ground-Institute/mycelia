@@ -1083,13 +1083,11 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
 
 __gshared const(char)[] agHome;
 
-// 「[Opus 5.6] A caller at the door that says what the machine says (says.d) is answered here as well.」
-private __gshared int saysDoor = -1;
-
 // Waits up to seconds for presses, answering each as it comes. True when a
 // press was made in the person's session.
 private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pairs pairs) {
-    import asks : firstAsking, turn;
+    import asks : waitAsks, turn;
+    import held : nowAt;
     import core.sys.posix.sys.socket : accept;
     import core.sys.posix.unistd : read, write, close;
     import core.stdc.time : time;
@@ -1098,6 +1096,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         // 「[Fable 5.2] What mycelia has out at the node moves here, between the presses: an ask」
         // 「[Fable 5.2] that ended is handed to what asked it, and the wait is for either.」
         // 「[Fable 5.2] This is the one place mycelia waits.」
+        nowAt("took in what it had asked for");
         turn();
         if (alsoTurn !is null) alsoTurn();
         auto left = until - time(null);
@@ -1106,16 +1105,13 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             pressMade = false;
             return pressed;
         }
-        const(int)[2] here = [fd, saysDoor];
-        auto called = firstAsking(here[], cast(int) left * 1000);
+        nowAt("waited for a call", left);
+        auto called = waitAsks(fd, cast(int) left * 1000);
+        nowAt("took in what it had asked for");
         turn();
         if (alsoTurn !is null) alsoTurn();
-        if (called < 0) continue;
-        if (called == 1) {
-            import says : answer;
-            answer(saysDoor);
-            continue;
-        }
+        if (!called) continue;
+        nowAt("answered a call at its socket");
         auto c = accept(fd, null, null);
         if (c < 0) continue;
         import core.sys.posix.sys.socket : setsockopt, SOL_SOCKET, SO_RCVTIMEO, SO_SNDTIMEO;
@@ -1267,11 +1263,15 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     {
         import core.sys.posix.unistd : getuid;
         import said : said;
-        import says : doorOf, openAt;
+        import says : answers, doorOf, openAt;
         auto path = doorOf(home, getuid());
         string why;
-        saysDoor = openAt(path, why);
-        if (saysDoor < 0) said("mycelia: what this machine says is said to no caller: %.*s could not be opened: %.*s\n",
+        auto door = openAt(path, why);
+        if (door >= 0 && !answers(door)) {
+            door = -1;
+            why = "no thread was made for it";
+        }
+        if (door < 0) said("mycelia: what this machine says is said to no caller: %.*s could not be opened: %.*s\n",
             cast(int) path.length, path.ptr, cast(int) why.length, why.ptr);
         else said("mycelia: what this machine says is said to whoever calls at %.*s\n", cast(int) path.length, path.ptr);
     }
@@ -1337,8 +1337,10 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import said : said;
         said("%.*s\n", cast(int) NO_NODE.length, NO_NODE.ptr);
     }
+    import held : nowAt;
     while (true) {
         auto now = cast(long) time(null);
+        nowAt("started again as the build it had put");
         // 「[Fable 5.2] A build of mycelia that was put: this process starts again as it.」
         {
             import puts : againNow, putAgain;
@@ -1349,8 +1351,14 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         {
             import machine : beat, stealLately;
             import puts : stealSaid;
+            nowAt("read the machine");
             beat(home, now);
             stealSaid(stealLately());
+        }
+        {
+            import says : keep;
+            nowAt("kept what the machine says");
+            keep();
         }
         // "right, but. then you would say, why not make Mycelia mem pressure aware"
         // 「[Opus 5.5] Where work stands still for memory, nothing is put, and what the machine names stands」
@@ -1360,6 +1368,7 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import puts : memorySaid;
             import stills : stillsPass = pass;
             auto tight = machineNow().tight.overloaded;
+            nowAt("had systemd still or go on what the machine names");
             memorySaid(tight);
             stillsPass(tight, now);
         }
@@ -1369,32 +1378,39 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import backlog : pass;
             import machine : machineNow;
             auto has = machineNow();
+            nowAt("looked at the backlog");
             pass(has);
         }
         {
             import deploys : deploysPass = pass;
+            nowAt("asked for deploys");
             deploysPass(now);
         }
         {
             import running : runningPass = pass;
+            nowAt("read which sessions run");
             runningPass(now);
         }
         {
             import carried : carriedPass = pass;
+            nowAt("looked at what NATS carries");
             carriedPass();
         }
         // "so Mycelia is the trigger"
         // 「[Fable 5.2] How far behind sky is, asked of ground once a minute and kept (sky.d).」
         {
             import sky : skyPass = pass;
+            nowAt("asked how far behind sky is");
             skyPass(home, now);
         }
         // "but only one user is allowed to be truly active at a time"
         // 「[Opus 5.5] Who holds the machine, read once a pass (inuse.d).」
         {
             import inuse : inUsePass = pass;
+            nowAt("read who holds the machine");
             inUsePass();
         }
+        nowAt("asked the node for its row and for what is collected");
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
