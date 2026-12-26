@@ -289,3 +289,30 @@ jobs:
           gh release upload "$RELEASE" head --clobber
           gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[15:] | .[].name' |
             while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done
+
+  # 「[Opus 5.6] Shall I create a public bucket in G's Google project, have Mycelia's CI copy its builds there, and point G at it?」
+  # "yes"
+  # 「[Opus 5.6] main's builds are at Google as well, for a machine that has no IPv4, as G: GitHub answers」
+  # 「[Opus 5.6] over IPv4 alone. A job of its own, so a bucket that does not answer holds up no release.」
+  # 「[Opus 5.6] No key of Google's is kept here: the job shows the token GitHub signs for it. bucket-stack」
+  # 「[Opus 5.6] is where a change to this is run before it is main's.」
+  bucket:
+    if: "!cancelled() && needs.stack.result == 'success' && (github.ref_name == 'main' || github.ref_name == 'bucket-stack')"
+    needs: [stack, stack-arm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: bucket-${{ github.ref_name }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: g-sbvh-nl
+          workload_identity_provider: projects/927857221726/locations/global/workloadIdentityPools/github/providers/actions
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: built-${{ github.ref_name }}, at Google
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh release/bucket "built-${{ github.ref_name }}" g-sbvh-nl-builds

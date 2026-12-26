@@ -1,0 +1,32 @@
+#!/bin/sh
+# 「[Opus 5.6] Shall I create a public bucket in G's Google project, have Mycelia's CI copy its builds there, and point G at it?」
+# "yes"
+# 「[Opus 5.6] release/bucket <release> <bucket>: the Linux builds of a release on GitHub, copied to a」
+# 「[Opus 5.6] bucket and laid out there as GitHub has them (puts.d MYCELIA_BUILDS), for a machine that has」
+# 「[Opus 5.6] no IPv4. The build comes before the `head` that names it, and head is never kept by a cache:」
+# 「[Opus 5.6] Google lets a public file be kept for an hour. The three newest of each Linux stay.」
+set -eu
+release=$1
+at="gs://$2/$GITHUB_REPOSITORY/releases/download/$release"
+from=$(mktemp -d)
+gh release download "$release" --pattern head --dir "$from"
+commit=$(cat "$from/head")
+names=$(gh release view "$release" --json assets --jq '[.assets[] | select(.name | startswith("mycelia-x86_64-linux-") or startswith("mycelia-aarch64-linux-"))] | group_by(.name | startswith("mycelia-x86_64")) | map(sort_by(.createdAt) | reverse | .[:3]) | add | .[].name')
+case "$names" in
+  *"mycelia-x86_64-linux-$commit"*) ;;
+  *) echo "$release: head says $commit, and there is no x86_64 build of it among the newest"; exit 1 ;;
+esac
+there=$(gcloud storage ls "$at/" 2>/dev/null || true)
+for name in $names; do
+  case "$there" in *"$at/$name"*) continue ;; esac
+  gh release download "$release" --pattern "$name" --dir "$from"
+  gcloud storage cp --no-user-output-enabled "$from/$name" "$at/$name"
+  echo "put $name"
+done
+gcloud storage cp --no-user-output-enabled --cache-control=no-store "$from/head" "$at/head"
+echo "head says $commit"
+for url in $there; do
+  name=${url##*/}
+  [ "$name" = head ] && continue
+  case "$names" in *"$name"*) ;; *) gcloud storage rm --no-user-output-enabled "$url"; echo "gone $name" ;; esac
+done
