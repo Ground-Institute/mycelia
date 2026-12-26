@@ -97,13 +97,18 @@ int main() {
         auto reading = parseJSON(said[4 .. $]);
         check(reading["at"].integer == was, "with when it was read");
         check([READY, WORKING, NOT_READY, OVERLOADED].canFind(reading["says"].str), "and its sentence: " ~ reading["says"].str);
-        check(reading["says"].str == READY || ("why" in reading) !is null, "with why, where it takes no work");
+        check(reading["says"].str == READY || ("why" in reading) !is null, "with why, where it takes no work: "
+            ~ ("why" in reading ? reading["why"].str : ""));
     }
 
-    // 「[Opus 5.6] What mycelia puts begins and ends between two readings, and is said at once.」
+    // 「[Opus 5.6] What mycelia puts begins and ends between two readings, and is said at once. A machine that」
+    // 「[Opus 5.6] is not ready of itself says that first: a Mac of GitHub's is, and this one while its person is at it.」
     auto still = whole[0 .. answerInto(whole[], awake(), false)].idup;
     auto putting = whole[0 .. answerInto(whole[], awake(), true)].idup;
-    check(still == said && putting.canFind("mycelia asks what to put, and puts it"), "what it puts is said without a reading after it");
+    check(still == said, "what was kept is said as it was");
+    if (still.canFind(`{"says":"` ~ READY ~ `"`))
+        check(putting.canFind("mycelia asks what to put, and puts it"), "what it puts is said without a reading after it");
+    else check(putting == still, "what it puts gives way to why the machine itself takes no work: " ~ putting);
 
     // 「[Opus 5.6] The loop is at one step, and gets no further.」
     nowAt("asked systemd");
