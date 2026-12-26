@@ -1384,7 +1384,7 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         {
             import deploys : deploysPass = pass;
             nowAt("asked for deploys");
-            deploysPass();
+            deploysPass(now);
         }
         {
             import running : runningPass = pass;

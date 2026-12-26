@@ -3,7 +3,7 @@ module deploys_test;
 // 「[Opus 5.5] CTFE tests — failure shows as a compile error.」
 
 // "dq {node} {project} {PR}"
-import deploys : named, projectOf, askOf, idNamed, doneOf, quoted, outcomeOf, keysBody, keyBody, takeBody, succeeded, endpointsOf;
+import deploys : named, projectOf, askOf, idNamed, doneOf, quoted, outcomeOf, keysBody, keyBody, takeBody, succeeded, endpointsOf, everyOf, roundDue;
 import etcd : Stays, leaseBody;
 
 const(char)[] projectSaid(const(char)[] key, const(char)[] node) {
@@ -74,3 +74,9 @@ static assert(endpointsOf("") == []);
 static assert(!__traits(compiles, takeBody("a2V5", "7", "/deployed/x", "o")));
 static assert(!__traits(compiles, { Stays s; }));
 static assert(leaseBody(86400) == `{"TTL":"86400"}`);
+
+// "regardless of policy, we are being terribly inefficient"
+static assert(everyOf("300") == 300 && everyOf("") == 0 && everyOf("often") == 0 && everyOf("-5") == 0 && everyOf("9999999") == 0);
+static assert(roundDue(3001, 3000, 0) && roundDue(1, 0, 300), "each pass where none is said, and the first");
+static assert(!roundDue(3299, 3000, 300) && roundDue(3300, 3299, 300), "at each whole number of it");
+static assert(roundDue(2000, 3000, 300), "a clock put back does not keep it waiting");
