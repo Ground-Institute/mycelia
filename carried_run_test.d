@@ -3,27 +3,24 @@ module carried_run_test;
 // "Just use NATS"
 // "yes, i want to reach any agent from anywhere"
 //
-// 「[Fable 5.2] Against a nats-server of the test's own ($NATS, or the one on PATH): what is said to a」
-// 「[Fable 5.2] session that runs here is put in ground's store and is gone from NATS; what is said to」
-// 「[Fable 5.2] one that does not run waits there, and comes when it does.」
+// 「[Opus 5.6] Against a nats-server of the test's own ($NATS, or the one on PATH): what is asked of a session」
+// 「[Opus 5.6] that runs here is put in ground's store and answered as landed; nobody listens for one that does not」
+// 「[Opus 5.6] run, until it does. NATS keeps nothing of either.」
 
 import carried : answerOf, carriedFrom, nkeyOf, over, pass, toldOf, wantedOf;
 
 extern (C) {
     alias Signs = int function(const(char)*, ubyte*) nothrow @nogc;
     long test_says(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* id, const(char)* what);
-    long test_has(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
-    long test_lasts(const(char)* url, const(char)* nkey, Signs s, const(char)* key, long anew);
     long test_made(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
     int test_asks(const(char)* url, const(char)* nkey, Signs s, const(char)* under, const(char)* what);
     int test_answer(char* out_, int size);
     int test_tells(const(char)* under, const(char)* what, int n);
-    long test_given(const(char)* url, const(char)* nkey, Signs s, const(char)* key);
 }
 
 // 「[Opus 5.6] What mycelia has to say of NATS now (carry.c).」
 private extern (C) void carry_why(char* out_, size_t size);
-private extern (C) nothrow @nogc void carry_done(void* message, int landed, const(char)* what, char* why, size_t size);
+private extern (C) nothrow @nogc void carry_done(void* message, const(char)* what, char* why, size_t size);
 private extern (C) nothrow @nogc void* test_answered();
 
 private __gshared {
@@ -77,12 +74,11 @@ void main() {
         putDID(did, key.public_);
         return did.slice().idup;
     }
-    foreach (d; ["/.qntx/sessions/aa", "/.qntx/sessions/bb", "/.qntx/sessions/cc", "/.qntx/sessions/dd", "/.qntx/sessions/fd", "/.qntx/sessions/fe", "/.claude/sessions", "/.local/share/ground", "/nats"]) mkdirRecurse(home ~ d);
+    foreach (d; ["/.qntx/sessions/aa", "/.qntx/sessions/bb", "/.qntx/sessions/cc", "/.qntx/sessions/fd", "/.qntx/sessions/fe", "/.claude/sessions", "/.local/share/ground", "/nats"]) mkdirRecurse(home ~ d);
     secret(home ~ "/.qntx/key", "0");
     secret(home ~ "/.qntx/sessions/aa/key", "1");
     secret(home ~ "/.qntx/sessions/bb/key", "2");
     secret(home ~ "/.qntx/sessions/cc/key", "3");
-    secret(home ~ "/.qntx/sessions/dd/key", "4");
     secret(home ~ "/.qntx/sessions/fd/key", "d");
     secret(home ~ "/.qntx/sessions/fe/key", "e");
     void starts(string session) {
@@ -163,11 +159,9 @@ void main() {
             Thread.sleep(100.msecs);
         }
     }
-    string under(string did) { return "said." ~ did["did:key:".length .. $]; }
-
     // "is the issue we were using NATS as a database in a sense?"
-    // 「[Opus 5.6] What laye asks and is answered, with no stream made yet: nothing of it stays in NATS. An」
-    // 「[Opus 5.6] ask is answered by a pass, or refused by NATS where nobody listens for the agent.」
+    // 「[Opus 5.6] What laye asks and is answered: nothing of it stays in NATS. An ask is answered by a pass, or」
+    // 「[Opus 5.6] refused by NATS where nobody listens for the agent.」
     enum refused = "nobody listens";
     string askedAs(string did, string what) {
         char[2048] buf = void;
@@ -223,144 +217,44 @@ void main() {
     assert(unkept.canFind(`"landed":false`) && unkept.canFind("ground's store"), unkept);
     assert(asked("hd", a) == yes("hd") && kept("hd") !is null, "what the store did not take never landed");
 
-    long say(string id, string did) {
-        return test_says(url.toStringz, nkey, &byLaye, under(did).toStringz, id.toStringz, says(id, did).toStringz);
-    }
-    long holds() { return test_says(url.toStringz, nkey, &byLaye, null, null, null); }
-    until(() => say("la", a) >= 0, "NATS never took what is said");
-
-    // 「[Opus 5.6] A laye that asks puts it on the stream too, for a mycelia that only pulls. Both come here:」
-    // 「[Opus 5.6] it stands once, and is gone from NATS.」
-    assert(say("ha", a) >= 1);
-    until(() => holds() == 0, "what landed as it was asked stays on the stream");
-    assert(kept("ha") == once, "it came both ways and was put there twice");
-    assert(say("lb", b) >= 1);
-
-    until(() => kept("la") !is null, "what was said to a session that runs here never came");
-    assert(kept("la").canFind("aa") && kept("la").canFind(`Fia to Maria: send \"the\" export`), kept("la"));
-    until(() => holds() == 1, "what came is still on NATS");
-    assert(kept("lb") is null, "a session that does not run was handed something");
+    // 「[Opus 5.6] The stream is there, and NATS keeps nothing in it of a session that runs: mycelia asks nothing」
+    // 「[Opus 5.6] there, and what a laye older than this puts on it stands there until its day is over.」
+    until(() => test_says(url.toStringz, nkey, &byLaye, ("said." ~ a["did:key:".length .. $]).toStringz, "la".ptr,
+        says("la", a).toStringz) >= 1, "NATS never took what is said");
+    foreach (_; 0 .. 40) { pass(); Thread.sleep(100.msecs); }
+    assert(test_made(url.toStringz, nkey, &byLaye, a["did:key:".length .. $].toStringz) == -1, "NATS keeps something of a session that runs here");
+    assert(kept("la") is null, "it was taken from the stream");
 
     starts("bb");
-    until(() => kept("lb") !is null, "what waited never came to the session that started");
     until(() => asked("hb", b) == yes("hb"), "what was asked of a session that started was never answered as landed");
-    until(() => holds() == 0, "what came is still on NATS");
+    assert(kept("hb").canFind("bb"), kept("hb"));
 
     // 「[Opus 5.6] To a session of the other home: in that home's store, and not in mycelia's own.」
     sqlite3* there;
     assert(sqlite3_open(theirs.toStringz, &there) == SQLITE_OK);
     scope (exit) sqlite3_close(there);
-    assert(say("lz", didOf(person ~ "/.qntx/sessions/ee/key")) >= 1);
-    until(() => keptIn(there, "lz") !is null, "what was said to a session of a named home never came");
-    assert(keptIn(there, "lz").canFind("ee") && kept("lz") is null && keptIn(there, "la") is null, "it is in the wrong home's store");
+    auto e = didOf(person ~ "/.qntx/sessions/ee/key");
+    until(() => asked("lz", e) == yes("lz"), "what was asked of a session of a named home was never answered as landed");
+    assert(keptIn(there, "lz").canFind("ee") && kept("lz") is null && keptIn(there, "ha") is null, "it is in the wrong home's store");
     // 「[Opus 5.6] It ends, so that who runs below is counted in one home.」
     remove(person ~ "/.claude/sessions/ee.json");
-    until(() => holds() == 0, "what came is still on NATS");
 
-    // "we need to move on to completely using NATS"
-    // 「[Fable 5.2] NATS keeps what a session said it has, and laye reads there that a message was」
-    // 「[Fable 5.2] received: it is kept when the session ends, and when it runs again.」
-    long has(string did) { return test_has(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
-    auto had = has(a);
-    assert(had >= 1, "NATS does not say the session has what came to it");
-    remove(home ~ "/.claude/sessions/aa.json");
-    foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
-    assert(has(a) == had, "what a session said it has was taken from NATS as it ended");
     // 「[Opus 5.6] A laye that restarted before etcd had the answer asks again, of a session that ended since:」
     // 「[Opus 5.6] what landed is still said to have, and what did not is not put there. A day after it ended」
-    // 「[Opus 5.6] (Makefile, carry_short.o) nobody listens for it.」
+    // 「[Opus 5.6] (Makefile, carry_watched.o) nobody listens for it.」
+    remove(home ~ "/.claude/sessions/aa.json");
+    foreach (_; 0 .. 20) { pass(); Thread.sleep(100.msecs); }
     assert(asked("ha", a) == yes("ha"), "what landed is not said to have, once its session ended");
     auto gone = asked("he", a);
     assert(gone.canFind(`"landed":false`) && gone.canFind("does not run here any more"), gone);
     assert(kept("he") is null, "a session that ended was handed something");
     until(() => asked("ha", a) == refused, "a session is listened for longer than what it was sent lasts");
     starts("aa");
-    assert(say("lc", a) >= 1);
-    until(() => kept("lc") !is null, "what was said to a session that runs again never came");
-    until(() => has(a) > had, "NATS does not say the session has what came once it ran again");
-
-    // "regardless of policy, we are being terribly inefficient"
-    // 「[Opus 5.6] How long NATS keeps it can change between two mycelias, and back. NATS's C client refuses」
-    // 「[Opus 5.6] to ask for what was made with another time (js.c), and nothing would come to that session:」
-    // 「[Opus 5.6] it is given this mycelia's time, and still says what it has.」
-    // 「[Opus 5.6] laye asks what a session has for the 24 hours that what it said stands (laye-said,」
-    // 「[Opus 5.6] collected.rs, ON_THE_ROW), so it is kept a day after nobody asks for it, and no less.」
-    enum day = 24 * 3600, week = 7 * day;
-    long made(string did) { return test_made(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
-    long lasts(long anew = 0) { return test_lasts(url.toStringz, nkey, &byLaye, a["did:key:".length .. $].toStringz, anew); }
-    until(() => holds() == 0, "what came is still on NATS");
-    had = has(a);
-    assert(lasts() == day, "what a session said it has is not kept a day: " ~ lasts().to!string);
-    auto since = made(a);
-    remove(home ~ "/.claude/sessions/aa.json");
-    foreach (_; 0 .. 30) { pass(); Thread.sleep(100.msecs); }
-    assert(lasts(week) == week && lasts() == week, "NATS did not take a week");
-    starts("aa");
-    until(() => lasts() == day, "a session whose time was another is not given this mycelia's");
-    assert(has(a) == had, "what a session said it has was lost as its time changed");
-    assert(made(a) == since, "what NATS keeps of a session was made again as its time changed");
-    assert(say("ld", a) >= 1);
-    until(() => kept("ld") !is null, "what was said to a session whose time was another never came");
-    until(() => has(a) > had, "NATS does not say the session has what came after its time changed");
-
-    // "regardless of policy, we are being terribly inefficient"
-    // 「[Opus 5.6] While a session runs, mycelia's ask waits at NATS, and that time does not let go what it has.」
-    // 「[Opus 5.6] A new ask gives it a day again: from there an ask of twelve seconds has most of them to go.」
-    enum brief = 3;
-    until(() => holds() == 0, "what came is still on NATS");
-    had = has(a);
-    assert(lasts(week) == week, "NATS did not take a week");
-    until(() => lasts() == day, "a session that runs was not asked for again");
-    assert(lasts(brief) == brief, "NATS did not take three seconds");
-    // 「[Opus 5.6] By the clock: on a Mac of GitHub's eighty waits of a tenth of a second took more than twelve.」
-    auto from = MonoTime.currTime;
-    while (MonoTime.currTime - from < (2 * brief).seconds) { pass(); Thread.sleep(100.msecs); }
-    assert(lasts() == brief, "a new ask came in between, within " ~ (MonoTime.currTime - from).total!"msecs".to!string
-        ~ " ms, so this shows nothing of one that waits: " ~ lasts().to!string);
-    assert(made(a) == since && has(a) == had, "what a session has was let go while it runs");
-
-    // 「[Opus 5.6] Once it ran nowhere for that long NATS lets it go. When it runs again it is made anew,」
-    // 「[Opus 5.6] and what waited comes, and nothing the session said it has.」
-    long given(string did) { return test_given(url.toStringz, nkey, &byLaye, did["did:key:".length .. $].toStringz); }
-    assert(given(a) > 1, "the session was handed less than was said to it");
-    remove(home ~ "/.claude/sessions/aa.json");
-    until(() => made(a) == -1, "what a session has was not let go once nobody asked for it");
-    assert(say("lh", a) == 1);
-    starts("aa");
-    until(() => kept("lh") !is null, "what waited for a session that was let go never came");
-    until(() => holds() == 0, "what came is still on NATS");
-    until(() => lasts() == day && has(a) > had, "a session that was let go is not kept again");
-    assert(made(a) != since && given(a) == 1, "a session was handed again what it said it has: " ~ given(a).to!string);
-
-    // "we need to move on to completely using NATS"
-    // 「[Opus 5.6] An ask ends by its time while its session runs, and what NATS keeps of that session stays:」
-    // 「[Opus 5.6] it is not made again, and still says what the session has. `dd` runs nowhere, and what waits」
-    // 「[Opus 5.6] for it stands before what `cc` has: made again, `cc` would say it has less than it said.」
-    auto c = didOf(home ~ "/.qntx/sessions/cc/key"), d = didOf(home ~ "/.qntx/sessions/dd/key");
-    until(() => holds() == 0, "what came is still on NATS");
-    assert(say("le", d) == 1);
+    until(() => asked("lc", a) == yes("lc"), "what was asked of a session that runs again was never answered as landed");
+    auto c = didOf(home ~ "/.qntx/sessions/cc/key");
     starts("cc");
-    until(() => made(c) > 0, "NATS keeps nothing of a session that runs");
-    auto first_ = made(c), before = has(c);
-    assert(say("lf", c) == 2);
-    until(() => kept("lf") !is null, "what was said to a session made here never came");
-    until(() => has(c) > before, "NATS does not say the session has what came to it");
-    had = has(c);
-    foreach (_; 0 .. 160) { pass(); Thread.sleep(100.msecs); }
-    assert(has(c) == had, "what a session said it has was lost as its ask ended: " ~ had.to!string ~ ", then " ~ has(c).to!string);
-    assert(made(c) == first_, "what NATS keeps of a session was made again as its ask ended");
-    assert(say("lg", c) >= 1);
-    until(() => kept("lg") !is null, "what was said to a session whose ask ended never came");
+    until(() => asked("lf", c) == yes("lf"), "what was asked of a third session was never answered as landed");
 
-    // 「[Opus 5.6] What came just before an ask ended is taken from the list after it: the ask is over, and what」
-    // 「[Opus 5.6] NATS's client held of it is let go. That it landed is still said to NATS, and touches none of」
-    // 「[Opus 5.6] that (Makefile, WATCHED). An ask here lasts 12 seconds; nobody passes for 20.」
-    until(() => holds() == 1, "what came is still on NATS");
-    assert(say("m136", c) == 2);
-    Thread.sleep(20.seconds);
-    assert(kept("m136") is null, "it was handed on with nobody passing");
-    until(() => kept("m136") !is null, "what came before an ask ended was never handed on");
-    until(() => holds() == 1, "what came before an ask ended is still on NATS after it landed");
     // 「[Opus 5.6] A NATS that takes nothing of this mycelia for a while, and then does: once it does not know its」
     // 「[Opus 5.6] key, and once it answers a subscription with an error NATS's client does not know. What it」
     // 「[Opus 5.6] refused with is said meanwhile, and what is said to a session after it comes.」
@@ -384,8 +278,7 @@ void main() {
         takes(nkeyOf(laye.public_));
         again();
         auto by = MonoTime.currTime + 40.seconds;
-        while (say(id, c) < 0) { assert(MonoTime.currTime < by, "NATS did not come back"); Thread.sleep(200.msecs); }
-        while (kept(id) is null && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
+        while (asked(id, c) != yes(id) && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
         if (kept(id) is null) never ~= "nothing came any more once NATS had refused with: " ~ word ~ "; it said: " ~ whyNot();
     }
     takes(nkeyOf(first));
@@ -404,7 +297,7 @@ void main() {
         auto end = MonoTime.currTime + 30.seconds;
         while (stood[0] == 0 && MonoTime.currTime < end) {
             auto from = MonoTime.currTime;
-            carry_done(test_answered(), 1, "", not.ptr, not.length);
+            carry_done(test_answered(), "", not.ptr, not.length);
             auto took = (MonoTime.currTime - from).total!"msecs";
             if (took > longest) longest = took;
             tried++;
@@ -422,8 +315,7 @@ void main() {
         if (stood[0] == 0) never ~= "NATS took " ~ answered.to!string ~ " answers while it stood still, so this shows nothing";
         if (longest > 6000) never ~= "a NATS that takes nothing held mycelia for " ~ longest.to!string ~ " ms";
         auto by = MonoTime.currTime + 60.seconds;
-        while (say("m137c", c) < 0) { assert(MonoTime.currTime < by, "NATS did not come back"); Thread.sleep(200.msecs); }
-        while (kept("m137c") is null && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
+        while (asked("m137c", c) != yes("m137c") && MonoTime.currTime < by) { pass(); Thread.sleep(100.msecs); }
         if (kept("m137c") is null) never ~= "nothing came any more once NATS had stood still; it said: " ~ whyNot();
     }
 
@@ -502,17 +394,6 @@ void main() {
         }
         return readText(at);
     }
-    // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
-    // 「[Opus 5.6] The same day is over for what comes over the stream, which keeps it longer than the row does:」
-    // 「[Opus 5.6] its person has it again by then, and can have taken it back.」
-    auto stale = logged({
-        assert(test_says(url.toStringz, nkey, &byLaye, under(c).toStringz, "sa".ptr,
-            (says("sa", c)[0 .. $ - 1] ~ `,"until":"2026-12-25T00:00:00Z"}`).toStringz) >= 1, "NATS did not take what is past its day");
-        foreach (_; 0 .. 50) { pass(); Thread.sleep(100.msecs); }
-    });
-    if (!stale.canFind("sa for " ~ c ~ " is not handed on: its time on the row was over")) never ~= "what is past its day came over the stream and is not refused: " ~ stale;
-    if (kept("sa") !is null) never ~= "what is past its day came over the stream and was put before its session";
-
     auto whole = logged({
         assert(test_tells(("handed." ~ a["did:key:".length .. $]).toStringz, "{}", 300), "NATS did not take what is asked");
         foreach (_; 0 .. 20) { Thread.sleep(100.msecs); pass(); }
@@ -531,8 +412,8 @@ void main() {
     until(() => asked("rh", a) == yes("rh"), "nothing asked was heard any more once NATS allowed it again");
     until(() => whyNot().length == 0, "that NATS forbade it is said after it allowed it");
 
-    // 「[Opus 5.6] A NATS whose streams answer nothing holds up what is asked of no session: five start at」
-    // 「[Opus 5.6] once, and each of those waits its three seconds for the stream.」
+    // 「[Opus 5.6] A NATS that lets mycelia ask nothing of its streams: it has nothing to say of that, and five」
+    // 「[Opus 5.6] that start at once are listened for at once.」
     string[] more_;
     void another(string name, string last) {
         mkdirRecurse(home ~ "/.qntx/sessions/" ~ name);
@@ -543,6 +424,7 @@ void main() {
     takes(nkeyOf(laye.public_), "", ", permissions: { publish: { deny: [\"$JS.>\"] } }");
     again();
     until(() => asked("ri", a) == yes("ri"), "what was asked with no stream to be had was never answered as landed");
+    until(() => whyNot().length == 0, "a stream that is not to be had is said to stand in the way");
     foreach (last; ["5", "6", "7", "8", "9"]) another("e" ~ last, last);
     auto began = MonoTime.currTime;
     foreach (i, did; more_) until(() => asked("rj" ~ i.to!string, did) == yes("rj" ~ i.to!string), "a session that started with no stream to be had was never listened for");
@@ -552,9 +434,8 @@ void main() {
     again();
     until(() => asked("rk", a) == yes("rk"), "NATS did not come back");
 
-    // 「[Opus 5.6] Here 8 are asked for on the stream and 10 are listened for (Makefile, carry_watched.o). With」
-    // 「[Opus 5.6] 11 that run, the ninth and the tenth are answered for as the others are; one is not, which」
-    // 「[Opus 5.6] laye is told by NATS, and mycelia's log says.」
+    // 「[Opus 5.6] Here 10 are listened for (Makefile, carry_watched.o). Of 11 that run one is not, which laye is」
+    // 「[Opus 5.6] told by NATS, and mycelia's log says.」
     auto over_ = logged({
         foreach (last; ["a", "b", "c"]) another("e" ~ last, last);
         foreach (_; 0 .. 60) { pass(); Thread.sleep(100.msecs); }

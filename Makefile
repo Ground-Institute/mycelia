@@ -41,7 +41,7 @@ libnats.a:
 	ar rcs $@ nats-o/*.o
 carry.o: carry.c
 	$(CC) -c -O2 $(NATSC_FLAGS) -I$(NATSC)/src -o $@ carry.c
-# 「[Opus 5.6] An ask ends after 12 seconds, and not after five minutes: carried_run_test.d waits for one to end.」
+# 「[Opus 5.6] A session that ended is answered for 10 seconds, and not a day: carried_run_test.d waits for that to end.」
 # 「[Opus 5.6] It is watched, and NATS's client is, so that memory that is read after it was let go ends the test there」
 # 「[Opus 5.6] and is said with who let it go: without this it is read as if nothing was wrong.」
 # 「[Opus 5.6] On Linux alone. The pinned clang's AddressSanitizer (21.1.8) stands still on macOS 26.7.3 before main,」
@@ -50,7 +50,7 @@ carry.o: carry.c
 WATCHED_BY = $(if $(filter Linux,$(shell uname -s)),-fsanitize=address)
 WATCHED = -g -O1 -fno-omit-frame-pointer $(WATCHED_BY)
 carry_watched.o: carry.c
-	$(CC) -c $(WATCHED) $(NATSC_FLAGS) -DASK_LASTS=12000 -DENDED_HEARD=10 -DMOST_AGENTS=8 -DMOST_HEARD=10 -I$(NATSC)/src -o $@ carry.c
+	$(CC) -c $(WATCHED) $(NATSC_FLAGS) -DENDED_HEARD=10 -DMOST_HEARD=10 -I$(NATSC)/src -o $@ carry.c
 libnats_watched.a:
 	mkdir -p nats-watched
 	for f in $(NATSC)/src/*.c $(NATSC)/src/unix/*.c $(NATSC)/src/glib/*.c; do \

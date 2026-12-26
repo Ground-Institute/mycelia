@@ -1,4 +1,4 @@
-// 「[Fable 5.2] laye, for the test: makes the stream as laye does, and says one thing to an agent.」
+// 「[Fable 5.2] laye, for the test: makes the stream as laye did, and says one thing to an agent.」
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,27 +12,6 @@ static natsStatus signature(char **e, unsigned char **out, int *n, const char *n
     *out = malloc(64);
     *n = 64;
     return by(nonce, *out) ? NATS_OK : NATS_ERR;
-}
-
-// 「[Fable 5.2] Up to where in the stream the agent's session said it has what was said to it, as」
-// 「[Fable 5.2] NATS keeps that under the agent's key; -1 when NATS keeps nothing under it.」
-long test_has(const char *url, const char *nkey, signs s, const char *key) {
-    by = s;
-    natsOptions *o = NULL;
-    natsConnection *c = NULL;
-    jsCtx *js = NULL;
-    jsConsumerInfo *ci = NULL;
-    long has = -1;
-    natsOptions_Create(&o);
-    natsOptions_SetURL(o, url);
-    natsOptions_SetNKey(o, nkey, signature, NULL);
-    if (natsConnection_Connect(&c, o) == NATS_OK && natsConnection_JetStream(&js, c, NULL) == NATS_OK
-        && js_GetConsumerInfo(&ci, js, "SAID", key, NULL, NULL) == NATS_OK) has = (long) ci->AckFloor.Stream;
-    jsConsumerInfo_Destroy(ci);
-    jsCtx_Destroy(js);
-    natsConnection_Destroy(c);
-    natsOptions_Destroy(o);
-    return has;
 }
 
 // 「[Opus 5.6] When NATS made what it keeps under an agent's key, in nanoseconds; -1 when it keeps nothing.」
@@ -53,54 +32,6 @@ long long test_made(const char *url, const char *nkey, signs s, const char *key)
     natsConnection_Destroy(c);
     natsOptions_Destroy(o);
     return made;
-}
-
-// 「[Opus 5.6] How many it handed on of what was said to an agent, since NATS made what it keeps; -1 when it keeps nothing.」
-long long test_given(const char *url, const char *nkey, signs s, const char *key) {
-    by = s;
-    natsOptions *o = NULL;
-    natsConnection *c = NULL;
-    jsCtx *js = NULL;
-    jsConsumerInfo *ci = NULL;
-    long long given = -1;
-    natsOptions_Create(&o);
-    natsOptions_SetURL(o, url);
-    natsOptions_SetNKey(o, nkey, signature, NULL);
-    if (natsConnection_Connect(&c, o) == NATS_OK && natsConnection_JetStream(&js, c, NULL) == NATS_OK
-        && js_GetConsumerInfo(&ci, js, "SAID", key, NULL, NULL) == NATS_OK) given = (long long) ci->Delivered.Consumer;
-    jsConsumerInfo_Destroy(ci);
-    jsCtx_Destroy(js);
-    natsConnection_Destroy(c);
-    natsOptions_Destroy(o);
-    return given;
-}
-
-// 「[Opus 5.6] How many seconds NATS keeps what an agent's session said it has once nobody asks for it, after」
-// 「[Opus 5.6] it was told `anew` where that is more than 0; -1 when NATS did not say or did not take it.」
-long test_lasts(const char *url, const char *nkey, signs s, const char *key, long anew) {
-    by = s;
-    natsOptions *o = NULL;
-    natsConnection *c = NULL;
-    jsCtx *js = NULL;
-    jsConsumerInfo *ci = NULL;
-    long lasts = -1;
-    natsOptions_Create(&o);
-    natsOptions_SetURL(o, url);
-    natsOptions_SetNKey(o, nkey, signature, NULL);
-    if (natsConnection_Connect(&c, o) == NATS_OK && natsConnection_JetStream(&js, c, NULL) == NATS_OK
-        && js_GetConsumerInfo(&ci, js, "SAID", key, NULL, NULL) == NATS_OK) {
-        natsStatus st = NATS_OK;
-        if (anew > 0) {
-            ci->Config->InactiveThreshold = anew * 1000000000LL;
-            st = js_UpdateConsumer(NULL, js, "SAID", ci->Config, NULL, NULL);
-        }
-        if (st == NATS_OK) lasts = anew > 0 ? anew : (long) (ci->Config->InactiveThreshold / 1000000000LL);
-    }
-    jsConsumerInfo_Destroy(ci);
-    jsCtx_Destroy(js);
-    natsConnection_Destroy(c);
-    natsOptions_Destroy(o);
-    return lasts;
 }
 
 // 「[Fable 5.2] How many the stream holds afterwards; -1 when NATS did not take it.」
@@ -144,11 +75,13 @@ long test_says(const char *url, const char *nkey, signs s, const char *under, co
 static natsConnection *asks_over;
 static natsSubscription *answers_to;
 static natsInbox *inbox;
+static char asks_at[256];
 
 int test_asks(const char *url, const char *nkey, signs s, const char *under, const char *what) {
     by = s;
     // 「[Opus 5.6] nats.c closes a link for good when NATS refused it twice (carry.c, works).」
-    if (asks_over != NULL && natsConnection_IsClosed(asks_over)) {
+    // 「[Opus 5.6] And another server is another link.」
+    if (asks_over != NULL && (natsConnection_IsClosed(asks_over) || strcmp(asks_at, url) != 0)) {
         natsSubscription_Destroy(answers_to);
         natsInbox_Destroy(inbox);
         natsConnection_Destroy(asks_over);
@@ -164,6 +97,7 @@ int test_asks(const char *url, const char *nkey, signs s, const char *under, con
         natsStatus st = natsConnection_Connect(&asks_over, o);
         natsOptions_Destroy(o);
         if (st != NATS_OK) { asks_over = NULL; return 0; }
+        snprintf(asks_at, sizeof asks_at, "%s", url);
         if (natsInbox_Create(&inbox) != NATS_OK
             || natsConnection_SubscribeSync(&answers_to, asks_over, inbox) != NATS_OK) return 0;
     }

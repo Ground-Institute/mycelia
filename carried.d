@@ -3,10 +3,10 @@ module carried;
 // "Just use NATS"
 // "yes, i want to reach any agent from anywhere"
 //
-// 「[Fable 5.2] What a person releases stands on NATS under the key of the agent it is for (laye」
-// 「[Fable 5.2] carried.rs). Here it is taken for each session that runs on this machine, put in」
-// 「[Fable 5.2] ground's store, where ground hands it to the session, and confirmed only then. It goes」
-// 「[Fable 5.2] by key and never by name: from 2026-12-08 to 2026-12-17 what was released to a name」
+// 「[Opus 5.6] What a person releases laye asks over NATS under the key of the agent it is for (laye-front,」
+// 「[Opus 5.6] handed.rs). Here it is taken for each session that runs on this machine, put in ground's store,」
+// 「[Opus 5.6] where ground hands it to the session, and answered as landed only then.」
+// 「[Fable 5.2] It goes by key and never by name: from 2026-12-08 to 2026-12-17 what was released to a name」
 // 「[Fable 5.2] nobody here held was left without a word.」
 
 import homes : Home;
@@ -15,11 +15,11 @@ import said : said;
 extern (C) nothrow @nogc {
     private alias Signs = int function(const(char)* nonce, ubyte* signature);
     private int carry_from(const(char)* at, const(char)* as, Signs by);
-    private int carry_wants(const(char)* keys, int* unpulled);
+    private int carry_wants(const(char)* keys);
     private int carry_landed(const(char)* keys);
     private int carry_heard(char* out_, size_t size);
     private void* carry_next(const(char)** says, int* length);
-    private void carry_done(void* message, int landed, const(char)* what, char* why, size_t size);
+    private void carry_done(void* message, const(char)* what, char* why, size_t size);
     private void carry_why(char* out_, size_t size);
     private void carry_at(char* out_, size_t size);
 }
@@ -285,9 +285,9 @@ private void answers(void* message, string id, string did, string why) {
         saidNot_[id] = why;
     }
     char[2048] buf = void;
-    carry_done(message, why.length == 0, answerOf(id, why, by_).toStringz, buf.ptr, buf.length);
+    carry_done(message, answerOf(id, why, by_).toStringz, buf.ptr, buf.length);
     auto untold = buf[0 .. strlen(buf.ptr)];
-    if (untold.length) said("mycelia: NATS was not told what became of %.*s: %.*s\n", cast(int) id.length, id.ptr,
+    if (untold.length) said("mycelia: laye was not told what became of %.*s: %.*s\n", cast(int) id.length, id.ptr,
         cast(int) untold.length, untold.ptr);
 }
 
@@ -309,10 +309,8 @@ void pass() {
         else said("mycelia: every session that runs here is known again\n");
     }
     if (wanted != asked_) {
-        int unpulled;
-        auto over = carry_wants(wanted.toStringz, &unpulled);
+        auto over = carry_wants(wanted.toStringz);
         if (over) said("mycelia: %d sessions more run here than mycelia listens for: laye is told that nobody does\n", over);
-        if (unpulled) said("mycelia: %d sessions here are answered for when laye asks, and not asked for on the stream\n", unpulled);
         asked_ = wanted;
     }
     import core.stdc.string : strlen;
