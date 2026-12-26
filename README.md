@@ -281,7 +281,8 @@ repository. `~/.local/bin/mycelia` points into it, and `make install`
 
 「[Opus 5.5] Off a Mac, mycelia is one static binary in each」
 「[Opus 5.5] [release](https://github.com/Ground-Institute/mycelia/releases), built for」
-「[Opus 5.5] x86_64 Linux, NixOS among them, with nothing to install beside it:」
+「[Opus 5.6] x86_64 and arm64 Linux, NixOS among them, with nothing to install beside it.」
+「[Opus 5.6] On arm64 it is `mycelia-aarch64-linux`:」
 
 ```
 「[Opus 5.5] curl -fsSL -o ~/.local/bin/mycelia https://github.com/Ground-Institute/mycelia/releases/latest/download/mycelia-x86_64-linux」
