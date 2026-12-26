@@ -30,6 +30,15 @@ int called(string path) {
     return -1;
 }
 
+// 「[Opus 5.6] Whether a caller is told something, or let go, within so many milliseconds.」
+bool answered(int fd, int ms) {
+    import core.sys.posix.poll : poll, pollfd, POLLIN;
+    pollfd p;
+    p.fd = fd;
+    p.events = POLLIN;
+    return poll(&p, 1, ms) > 0;
+}
+
 // 「[Opus 5.6] Everything a caller is told until it is let go.」
 string told(int fd) {
     import core.sys.posix.unistd : close, read;
@@ -71,13 +80,19 @@ int main() {
 
     check(answers(door), "and has a thread of its own");
 
-    check(told(called(path)) == "0\nmycelia has not read the machine yet\n", "a machine not read yet says that");
-
+    // 「[Opus 5.6] A mycelia that just started has not read the machine: on k on 2026-12-26 at 04:18:24 its」
+    // 「[Opus 5.6] node was told so, and took jobs without it, for a reading that came within the second.」
+    char[4096] whole = void;
+    nowAt("asked systemd");
+    check(whole[0 .. answerInto(whole[], awake(), false)]
+        == "0\nmycelia has not read the machine yet: its loop is held while it asked systemd\n", "a machine not read yet says that, and why");
+    auto early = called(path);
+    check(!answered(early, 300), "and a caller waits for the first reading");
     auto was = cast(long) time(null);
     beat(home, was);
     keep();
-    auto said = told(called(path));
-    check(said.startsWith("200\n{"), "one that is read says what it has");
+    auto said = told(early);
+    check(said.startsWith("200\n{"), "which says what the machine has");
     if (said.startsWith("200\n{")) {
         auto reading = parseJSON(said[4 .. $]);
         check(reading["at"].integer == was, "with when it was read");
@@ -86,7 +101,6 @@ int main() {
     }
 
     // 「[Opus 5.6] What mycelia puts begins and ends between two readings, and is said at once.」
-    char[4096] whole = void;
     auto still = whole[0 .. answerInto(whole[], awake(), false)].idup;
     auto putting = whole[0 .. answerInto(whole[], awake(), true)].idup;
     check(still == said && putting.canFind("mycelia asks what to put, and puts it"), "what it puts is said without a reading after it");
