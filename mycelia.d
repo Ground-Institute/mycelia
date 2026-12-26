@@ -1083,10 +1083,13 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
 
 __gshared const(char)[] agHome;
 
+// 「[Opus 5.6] A caller at the door that says what the machine says (says.d) is answered here as well.」
+private __gshared int saysDoor = -1;
+
 // Waits up to seconds for presses, answering each as it comes. True when a
 // press was made in the person's session.
 private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pairs pairs) {
-    import asks : waitAsks, turn;
+    import asks : firstAsking, turn;
     import core.sys.posix.sys.socket : accept;
     import core.sys.posix.unistd : read, write, close;
     import core.stdc.time : time;
@@ -1103,10 +1106,16 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             pressMade = false;
             return pressed;
         }
-        auto called = waitAsks(fd, cast(int) left * 1000);
+        const(int)[2] here = [fd, saysDoor];
+        auto called = firstAsking(here[], cast(int) left * 1000);
         turn();
         if (alsoTurn !is null) alsoTurn();
-        if (!called) continue;
+        if (called < 0) continue;
+        if (called == 1) {
+            import says : answer;
+            answer(saysDoor);
+            continue;
+        }
         auto c = accept(fd, null, null);
         if (c < 0) continue;
         import core.sys.posix.sys.socket : setsockopt, SOL_SOCKET, SO_RCVTIMEO, SO_SNDTIMEO;
@@ -1254,6 +1263,17 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import said : said;
         said("mycelia: its socket (~/%.*s) could not be opened: %s; nothing asked of it is answered\n",
             cast(int) SOCKET.length, SOCKET.ptr, strerror(errno));
+    }
+    {
+        import core.sys.posix.unistd : getuid;
+        import said : said;
+        import says : doorOf, openAt;
+        auto path = doorOf(home, getuid());
+        string why;
+        saysDoor = openAt(path, why);
+        if (saysDoor < 0) said("mycelia: what this machine says is said to no caller: %.*s could not be opened: %.*s\n",
+            cast(int) path.length, path.ptr, cast(int) why.length, why.ptr);
+        else said("mycelia: what this machine says is said to whoever calls at %.*s\n", cast(int) path.length, path.ptr);
     }
     agHome = home;
     long collectedAt = 0;
