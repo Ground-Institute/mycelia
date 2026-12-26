@@ -1,15 +1,17 @@
 #!/bin/sh
 # "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
 # "we dont need to build it each time for evey machine, no need"
-# 「[Opus 5.5] mycelia for x86_64 Linux as one static binary, built in Alpine against musl: it」
-# 「[Opus 5.5] asks no dynamic loader and names no /nix/store, so it starts on any x86_64 Linux,」
+# 「[Opus 5.5] mycelia for Linux as one static binary, built in Alpine against musl: it」
+# 「[Opus 5.5] asks no dynamic loader and names no /nix/store, so it starts on any Linux of its arch,」
 # 「[Opus 5.5] NixOS among them. ground's released binary named its loader in /nix/store and」
 # 「[Opus 5.5] started on no machine without it. Run in alpine:3.22, from the tree:」
 # 「[Opus 5.5]   release/linux v0.20.0   writes mycelia-x86_64-linux」
+# 「[Opus 5.6] or mycelia-aarch64-linux, by the machine it is run on.」
 # 「[Opus 5.5] A stable Alpine, whose packages one gcc built: edge's libpsl.a held LTO 14 bytecode」
 # 「[Opus 5.5] its gcc 15 could not link ("generated with LTO version 14.0 instead of the expected 15.1").」
 set -eu
 tag=${1:?release/linux <tag>}
+built=mycelia-$(uname -m)-linux
 apk add --no-cache make gcc musl-dev binutils pkgconf ldc \
   curl-dev curl-static openssl-libs-static nghttp2-static zlib-static zstd-static brotli-static \
   libpsl-static libidn2-static libunistring-static \
@@ -42,7 +44,7 @@ export NATSC
 cat > released.d <<D
 module released;
 enum RELEASED = "$tag";
-enum BUILT = "x86_64-linux, static";
+enum BUILT = "$(uname -m)-linux, static";
 D
 gcc -c -O2 -o touch_none.o touch_none.c
 gcc -c -O2 -o machine_linux.o machine_linux.c
@@ -53,15 +55,15 @@ links=""
 for f in $(pkg-config --static --libs libcurl libsodium sqlite3 zlib); do
   case "$f" in -l*|-L*) links="$links -L$f" ;; esac
 done
-ldc2 -O -static -of=mycelia-x86_64-linux -I=. $(make -s PINNED=/nix/store/ sources) touch_none.o machine_linux.o carry.o libnats.a $links
+ldc2 -O -static -of="$built" -I=. $(make -s PINNED=/nix/store/ sources) touch_none.o machine_linux.o carry.o libnats.a $links
 # 「[Opus 5.5] A file in a release is not a release: one that asks a loader, or names the store, fails here.」
-if readelf -l mycelia-x86_64-linux | grep -q 'Requesting program interpreter'; then
-  echo "mycelia-x86_64-linux asks a dynamic loader:" >&2
-  readelf -l mycelia-x86_64-linux | grep 'program interpreter' >&2
+if readelf -l "$built" | grep -q 'Requesting program interpreter'; then
+  echo "$built asks a dynamic loader:" >&2
+  readelf -l "$built" | grep 'program interpreter' >&2
   exit 1
 fi
-if grep -q -a '/nix/store/' mycelia-x86_64-linux; then
-  echo "mycelia-x86_64-linux names /nix/store" >&2
+if grep -q -a '/nix/store/' "$built"; then
+  echo "$built names /nix/store" >&2
   exit 1
 fi
-./mycelia-x86_64-linux version
+"./$built" version
