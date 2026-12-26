@@ -3,7 +3,7 @@ module deploys_test;
 // 「[Opus 5.5] CTFE tests — failure shows as a compile error.」
 
 // "dq {node} {project} {PR}"
-import deploys : named, projectOf, askOf, idNamed, doneOf, quoted, outcomeOf, keysBody, keyBody, takeBody, succeeded, endpointsOf, everyOf, roundDue;
+import deploys : named, projectOf, askOf, idNamed, doneOf, quoted, outcomeOf, keysBody, keyBody, takeBody, succeeded, endpointsOf, everyOf, roundDue, Rounds;
 import etcd : Stays, leaseBody;
 
 const(char)[] projectSaid(const(char)[] key, const(char)[] node) {
@@ -80,3 +80,21 @@ static assert(everyOf("300") == 300 && everyOf("") == 0 && everyOf("often") == 0
 static assert(roundDue(3001, 3000, 0) && roundDue(1, 0, 300), "each pass where none is said, and the first");
 static assert(!roundDue(3299, 3000, 300) && roundDue(3300, 3299, 300), "at each whole number of it");
 static assert(roundDue(2000, 3000, 300), "a clock put back does not keep it waiting");
+
+// 「[Opus 5.6] Where each round begins, of members 0 and 1, when each named in `missed` reached nobody.」
+string begun(long every, long[] at, long[] missed) {
+    auto r = Rounds(every);
+    size_t member;
+    string s;
+    foreach (now; at) {
+        if (!r.due(now)) { s ~= "-"; continue; }
+        member = r.begin(now, member);
+        s ~= cast(char) ('0' + member);
+        foreach (m; missed) if (m == now) { r.unreached(); member = 1 - member; }
+    }
+    return s;
+}
+static assert(begun(300, [3000, 3001, 3300, 3360], []) == "0-0-", "a round that was answered does not go again");
+static assert(begun(300, [3000, 3059, 3060, 3061, 3120], [3000]) == "0-1--", "one that reached nobody goes once more, at the next");
+static assert(begun(300, [3000, 3060, 3120, 3300], [3000, 3060]) == "01-0", "once, and the round after it begins at the first");
+static assert(begun(0, [3000, 3001, 3002], [3000]) == "011", "with no rounds apart, the next is asked from then on");

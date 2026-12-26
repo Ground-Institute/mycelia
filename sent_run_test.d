@@ -177,14 +177,16 @@ int main() {
         import asks : allAsked = asked;
         environment["MYCELIA_ETCD_EVERY"] = "300";
         sentFrom(home);
-        passAt(NEW_YEAR + 6_000);
+        // 「[Opus 5.6] Each begins at the member that answers nobody, and goes again a minute later.」
         passAt(NEW_YEAR + 6_300);
+        passAt(NEW_YEAR + 6_360);
         auto before = allAsked();
         sends(40_000);
-        foreach (i; 1 .. 5) passAt(NEW_YEAR + 6_300 + i * 60);
+        foreach (i; 2 .. 5) passAt(NEW_YEAR + 6_300 + i * 60);
         check(allAsked() == before && readText(home ~ "/.local/state/ug/sent").length > 0 && said()["sent"].integer == 300,
             "between two rounds etcd is asked nothing");
         passAt(NEW_YEAR + 6_600);
+        passAt(NEW_YEAR + 6_660);
         check(said()["sent"].integer == 40_300, "and the next round says it");
     }
 
