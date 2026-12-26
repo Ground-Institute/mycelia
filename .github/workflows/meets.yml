@@ -23,7 +23,7 @@ jobs:
           }
           get Ground-Institute/laye built-pull-182 new-laye
           # 「[Opus 5.6] What q runs.」
-          get Ground-Institute/laye built-lq-stack old-laye
+          get Ground-Institute/laye built-main old-laye
           get Ground-Institute/mycelia built-pull-145 new-mycelia
           get Ground-Institute/mycelia built-main old-mycelia
           for l in new-laye old-laye; do
