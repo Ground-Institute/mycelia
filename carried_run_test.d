@@ -312,8 +312,11 @@ void main() {
     assert(lasts(week) == week, "NATS did not take a week");
     until(() => lasts() == day, "a session that runs was not asked for again");
     assert(lasts(brief) == brief, "NATS did not take three seconds");
-    foreach (_; 0 .. 80) { pass(); Thread.sleep(100.msecs); }
-    assert(lasts() == brief, "a new ask came in between, so this shows nothing of one that waits: " ~ lasts().to!string);
+    // 「[Opus 5.6] By the clock: on a Mac of GitHub's eighty waits of a tenth of a second took more than twelve.」
+    auto from = MonoTime.currTime;
+    while (MonoTime.currTime - from < (2 * brief).seconds) { pass(); Thread.sleep(100.msecs); }
+    assert(lasts() == brief, "a new ask came in between, within " ~ (MonoTime.currTime - from).total!"msecs".to!string
+        ~ " ms, so this shows nothing of one that waits: " ~ lasts().to!string);
     assert(made(a) == since && has(a) == had, "what a session has was let go while it runs");
 
     // 「[Opus 5.6] Once it ran nowhere for that long NATS lets it go. When it runs again it is made anew,」
