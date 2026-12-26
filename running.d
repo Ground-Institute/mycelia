@@ -252,7 +252,14 @@ private bool readingsOut() {
 }
 
 private void gotReadingsOut(ref const Http r, void*) {
+    import json : jsonString;
+    import said : said;
     if (!answered(r, "the readings of before were not taken out")) return;
+    // 「[Opus 5.6] etcd says no number where there was none.」
+    auto n = jsonString(answer[0 .. r.len], "deleted");
+    if (n.length == 0) n = "0";
+    said("mycelia: %.*s readings of %.*s from before were taken out of etcd\n", cast(int) n.length, n.ptr,
+        cast(int) machine_.length, machine_.ptr);
     readingsGone = true;
     going = false;
     sayOnce(null);
