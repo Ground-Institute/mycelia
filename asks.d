@@ -45,6 +45,7 @@ private struct Msg {
 
 private enum {
     CURLOPT_FORBID_REUSE   = 75,
+    CURLOPT_UNIX_SOCKET_PATH = 10_231,
     CURLOPT_TCP_KEEPALIVE  = 213,
     CURLOPT_PIPEWAIT       = 237,
     CURLINFO_EFFECTIVE_URL = 0x100000 + 1,
@@ -64,6 +65,8 @@ private struct Out {
     // 「[Fable 5.2] What a POST carries, copied: libcurl reads it until the transfer ends,」
     // 「[Fable 5.2] and the one that asked has gone on by then.」
     char* body_;
+    // 「[Opus 5.6] Asked of a program on this machine, by its socket: no connection of the machine's.」
+    bool here;
 }
 
 // 「[Fable 5.2] How many asks are out at once: a pass's one, and each session's pull requests.」
@@ -89,8 +92,9 @@ bool ask(const(char)[] url, ToNode node, char[] dest, int timeoutSec, Done done,
 // 「[Fable 5.2] person's session, the door's ticket is spent as nobody. `signs` is ground's」
 // 「[Fable 5.2] key signing it; without it `token` is the far end's own, or nothing.」
 // 「[Opus 5.6] `letsGo`: the connection is closed with its answer, and not kept for a next ask.」
+// 「[Opus 5.6] `socket`: the path of the socket the ask goes to, whatever host its url names.」
 bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] token, bool signs, ToNode node,
-           char[] dest, int timeoutSec, Done done, void* who = null, bool letsGo = false) {
+           char[] dest, int timeoutSec, Done done, void* who = null, bool letsGo = false, const(char)* socket = null) {
     import core.stdc.stdlib : malloc, free;
     if (multi is null) multi = curl_multi_init();
     if (multi is null) return false;
@@ -122,6 +126,8 @@ bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] toke
         // 「[Fable 5.2] A kept connection the far end has dropped is found by the kernel.」
         curl_easy_setopt(h, CURLOPT_TCP_KEEPALIVE, 1L);
         if (letsGo) curl_easy_setopt(h, CURLOPT_FORBID_REUSE, 1L);
+        if (socket !is null) curl_easy_setopt(h, CURLOPT_UNIX_SOCKET_PATH, socket);
+        o.here = socket !is null;
         if (curl_multi_add_handle(multi, h) != 0) {
             settle(h, -1, o.held, r);
             curl_easy_cleanup(h);
@@ -132,7 +138,7 @@ bool askAs(const(char)[] url, bool post, const(char)[] body_, const(char)[] toke
         o.easy = h;
         o.done = done;
         o.who = who;
-        asked_++;
+        if (socket is null) asked_++;
         return true;
     }
     return false;
@@ -166,7 +172,7 @@ void turn() {
             if (o.easy !is easy) continue;
             long made = 0;
             curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &made);
-            if (made > 0) {
+            if (made > 0 && !o.here) {
                 // 「[Fable 5.2] Said each time, so how often the connection is lost is on record.」
                 import said : said;
                 opened_ += made;

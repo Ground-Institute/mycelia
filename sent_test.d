@@ -4,6 +4,7 @@ module sent_test;
 // "set our own limiter, and see where things would fail first."
 
 import sent;
+import went : Line;
 import etcd : Stays;
 
 enum DEC = "2026-12", JAN = "2027-01";
@@ -40,10 +41,11 @@ static assert(setAgain(told(set, 200_000), 1_000, 1_000), "a held one that was g
 
 enum NOON = 1_798_286_400L;
 static assert(utc(NOON) == "2026-12-26T12:00:00Z" && monthOf(NOON) == DEC && monthOf(NOON + 6 * 24 * 3600) == JAN);
-enum last = Said(NOON, DEC, 4_000, 100_000, false);
-static assert(sayAgain(Said.init, set, NOON) && !sayAgain(last, set, NOON + 3_599) && sayAgain(last, set, NOON + 3_600), "each hour");
-static assert(!sayAgain(last, counted(set, DEC, 4_999, 96_000), NOON) && sayAgain(last, counted(set, DEC, 5_000, 96_000), NOON), "a hundredth");
-static assert(sayAgain(last, told(set, 4_000), NOON) && sayAgain(last, told(set, 90_000), NOON), "held, and another limit");
+enum last = Said(NOON, DEC, 4_000, 100_000, false, 1);
+static assert(sayAgain(Said.init, set, NOON, 0) && !sayAgain(last, set, NOON + 3_599, 1) && sayAgain(last, set, NOON + 3_600, 1), "each hour");
+static assert(!sayAgain(last, counted(set, DEC, 4_999, 96_000), NOON, 1) && sayAgain(last, counted(set, DEC, 5_000, 96_000), NOON, 1), "a hundredth");
+static assert(sayAgain(last, told(set, 4_000), NOON, 1) && sayAgain(last, told(set, 90_000), NOON, 1), "held, and another limit");
+static assert(sayAgain(last, set, NOON, 2) && !sayAgain(last, set, NOON, 0), "a name more, and not one less");
 
 static assert(egressOf(`{"egress": 100000000, "month": "2026-12", "at": "2026-12-26T00:00:00Z"}`) == 100_000_000);
 static assert(egressOf(`{"egress": 0}`) == 0 && egressOf(`{"egress": -1}`) == -1 && egressOf(`{"month": "2026-12"}`) == -1);
@@ -63,7 +65,8 @@ static assert(says(META ~ `{"quota": {"family": "inet", "name": "spent", "table"
 static assert(says(META[0 .. $ - 2] ~ `]}`, "counter") == [-1, -1] && says("", "quota") == [-1, -1] && says("Error: No such file", "quota") == [-1, -1]);
 
 // 「[Opus 5.6] As teranos/QNTX server/usage_machines.go reads it.」
-static assert(sentJson(set, NOON) == `{"month":"2026-12","sent":4000,"limit":100000,"held":false,"at":"2026-12-26T12:00:00Z","to":[{"name":"rest","sent":4000}]}`);
+static assert(sentJson(set, NOON, null) == `{"month":"2026-12","sent":4000,"limit":100000,"held":false,"at":"2026-12-26T12:00:00Z","to":[{"name":"rest","sent":4000}]}`);
+static assert(sentJson(set, NOON, [Line("q", 3_000, 1_000)]) == `{"month":"2026-12","sent":4000,"limit":100000,"held":false,"at":"2026-12-26T12:00:00Z","to":[{"name":"q","sent":3000,"said":1000},{"name":"rest","sent":1000}]}`);
 
 Kept through(Kept k) {
     Kept o;

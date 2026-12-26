@@ -18,6 +18,7 @@ import asks : askAs;
 import etcd : leaseBody, Stays;
 import deploys : Rounds;
 import http : Http, ToNode;
+import went : askNames, Line, linesNow = lines, toJson;
 
 enum LIMIT = "/limit/";
 enum SENT = "/sent/";
@@ -72,12 +73,15 @@ struct Said {
     string month;
     long sent, limit;
     bool held;
+    size_t names;
 }
 
-// 「[Opus 5.6] Said again when it moved a hundredth of the limit, when what holds changed, and each new hour.」
-bool sayAgain(const Said s, const Kept k, long now) {
+// 「[Opus 5.6] Said again when it moved a hundredth of the limit, when what holds changed, when it went to more」
+// 「[Opus 5.6] names, and each new hour.」
+bool sayAgain(const Said s, const Kept k, long now, size_t names) {
     if (s.at == 0 || now / 3600 != s.at / 3600) return true;
     if (s.month != k.month || s.limit != limitOf(k) || s.held != heldOf(k)) return true;
+    if (names > s.names) return true;
     auto step = limitOf(k) / 100;
     return step > 0 && sentOf(k) - s.sent >= step;
 }
@@ -128,12 +132,11 @@ string utc(long at) {
 
 string monthOf(long at) { return utc(at)[0 .. 7]; }
 
-// 「[Opus 5.6] What /sent/<machine> holds. To where it went is not known yet, so all of it is the rest.」
-string sentJson(const Kept k, long now) {
+// 「[Opus 5.6] What /sent/<machine> holds, with where it went (went.d).」
+string sentJson(const Kept k, long now, const Line[] lines) {
     import std.conv : to;
-    auto n = sentOf(k).to!string;
-    return `{"month":"` ~ k.month ~ `","sent":` ~ n ~ `,"limit":` ~ limitOf(k).to!string ~ `,"held":` ~ (heldOf(k) ? "true" : "false")
-        ~ `,"at":"` ~ utc(now) ~ `","to":[{"name":"rest","sent":` ~ n ~ `}]}`;
+    return `{"month":"` ~ k.month ~ `","sent":` ~ sentOf(k).to!string ~ `,"limit":` ~ limitOf(k).to!string ~ `,"held":` ~ (heldOf(k) ? "true" : "false")
+        ~ `,"at":"` ~ utc(now) ~ `","to":` ~ toJson(lines, sentOf(k)) ~ `}`;
 }
 
 string keptJson(const Kept k) {
@@ -239,6 +242,8 @@ void sentFrom(const(char)[] home) {
     countedAt = 0;
     said_ = Said.init;
     refusal = refusalHere = null;
+    import went : wentAt;
+    wentAt(home);
     nft_ = nft;
     said("mycelia: what this machine sends is counted, and held to what %.*s%.*s says, else to its image's limit\n",
         cast(int) LIMIT.length, LIMIT.ptr, cast(int) machine_.length, machine_.ptr);
@@ -252,7 +257,9 @@ void pass(long now) {
     auto due = !going && (far ? rounds.due(now) : rounds.last == 0 || now - rounds.last >= EVERY);
     if (!due && countedAt != 0 && now >= countedAt && now - countedAt < EVERY) return;
     countedAt = now;
+    askNames(now);
     if (!countHere() || !due) return;
+    countWhere();
     at_ = rounds.begin(now, at_);
     again = false;
     if (far) pass_ = null;
@@ -288,6 +295,16 @@ private bool countHere() {
     if (!hold(quota, used)) return false;
     sayOnce(refusalHere, null);
     return true;
+}
+
+// 「[Opus 5.6] Where it went, each time a round goes out and not each minute: nft took 0.14 s to say 5000」
+// 「[Opus 5.6] addresses (T, 2026-12-26). What went since the last one before a reboot is in the rest.」
+private void countWhere() {
+    import went : count;
+    string table;
+    // 「[Opus 5.6] What nft says where it fails is no table, and count says it.」
+    nftRan(["-j", "list", "table", "inet", "egress"], table);
+    count(table, kept_.month);
 }
 
 private bool keep(Kept k) {
@@ -395,6 +412,7 @@ private bool readLimit() { return ask("/v3/kv/range", limitBody(machine_), &gotL
 private void gotLimit(ref const Http r, void*) {
     import etcd : valueInto;
     if (!answered(r, "its limit was not read, and the one it has holds")) return;
+    askNames(now_);
     auto value = new char[r.len + 1];
     auto n = valueInto(answer[0 .. r.len], value);
     auto k = kept_;
@@ -404,7 +422,7 @@ private void gotLimit(ref const Http r, void*) {
     else sayOnce(refusal, null);
     going = false;
     if (!keep(k) || !countHere()) return;
-    if (sayAgain(said_, kept_, now_)) going = ask("/v3/lease/grant", leaseBody(SENT_STAYS), &gotLease);
+    if (sayAgain(said_, kept_, now_, linesNow().length)) going = ask("/v3/lease/grant", leaseBody(SENT_STAYS), &gotLease);
 }
 
 private void gotLease(ref const Http r, void*) {
@@ -416,8 +434,9 @@ private void gotLease(ref const Http r, void*) {
         sayOnce(refusal, "in etcd, what it sent was given no end, so it is not said: etcd named no lease");
         return;
     }
-    saying = Said(now_, kept_.month, sentOf(kept_), limitOf(kept_), heldOf(kept_));
-    going = ask("/v3/kv/put", putBody(machine_, sentJson(kept_, now_), Stays.underLease(id)), &gotSaid);
+    auto lines = linesNow();
+    saying = Said(now_, kept_.month, sentOf(kept_), limitOf(kept_), heldOf(kept_), lines.length);
+    going = ask("/v3/kv/put", putBody(machine_, sentJson(kept_, now_, lines), Stays.underLease(id)), &gotSaid);
 }
 
 private __gshared Said saying;
