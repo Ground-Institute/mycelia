@@ -38,10 +38,10 @@ struct Kept {
     long said = -1;   // the limit etcd said last, -1 for none
 }
 
-long sentOf(ref const Kept k) { return k.before + k.card; }
-long limitOf(ref const Kept k) { return k.said >= 0 ? k.said : k.image; }
-bool heldOf(ref const Kept k) { return sentOf(k) >= limitOf(k); }
-long leftOf(ref const Kept k) { return heldOf(k) ? 0 : limitOf(k) - sentOf(k); }
+long sentOf(const Kept k) { return k.before + k.card; }
+long limitOf(const Kept k) { return k.said >= 0 ? k.said : k.image; }
+bool heldOf(const Kept k) { return sentOf(k) >= limitOf(k); }
+long leftOf(const Kept k) { return heldOf(k) ? 0 : limitOf(k) - sentOf(k); }
 
 // 「[Opus 5.6] What is kept, with what nft says now. A counter lower than it was began again: a reboot, or」
 // 「[Opus 5.6] a switch that made the table anew. A quota that is not one mycelia set is the image's.」
@@ -58,7 +58,7 @@ Kept counted(Kept k, const(char)[] month, long card, long quota) {
 
 // 「[Opus 5.6] Whether the quota is to be set again: it holds where it should not or the other way round, or」
 // 「[Opus 5.6] is more than a hundredth of the limit off. It does not count what goes past it, as SSH does on G.」
-bool setAgain(ref const Kept k, long quota, long used) {
+bool setAgain(const Kept k, long quota, long used) {
     auto left = leftOf(k), gives = used >= quota ? 0 : quota - used;
     if ((left == 0) != (gives == 0)) return true;
     auto off = left > gives ? left - gives : gives - left;
@@ -74,7 +74,7 @@ struct Said {
 }
 
 // 「[Opus 5.6] Said again when it moved a hundredth of the limit, when what holds changed, and each new hour.」
-bool sayAgain(ref const Said s, ref const Kept k, long now) {
+bool sayAgain(const Said s, const Kept k, long now) {
     if (s.at == 0 || now / 3600 != s.at / 3600) return true;
     if (s.month != k.month || s.limit != limitOf(k) || s.held != heldOf(k)) return true;
     auto step = limitOf(k) / 100;
@@ -120,26 +120,22 @@ bool nftSaid(const(char)[] answer, string kind, out long bytes, out long used) {
 
 // 「[Opus 5.6] A moment in UTC, whole or its month alone.」
 string utc(long at) {
-    import core.stdc.time : time_t, tm;
-    import core.sys.posix.time : gmtime_r;
-    import std.format : format;
-    time_t t = cast(time_t) at;
-    tm m;
-    gmtime_r(&t, &m);
-    return format("%04d-%02d-%02dT%02d:%02d:%02dZ", m.tm_year + 1900, m.tm_mon + 1, m.tm_mday, m.tm_hour, m.tm_min, m.tm_sec);
+    import std.datetime.date : Date, DateTime, TimeOfDay;
+    import core.time : seconds;
+    return (DateTime(Date(1970, 1, 1), TimeOfDay(0, 0, 0)) + at.seconds).toISOExtString ~ "Z";
 }
 
 string monthOf(long at) { return utc(at)[0 .. 7]; }
 
 // 「[Opus 5.6] What /sent/<machine> holds. To where it went is not known yet, so all of it is the rest.」
-string sentJson(ref const Kept k, long now) {
+string sentJson(const Kept k, long now) {
     import std.conv : to;
     auto n = sentOf(k).to!string;
     return `{"month":"` ~ k.month ~ `","sent":` ~ n ~ `,"limit":` ~ limitOf(k).to!string ~ `,"held":` ~ (heldOf(k) ? "true" : "false")
         ~ `,"at":"` ~ utc(now) ~ `","to":[{"name":"rest","sent":` ~ n ~ `}]}`;
 }
 
-string keptJson(ref const Kept k) {
+string keptJson(const Kept k) {
     import std.conv : to;
     return `{"month":"` ~ k.month ~ `","before":` ~ k.before.to!string ~ `,"card":` ~ k.card.to!string ~ `,"image":` ~ k.image.to!string
         ~ `,"put":` ~ k.put.to!string ~ `,"next":` ~ k.next.to!string ~ `,"said":` ~ k.said.to!string ~ "}\n";

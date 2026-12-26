@@ -53,7 +53,10 @@ static assert(egressOf(`{"egress": "much"}`) == -1 && egressOf(`100`) == -1 && e
 enum META = `{"nftables": [{"metainfo": {"version": "1.1.7", "release_name": "Commodore Bullmoose #8", "json_schema_version": 1}}, `;
 long[2] says(string answer, string kind) {
     long b, u;
-    return nftSaid(answer, kind, b, u) ? [b, u] : [-1, -1];
+    long[2] none = [-1, -1];
+    if (!nftSaid(answer, kind, b, u)) return none;
+    long[2] both = [b, u];
+    return both;
 }
 static assert(says(META ~ `{"counter": {"family": "inet", "name": "card", "table": "egress", "handle": 3, "packets": 4, "bytes": 1712}}]}`, "counter") == [1712, 0]);
 static assert(says(META ~ `{"quota": {"family": "inet", "name": "spent", "table": "egress", "handle": 2, "bytes": 9000, "used": 4708, "inv": true}}]}`, "quota") == [9000, 4708]);
