@@ -1313,6 +1313,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import deploys : deploysFrom;
         deploysFrom();
     }
+    // "set our own limiter, and see where things would fail first."
+    {
+        import sent : sentFrom;
+        sentFrom(home);
+    }
     // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
     {
         import running : runningFrom;
@@ -1385,6 +1390,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import deploys : deploysPass = pass;
             nowAt("asked for deploys");
             deploysPass(now);
+        }
+        {
+            import sent : sentPass = pass;
+            nowAt("held the machine to what it may send");
+            sentPass(now);
         }
         {
             import running : runningPass = pass;
