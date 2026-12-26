@@ -158,7 +158,7 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/homes-test
 	ldc2 -of=$(TEST_OUT)/carried-run-test -I=. -I=$(LIBPBT) carried_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-run-test
-	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 -Xcc=-fsanitize=address
+	ldc2 -of=$(TEST_OUT)/carried-several-run-test -I=. -I=$(LIBPBT) carried_several_run_test.d carried.d camefrom.d homes.d sql.d said.d signed.d dq/sign.d sacred_error.d zbuf.d token.d carry_watched.o carry_test.o libnats_watched.a -L-lsodium -L-lsqlite3 $(addprefix -Xcc=,$(WATCHED_BY))
 	ASAN_OPTIONS=detect_leaks=0 $(TEST_OUT)/carried-several-run-test
 	ldc2 -of=$(TEST_OUT)/unbroken-test -I=. -I=$(LIBPBT) unbroken.d unbroken_test.d
 	$(TEST_OUT)/unbroken-test
