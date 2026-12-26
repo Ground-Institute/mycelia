@@ -59,6 +59,10 @@ string readingJson(const(char)[] answer, const(char)[] says = null, const(char)[
 // 「[Opus 5.6] would go by a machine as it was.」
 enum OLD = 30.0;
 
+// 「[Opus 5.6] How long the first callers of a mycelia that just started wait for its first reading, in」
+// 「[Opus 5.6] seconds: less than a node waits for its answer.」
+private enum FIRST = 5.0;
+
 private enum UNREAD = "0\nmycelia has not read the machine yet\n";
 private enum TOO_LONG = "0\nwhat the machine says is longer than mycelia keeps for a caller\n";
 
@@ -114,9 +118,13 @@ size_t answerInto(char[] dest, double now, bool putting) nothrow @nogc {
         dest[0 .. n] = whole[0 .. n];
         return n;
     }
+    size_t wrote(int said) nothrow @nogc {
+        return said < 0 ? 0 : said < dest.length ? said : dest.length - 1;
+    }
     while (true) {
         auto n = atomicLoad(keptLast);
-        if (n == 0) return put(UNREAD);
+        if (n == 0) return wrote(snprintf(dest.ptr, dest.length,
+            "0\nmycelia has not read the machine yet: its loop is held while it %s\n", stepNow()));
         auto kept = &kept_[n % 2];
         auto at = kept.at;
         auto length = kept.length[putting];
@@ -124,9 +132,8 @@ size_t answerInto(char[] dest, double now, bool putting) nothrow @nogc {
         atomicFence();
         if (atomicLoad(keptLast) != n) continue;
         if (now - at <= OLD) return took;
-        auto said = snprintf(dest.ptr, dest.length,
-            "0\nmycelia has not read the machine for %.0f s: its loop is held while it %s\n", now - at, stepNow());
-        return said < 0 ? 0 : said < dest.length ? said : dest.length - 1;
+        return wrote(snprintf(dest.ptr, dest.length,
+            "0\nmycelia has not read the machine for %.0f s: its loop is held while it %s\n", now - at, stepNow()));
     }
 }
 
@@ -187,14 +194,18 @@ bool answers(int fd) {
 }
 
 private extern (C) void* doorMain(void* at) {
+    import core.atomic : atomicLoad;
     import core.stdc.errno : ECONNABORTED, EINTR, errno;
     import core.stdc.string : strerror;
+    import core.sys.posix.poll : poll;
     import core.sys.posix.sys.socket : accept;
     import core.sys.posix.unistd : close, sleep, write;
     import held : awake;
     import puts : puttingNow;
     import said : said;
     auto fd = cast(int) cast(size_t) at;
+    auto from = awake();
+    while (atomicLoad(keptLast) == 0 && awake() - from < FIRST) poll(null, 0, 10);
     int refused;
     while (true) {
         auto c = accept(fd, null, null);
