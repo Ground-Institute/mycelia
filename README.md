@@ -217,6 +217,11 @@ project {
 「[Opus 5.6] After a yes, what `MYCELIA_SKY_WORKS` names is asked how the work goes, with the moment of the」
 「[Opus 5.6] press, and each new line it says is fed until the service ends the activity.」
 
+"it's just feed and ask."
+
+「[Opus 5.6] A second line it says, `<name> <yes or no question>`, is asked there too. What was pressed is handed to」
+「[Opus 5.6] the same program, run with the moment, that name, and `yes`, `no` or `! ` and why there is no answer.」
+
 "Create Obsidian vault note using teranos/chronograph"
 "for this i would allow the RCA agent to write into an Incidents folder in the Obsidian"
 
