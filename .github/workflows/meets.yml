@@ -22,7 +22,8 @@ jobs:
             echo "$3 is $2 at $(cat "got/$3/head")"
           }
           get Ground-Institute/laye built-pull-182 new-laye
-          get Ground-Institute/laye built-main old-laye
+          # 「[Opus 5.6] What q runs.」
+          get Ground-Institute/laye built-lq-stack old-laye
           get Ground-Institute/mycelia built-pull-145 new-mycelia
           get Ground-Institute/mycelia built-main old-mycelia
           for l in new-laye old-laye; do
