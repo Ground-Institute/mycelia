@@ -264,6 +264,11 @@ bool takes() {
     return going_;
 }
 
+// 「[Opus 5.6] The server of NATS it is on. Null while it is on none, or something is wrong with it.」
+string usesNow() {
+    return saidWhy_.length ? null : saidAt_;
+}
+
 // 「[Opus 5.6] What an agent's own program is given of a message (hands.d).」
 string lineOf(ref const Told t) {
     import std.json : JSONValue;

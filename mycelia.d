@@ -1323,6 +1323,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import running : runningFrom;
         runningFrom(home);
     }
+    // "not just the distance from L, but each relative to each other, bi-directional"
+    {
+        import far : farFrom;
+        farFrom();
+    }
     // "Just use NATS"
     {
         import carried : carriedFrom;
@@ -1400,6 +1405,12 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import running : runningPass = pass;
             nowAt("read which sessions run");
             runningPass(now);
+        }
+        {
+            import far : farPass = pass;
+            import machine : machineNow;
+            nowAt("measured how far the other machines are");
+            farPass(now, machineNow().busy);
         }
         {
             import carried : carriedPass = pass;
