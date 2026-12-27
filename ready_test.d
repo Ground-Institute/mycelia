@@ -52,3 +52,26 @@ private enum STOLEN = "steal over the last minute is 56.3%, over max_steal, 5%";
 static assert(says(a(SERVER, true, false), null, null, STOLEN) == Says("i am overloaded", STOLEN));
 static assert(says(tight(true), null, null, STOLEN) == Says("i am overloaded", "work stands still for memory; " ~ STOLEN));
 static assert(says(a(SERVER, true, false), "K does not answer healthy", null, STOLEN) == Says("i am overloaded", STOLEN ~ "; K does not answer healthy"));
+
+// "idle, which is no activity pretty much"
+// "calm,"
+// "I could pick up work,"
+// "I'm almost overloaded,"
+private Machine at(double busy, double cpu, double memory) {
+    Machine m = a(SERVER, true, false);
+    m.busy = busy;
+    m.waitingCpu = cpu;
+    m.waitingMemory = memory;
+    m.tight.ten = memory;
+    return m;
+}
+// 「[Opus 5.5] t, at 2% busy.」
+static assert(says(at(0.02, 0.001, 0)) == Says("idle"));
+// 「[Opus 5.5] k at its median: 23% busy, the CPU waited 4%.」
+static assert(says(at(0.23, 0.037, 0.002)) == Says("calm"));
+static assert(says(at(0.31, 0.053, 0.006)) == Says("I could pick up work"));
+static assert(says(at(0.20, 0.03, 0.012)) == Says("I could pick up work"));
+static assert(says(at(0.40, 0.09, 0.06)) == Says("I'm almost overloaded", "memory waited 6% of the last ten seconds"));
+static assert(says(at(0.78, 0.31, 0.01)) == Says("I'm almost overloaded", "work waited for the CPU 31% of the time"));
+// 「[Opus 5.5] Overloaded, working and not ready are said over it.」
+static assert(says(at(0.78, 0.31, 0.01), null, "mycelia puts K").says == "i am working");

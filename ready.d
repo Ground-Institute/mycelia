@@ -18,6 +18,27 @@ enum WORKING = "i am working";
 enum NOT_READY = "i am not ready for work";
 enum OVERLOADED = "i am overloaded";
 
+// "idle, which is no activity pretty much"
+enum IDLE = "idle";
+// "calm,"
+enum CALM = "calm";
+// "I could pick up work,"
+enum COULD_PICK_UP = "I could pick up work";
+// "I'm almost overloaded,"
+// "and a deploy of QNTX would still get through"
+enum ALMOST_OVERLOADED = "I'm almost overloaded";
+
+// "and where we ideally want to be is at I'm almost overloaded for all machines most of the time"
+// 「[Opus 5.5] The lines, on how much of the time work stood still, as `i am overloaded` is read (machine.d」
+// 「[Opus 5.5] PRESSED): memory over the last ten seconds, the CPU over the last reading. Busy is how much」
+// 「[Opus 5.5] of every core's time was worked.」
+enum IDLE_UNDER = 0.05;      // busy
+enum CALM_UNDER = 0.25;      // busy
+enum MEMORY_PICKS_UP = 0.01; // memory waited
+enum CPU_PICKS_UP = 0.05;    // the CPU waited
+enum MEMORY_ALMOST = 0.05;   // memory waited: half of PRESSED
+enum CPU_ALMOST = 0.25;      // the CPU waited
+
 struct Says {
     string says;
     // 「[Opus 5.5] Why it is not ready, or what it works on. Null where it is ready.」
@@ -46,5 +67,22 @@ Says saysOf(ref const Machine m, string held, string work, string stolen = null)
     if (over.length) return Says(OVERLOADED, over ~ (why.length ? "; " ~ why : ""));
     if (why.length) return Says(NOT_READY, why);
     if (work.length) return Says(WORKING, work);
-    return Says(READY);
+    return howMuch(m);
+}
+
+// 「[Opus 5.5] How much more machine `m` could take. Where the kernel says neither how busy it is nor」
+// 「[Opus 5.5] how much waited, it is ready for work, as it said before it could tell.」
+Says howMuch(ref const Machine m) {
+    import machine : NO_RATE;
+    import std.format : format;
+    auto memory = m.waitingMemory == NO_RATE ? 0 : m.tight.ten;
+    auto cpu = m.waitingCpu == NO_RATE ? 0 : m.waitingCpu;
+    if (memory >= MEMORY_ALMOST)
+        return Says(ALMOST_OVERLOADED, format("memory waited %.0f%% of the last ten seconds", memory * 100));
+    if (cpu >= CPU_ALMOST)
+        return Says(ALMOST_OVERLOADED, format("work waited for the CPU %.0f%% of the time", cpu * 100));
+    if (m.busy == NO_RATE && m.waitingMemory == NO_RATE && m.waitingCpu == NO_RATE) return Says(READY);
+    if (memory >= MEMORY_PICKS_UP || cpu >= CPU_PICKS_UP || m.busy >= CALM_UNDER) return Says(COULD_PICK_UP);
+    if (m.busy >= IDLE_UNDER) return Says(CALM);
+    return Says(IDLE);
 }
