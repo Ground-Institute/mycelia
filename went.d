@@ -21,7 +21,8 @@ enum REST = "rest";
 // 「[Opus 5.6] As many lines as QNTX Usage shows of one machine.」
 enum LINES = 6;
 
-__gshared const(char)* tailscaled = "/run/tailscale/tailscaled.sock";
+version (OSX) __gshared const(char)* tailscaled = "/var/run/tailscaled.socket";
+else __gshared const(char)* tailscaled = "/run/tailscale/tailscaled.sock";
 enum TAILSCALED_SAYS = "http://local-tailscaled.sock/localapi/v0/";
 // 「[Opus 5.6] Seconds between two readings of where Tailscale's relays are.」
 enum RELAYS_EVERY = 3600;
@@ -184,7 +185,7 @@ bool tableOf(const(char)[] answer, out Table t) {
 }
 
 // 「[Opus 5.6] k of k.tail.example.org.: a name the tailnet gives once.」
-private string labelOf(string dnsName) {
+string labelOf(string dnsName) {
     size_t n = 0;
     while (n < dnsName.length && dnsName[n] != '.') {
         auto c = dnsName[n];

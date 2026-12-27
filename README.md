@@ -181,6 +181,12 @@ project {
 「[Opus 5.6] own servers, and the `rest`. The image makes the sets `sent` or `sent6`, and `tailnet`, in the same」
 「[Opus 5.6] table; tailscaled says who is where (`went.d`).」
 
+"in the sense that i can say like, oh yeah, these know each other, or that is a far node"
+
+「[Opus 5.6] Once an hour mycelia has tailscaled measure how far each other machine of the tailnet is, and says it in」
+「[Opus 5.6] etcd under `/machine/far/<machine>`, with how busy the machine was in that hour and whose etcd and NATS it」
+「[Opus 5.6] uses. One key a machine, over what was there (`far.d`).」
+
 "on piece 2, sky or ground knows this about itself right?"
 "Mycelia should just say this about itself, like"
 ""Sky down for N minutes""
