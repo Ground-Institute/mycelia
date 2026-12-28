@@ -20,7 +20,7 @@ import zbuf : ZBufOf;
 // 「[Opus 5.5] mycelia, as the layer that makes and passes Errors.」
 __gshared Origin here = Origin("mycelia", &clock);
 
-// 「[Opus 5.5] A secret mycelia does not hold: the one code ag pairs again on.」
+// 「[Opus 5.6] No finger was put on since this Mac started: the one code ag pairs on.」
 enum NOT_PAIRED = Code("mycelia", "not-paired");
 
 // "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
@@ -116,14 +116,10 @@ char[] kept(ref SacredError e) {
     return j;
 }
 
-// 「[Opus 5.5] A press whose secret is none mycelia holds: 401, by its code.」
-void notPaired(ref Reply reply, const(char)[] path, size_t bytes, size_t held) {
-    import core.stdc.stdio : snprintf;
-    char[128] why = 0;
-    auto n = snprintf(why.ptr, why.length, "its secret (%zu bytes) is none of the %zu paired", bytes, held);
-    if (n < 0) n = 0;
-    if (n >= why.length) n = cast(int) why.length - 1;
-    auto e = ownError(path, "this is no click in ag paired with the person's finger", why[0 .. n], NOT_PAIRED);
+// 「[Opus 5.6] ag asked before the person put a finger on: 401, by its code.」
+void notPaired(ref Reply reply, const(char)[] path) {
+    auto e = ownError(path, "this is no click in ag paired with the person's finger",
+        "no finger was put on since this Mac started", NOT_PAIRED);
     answer(reply, "401", e);
 }
 
