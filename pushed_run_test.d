@@ -15,7 +15,7 @@ import std.process : thisProcessID;
 import std.socket : InternetAddress, SocketOption, SocketOptionLevel, TcpSocket;
 import std.stdio : stderr;
 import std.string : indexOf;
-import pushed : notHeldLately, watchAt;
+import pushed : changedLately, notHeldLately, watchAt;
 
 enum LIST = `{"collected":[{"to":"Mycelia","did":"did:key:z6MkMe","waiting":[]}]}`;
 enum LATER = `{"collected":[]}`;
@@ -84,12 +84,16 @@ int main() {
     auto first = keptAfter(1);
     check(textOf(first) == LIST, "what laye said on its watch is not kept", first);
     check(!notHeldLately(), "a watch that was held is said not to be", first);
+    // "right now it seems like the way collected messages and release work quite well, like realtime."
+    check(changedLately(), "what laye said does not have the row looked at now", first);
+    check(!changedLately(), "the row is looked at twice for one change", first);
 
     auto refused = keptAfter(2);
     check(textOf(refused) != LIST || refused == first, "a refused watch stamped the old list with a new time", refused);
     check(refused.indexOf("502") >= 0, "a refused watch is not said with laye's status", refused);
     check(refused.indexOf("nothing is served yet") >= 0, "a refused watch is not said with laye's words", refused);
 
+    check(!changedLately(), "a refusal is taken for a change", refused);
     check(notHeldLately(), "a refused watch does not have the passes ask at once", refused);
     check(!notHeldLately(), "the passes are told of one refusal twice", refused);
 
@@ -102,6 +106,7 @@ int main() {
 
     auto again = keptAfter(4);
     check(textOf(again) == LATER, "the watch held again is not kept", again);
+    check(changedLately(), "what changed while the watch was shut does not have the row looked at", again);
     // 「[Opus 5.6] The watch's thread has no end, as in mycelia, which has none either: the test leaves with」
     // 「[Opus 5.6] it still in curl, and takes nothing down under it. Ended as a program ends, it crashed」
     // 「[Opus 5.6] after its last check (CI, 2026-12-25 11:20:09 UTC).」
