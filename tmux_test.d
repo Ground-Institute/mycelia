@@ -312,6 +312,14 @@ static assert(rowPath!(null, "tmux")()[0 .. nodeRow.length] == nodeRow);
 enum cleanRow = "/am/statusline?format=tmux&plugin=cleanAPI";
 static assert(rowPath!("cleanAPI", "tmux")()[0 .. cleanRow.length] == cleanRow);
 
+// 「[Opus 5.6] Asked because laye said something changed, the ask is not one C answered just before.」
+enum changedRow = "/am/statusline?format=json&at=1798470000";
+static assert(() {
+    char[160] b = 0;
+    auto n = rowPathInto(null, "json", b[], 1_798_470_000);
+    return b[0 .. n] == changedRow;
+}());
+
 // A focus that is not a plugin's name asks for the node's row, never for it.
 static assert(rowPathInto("a&b", "tmux", new char[160]) == nodeRow.length);
 

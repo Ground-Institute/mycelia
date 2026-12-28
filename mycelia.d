@@ -33,6 +33,31 @@ bool rowDue(long last, long now, long heldUntil) {
     return now >= heldUntil && (last <= 0 || now - last >= ROW_EVERY);
 }
 
+// "right now it seems like the way collected messages and release work quite well, like realtime."
+// 「[Opus 5.6] laye said that what is collected changed: the row is looked at now, and no sooner than this」
+// 「[Opus 5.6] after the last look, as laye's edge lets one sender ask 5 times in 10 seconds. Until it was」
+// 「[Opus 5.6] looked at it stays owed: a pass that was out already may have read the row before the change.」
+enum LOOKED_AGAIN = 3;
+
+bool owedNow(bool owed, long last, long now, long heldUntil) {
+    return owed && now >= heldUntil && now - last >= LOOKED_AGAIN;
+}
+
+private __gshared bool rowOwed;
+private __gshared long rowAskedAt;
+private __gshared const(char)[] rowHome;
+
+private void lookNow() {
+    import core.stdc.time : time;
+    import pushed : changedLately;
+    if (changedLately()) rowOwed = true;
+    auto now = cast(long) time(null);
+    if (rowHome is null || !owedNow(rowOwed, rowAskedAt, now, nodeHeldUntil)) return;
+    if (!passStart(rowHome, now, now)) return;
+    rowAskedAt = now;
+    rowOwed = false;
+}
+
 // "3. Redial backs off, and on a 429 waits as long as C says."
 // 「[Opus 5.5] Until when the node is not asked, as its last 429 said (probe.d heldUntilAfter).」
 private __gshared long nodeHeldUntil;
@@ -152,7 +177,7 @@ private __gshared char[8192] passLine = void;
 private __gshared char[65536] passItems = void;
 private __gshared char[512] passPath = void;
 
-bool passStart(const(char)[] home, long now) {
+bool passStart(const(char)[] home, long now, long changedAt = 0) {
     import tmux : readFocus, rowPathInto;
     if (passing.out_) return false;
     passing = Passing.init;
@@ -165,7 +190,7 @@ bool passStart(const(char)[] home, long now) {
     // 「[Opus 5.5] The row is asked as JSON and drawn here: at laye's name C answers the row as JSON」
     // 「[Opus 5.5] whatever was asked, so a drawn row asked there was C's JSON, `{"items":[]}`, on the」
     // 「[Opus 5.5] bar since 2026-12-17. One ask a pass: the news is read off the same answer.」
-    auto rp = rowPathInto(passing.focus, "json", rowPath[]);
+    auto rp = rowPathInto(passing.focus, "json", rowPath[], changedAt);
     askRow(rowPath[0 .. rp]);
     return true;
 }
@@ -1099,6 +1124,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         nowAt("took in what it had asked for");
         turn();
         if (alsoTurn !is null) alsoTurn();
+        lookNow();
         auto left = until - time(null);
         if (left <= 0) {
             auto pressed = pressMade;
@@ -1106,7 +1132,8 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             return pressed;
         }
         nowAt("waited for a call", left);
-        auto called = waitAsks(fd, cast(int) left * 1000);
+        // 「[Opus 5.6] A row that is owed is looked at as soon as it may be, and not after the whole wait.」
+        auto called = waitAsks(fd, rowOwed ? 1000 : cast(int) left * 1000);
         nowAt("took in what it had asked for");
         turn();
         if (alsoTurn !is null) alsoTurn();
@@ -1277,7 +1304,6 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
     }
     agHome = home;
     long collectedAt = 0;
-    long passAt = 0;
     bool pressed = false;
     // "it needs to move to laye anyways"
     {
@@ -1424,7 +1450,8 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
-        if (named && rowDue(passAt, now, nodeHeldUntil) && passStart(home, now)) passAt = now;
+        if (named) rowHome = home;
+        if (named && rowDue(rowAskedAt, now, nodeHeldUntil) && passStart(home, now)) rowAskedAt = now;
         // 「[Opus 5.6] laye refused the watch: what is collected is asked for now, as after a press.」
         {
             import pushed : notHeldLately;

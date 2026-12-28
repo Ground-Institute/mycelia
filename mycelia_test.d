@@ -279,6 +279,14 @@ static assert(!rowDue(1000, 1000 + ROW_EVERY, 1000 + ROW_EVERY + 1), "held by a 
 static assert(rowDue(1000, 1000 + ROW_EVERY + 1, 1000 + ROW_EVERY + 1), "and is asked once the hold is over");
 static assert(ROW_EVERY == 30);
 
+// "right now it seems like the way collected messages and release work quite well, like realtime."
+// 「[Opus 5.6] What laye said changed is looked at now, not at the next look, and not more often than laye's edge lets.」
+import mycelia : owedNow, LOOKED_AGAIN;
+static assert(owedNow(true, 1000, 1000 + LOOKED_AGAIN, 0) && LOOKED_AGAIN < ROW_EVERY);
+static assert(!owedNow(true, 1000, 1000 + LOOKED_AGAIN - 1, 0), "looked at just now, it stays owed");
+static assert(!owedNow(false, 0, 5000, 0), "nothing changed, and it is looked at");
+static assert(!owedNow(true, 1000, 2000, 2001), "a 429 holds what is owed too");
+
 // "we need to move on to completely using NATS"
 static assert(overNatsAlone("nats", true), "what NATS carries is handed on from NATS alone");
 static assert(!overNatsAlone("nats", false), "a mycelia that takes nothing from NATS hands it on from the row");
