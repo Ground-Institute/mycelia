@@ -13,18 +13,8 @@ module backlog;
 // 「[Fable 5.2] own loop (asks.d), which waits for none of it.」
 //
 // "but does Mycelia also say like, hey, I'm trying this, and i will update the key once the outcome is known ?"
-// 「[Fable 5.2] Taken is said on the key, and the key stays: under the item's line mycelia puts」
-// 「[Fable 5.2] one of its own, "trying <this machine> <when>". It is put only while the key is」
-// 「[Fable 5.2] as mycelia read it, so of several machines one's line gets there, and that one」
-// 「[Fable 5.2] places the item. A key with more than its item's line is another's, or is done,」
-// 「[Fable 5.2] and is left. One that could not be placed is put back as it waited.」
-//
-// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
-// "and/or also evict if it's key value hasn't been changed since like three hours?"
-// 「[Fable 5.2] mycelia takes no key out. What it puts is under a lease of three hours, so」
-// 「[Fable 5.2] etcd deletes the key itself three hours after it last changed. The outcome is」
-// 「[Fable 5.2] whoever knows it's to put (for a job of GitHub's, the node: QNTX」
-// 「[Fable 5.2] server/github_backlog.go), with its own time.」
+// 「[Opus 5.6] The key stays, and says under its item where it is in its life (Line, below). A line」
+// 「[Opus 5.6] is put only while the key is as mycelia read it, so of several machines one takes it.」
 //
 // "names and collections and just smaller things, messages say's status"
 // 「[Fable 5.2] Where etcd authenticates, mycelia asks as the etcd user QNTX_ETCD_USER names,」
@@ -32,10 +22,15 @@ module backlog;
 // 「[Fable 5.2] as the user of its am.toml's [etcd]. That user's role is what lets it reach」
 // 「[Fable 5.2] /backlog/ and nothing else. With no user named it asks as nobody.」
 
+import etcd : Stays, leaseBody;
+import etcd : Stays;
 import http : Http;
 import machine : Machine, Unread;
 
 enum PREFIX = "/backlog/";
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+// 「[Opus 5.6] Seconds that an item put back stays, where it came without an end of its own.」
+enum BACK_STAYS = 3 * 3600;
 // 「[Fable 5.2] The key after every key under the prefix: '/' + 1 is '0'.」
 enum PREFIX_END = "/backlog0";
 
@@ -58,6 +53,18 @@ bool lowWithoutCharger(ref const Machine m) {
     if (m.unread & Unread.battery) return false;
     if (m.battery >= LOW_BATTERY) return false;
     return (m.unread & Unread.charger) || !m.charger;
+}
+
+// "it can wait if the machine is too busy"
+// 「[Opus 5.6] Why this machine carries no work, for the key of an item that waits; null where it does.」
+string whyNot(ref const Machine m) {
+    if (m.at == 0) return "it is not read yet";
+    if (m.unread & Unread.away) return "whether its person is using it was not read";
+    if (m.unread & Unread.connected) return "whether it has a way out was not read";
+    if (!m.connected) return "it is disconnected";
+    if (lowWithoutCharger(m)) return "it is low on battery";
+    if (!m.locked) return "its person is using it";
+    return null;
 }
 
 // 「[Fable 5.2] A kind's name, as ramen names one (its bounds.d, kindNamed): a-z, 0-9 and '-'.」
@@ -92,31 +99,124 @@ bool placeOf(const(char)[] key, out const(char)[] kind, out const(char)[] name) 
 
 // "and/or also evict if it's key value hasn't been changed since like three hours?"
 enum UNCHANGED_SECONDS = 3 * 60 * 60;
-// 「[Fable 5.2] What starts the line a machine puts under an item it places.」
-enum TRYING = "trying ";
+// "evict in like an hour after it's key is set to certain value"
+enum OVER_SECONDS = 60 * 60;
+// 「[Opus 5.6] How often a key ramen still has is put again, so it does not go before its outcome.」
+enum AGAIN_SECONDS = 60 * 60;
 
-// 「[Fable 5.2] What a key's value says: nothing mycelia reads as an item; an item that waits,」
-// 「[Fable 5.2] its one line; or an item with more under it, which a machine tries or is done.」
-enum Says { nothing, waits, more }
+// "So why not use exactly their words for it."
+// 「[Opus 5.6] Kubernetes' words for a pod. A line is `<phase> <machine> <when> <reason>`.」
+enum Phase { none, Pending, Running, Succeeded, Failed }
+private immutable string[5] PHASES = ["", "Pending", "Running", "Succeeded", "Failed"];
+enum UNSCHEDULABLE = "Unschedulable: ";
+enum SCHEDULED = "Scheduled";
 
-Says saysOf(const(char)[] value, out const(char)[] item) {
-    while (value.length > 0 && (value[$ - 1] == '\n' || value[$ - 1] == '\r' || value[$ - 1] == ' ')) value = value[0 .. $ - 1];
-    size_t eol = value.length;
-    foreach (i, c; value) if (c == '\n') { eol = i; break; }
-    if (!itemOf(value[0 .. eol], item)) return Says.nothing;
-    return eol == value.length ? Says.waits : Says.more;
+struct Line {
+    Phase phase;
+    const(char)[] machine;
+    long since;
+    const(char)[] reason;
+    // 「[Opus 5.6] The machine said only why it does not take the item: any may take it still.」
+    bool waits() const {
+        return phase == Phase.Pending && reason.length >= UNSCHEDULABLE.length
+            && reason[0 .. UNSCHEDULABLE.length] == UNSCHEDULABLE;
+    }
+    bool over() const { return phase == Phase.Succeeded || phase == Phase.Failed; }
 }
 
-// 「[Fable 5.2] The value a key holds once this machine tries its item: the item's line, and」
-// 「[Fable 5.2] under it who tries it and since when. 0 when it does not fit.」
-size_t tryingInto(const(char)[] item, const(char)[] machine, long since, char[] dest) {
+private const(char)[] wordOf(ref const(char)[] rest) {
+    size_t n = 0;
+    while (n < rest.length && rest[n] != ' ') n++;
+    auto word = rest[0 .. n];
+    rest = rest[n < rest.length ? n + 1 : n .. $];
+    return word;
+}
+
+// 「[Opus 5.6] ramen says its lines without the machine. Phase.none for a line that is not one.」
+Line lineOf(const(char)[] text, bool ramens = false) {
+    Line l;
+    auto rest = text;
+    auto phase = wordOf(rest);
+    if (!ramens) l.machine = wordOf(rest);
+    auto when = wordOf(rest);
+    if (when.length == 0 || when.length > 18) return Line();
+    foreach (c; when) {
+        if (c < '0' || c > '9') return Line();
+        l.since = l.since * 10 + (c - '0');
+    }
+    if (!ramens && l.machine.length == 0) return Line();
+    l.reason = rest;
+    foreach (i, p; PHASES) if (i > 0 && p == phase) l.phase = cast(Phase) i;
+    return l.phase == Phase.none ? Line() : l;
+}
+
+private const(char)[] firstLine(ref const(char)[] rest) {
+    size_t n = 0;
+    while (n < rest.length && rest[n] != '\n') n++;
+    auto line = rest[0 .. n];
+    rest = rest[n < rest.length ? n + 1 : n .. $];
+    return line;
+}
+
+// 「[Fable 5.2] What a key's value says: nothing mycelia reads as an item; an item that waits;」
+// 「[Fable 5.2] or an item a machine has, or that is over.」
+enum Says { nothing, waits, more }
+
+// 「[Opus 5.6] last is the newest line that is no waiting one, Phase.none where it does not read.」
+Says saysOf(const(char)[] value, out const(char)[] item, out Line last) {
+    auto rest = value;
+    if (!itemOf(firstLine(rest), item)) return Says.nothing;
+    auto says = Says.waits;
+    while (rest.length > 0) {
+        auto text = firstLine(rest);
+        while (text.length > 0 && (text[$ - 1] == '\r' || text[$ - 1] == ' ')) text = text[0 .. $ - 1];
+        if (text.length == 0) continue;
+        auto l = lineOf(text);
+        if (l.waits) continue;
+        says = Says.more;
+        last = l;
+    }
+    return says;
+}
+
+// 「[Opus 5.6] Whether machine said on the key already that it does not take the item, for this reason.」
+bool saidWhy(const(char)[] value, const(char)[] machine, const(char)[] why) {
+    auto rest = value;
+    firstLine(rest);
+    while (rest.length > 0) {
+        auto l = lineOf(firstLine(rest));
+        if (l.waits && l.machine == machine && l.reason[UNSCHEDULABLE.length .. $] == why) return true;
+    }
+    return false;
+}
+
+// 「[Opus 5.6] The value with l under it, in place of what its machine said before of the same phase:」
+// 「[Opus 5.6] a key grows by its phases, not by its tries. 0 when it does not fit: nothing is cut.」
+size_t withLine(const(char)[] value, Line l, const(char)[] head, char[] dest) {
     auto w = Out(dest);
-    w.put(item);
+    auto rest = value;
+    w.put(firstLine(rest));
+    bool waits = l.phase == Phase.Pending && head == UNSCHEDULABLE;
+    while (rest.length > 0) {
+        auto text = firstLine(rest);
+        if (text.length == 0) continue;
+        auto was = lineOf(text);
+        if (was.phase == l.phase && was.machine == l.machine && was.waits == waits) continue;
+        w.put("\n");
+        w.put(text);
+    }
     w.put("\n");
-    w.put(TRYING);
-    w.put(machine);
+    w.put(PHASES[l.phase]);
     w.put(" ");
-    w.putNumber(since);
+    w.put(l.machine);
+    w.put(" ");
+    w.putNumber(l.since);
+    if (head.length + l.reason.length > 0) w.put(" ");
+    w.put(head);
+    foreach (i, c; l.reason) {
+        if (c == '\n') w.put("\\n");
+        else if (c != '\r') w.put(l.reason[i .. i + 1]);
+    }
     return w.full ? 0 : w.o;
 }
 
@@ -211,7 +311,7 @@ size_t leaseEndBodyInto(const(char)[] lease, char[] dest) {
 // 「[Fable 5.2] What /v3/kv/txn is asked: the key is put as value under the lease, only while」
 // 「[Fable 5.2] it is at the revision it was read at. Another that put it since moved it, and」
 // 「[Fable 5.2] then nothing is put.」
-size_t swapBodyInto(const(char)[] keyB64, long at, const(char)[] value, const(char)[] lease, char[] dest) {
+size_t swapBodyInto(const(char)[] keyB64, long at, const(char)[] value, Stays stays, char[] dest) {
     auto w = Out(dest);
     w.put(`{"compare":[{"key":"`);
     w.put(keyB64);
@@ -221,8 +321,7 @@ size_t swapBodyInto(const(char)[] keyB64, long at, const(char)[] value, const(ch
     w.put(keyB64);
     w.put(`","value":"`);
     w.putB64(value);
-    w.put(`","lease":"`);
-    w.put(lease);
+    if (stays.lease.length) { w.put(`","lease":"`); w.put(stays.lease); }
     w.put(`"}}]}`);
     return w.full ? 0 : w.o;
 }
@@ -281,6 +380,10 @@ long numberSaid(const(char)[] answer, const(char)[] key) {
     return v;
 }
 
+// 「[Opus 5.6] The most a key's value holds: the item, a line for each phase, and an error whole.」
+enum VALUE_BYTES = 1 << 14;
+private enum Then { nothing, place }
+
 // 「[Fable 5.2] --- The pickup, in mycelia's loop ---」
 
 private __gshared {
@@ -309,15 +412,31 @@ private __gshared {
     char[400] keyText = void;
     const(char)[] kind, name;
     // 「[Fable 5.2] What the key holds, the item its first line, and the revision it was read at.」
-    char[ITEM_BYTES + 512] valueBuf = void;
+    char[VALUE_BYTES] valueBuf = void;
+    size_t valueLen;
     const(char)[] item;
     long valueAt;
+    // 「[Opus 5.6] What the key is to hold, and what is done once it does.」
+    char[VALUE_BYTES] nextBuf = void;
+    size_t nextLen;
+    Then then;
+    // 「[Opus 5.6] The lease the key was read under, none for a key without an end.」
+    char[24] itemLease_ = 0;
+    size_t itemLeaseLen;
+    char[VALUE_BYTES] ramens = void;
+    char[VALUE_BYTES * 2] request = void;
     // 「[Fable 5.2] The lease this key is put under, as etcd gave its id.」
     char[24] lease_ = 0;
     size_t leaseLen;
     // 「[Fable 5.2] The revision the keys of this pickup were read at, and the one every key was」
     // 「[Fable 5.2] gone through at: keys that changed after it are the next pickup's.」
     long readAt, through;
+    // 「[Opus 5.6] A key of this pickup waits, or this machine has it: the next goes through all again.」
+    bool unsettled;
+    // 「[Opus 5.6] When the keys ramen has were last put again, and whether this pickup does.」
+    long againAt;
+    bool again;
+    string why_;
     // 「[Fable 5.2] This machine's name, and when it was last read to carry work.」
     char[64] machine_ = 0;
     size_t machineLen;
@@ -435,20 +554,21 @@ void placesFrom() {
     passwordFile[0 .. fn] = file[0 .. fn];
     passwordFile[fn] = 0;
     passwordFileLen = fn;
-    said("mycelia: while this machine carries work, %.*s is picked up from etcd at %.*s as %.*s into %.*s, tried as %.*s\n",
+    said("mycelia: while this machine carries work, %.*s is picked up from etcd at %.*s as %.*s into %.*s, on its keys as %.*s\n",
         cast(int) PREFIX.length, PREFIX.ptr, cast(int) hostLen, host_.ptr,
         cast(int)(userLen > 0 ? userLen : 6), userLen > 0 ? user_.ptr : "nobody".ptr, cast(int) dirLen, dir_.ptr,
         cast(int) machineLen, machine_.ptr);
 }
 
-// 「[Fable 5.2] This machine's name as it goes on a key it tries.」
+// 「[Fable 5.2] This machine's name as it goes on a key.」
 const(char)[] machineNamed() { return machine_[0 .. machineLen]; }
 
 // 「[Fable 5.2] Once a pass, with what the machine was just read to have: a pickup is started」
-// 「[Fable 5.2] when this machine carries work and none is out.」
+// 「[Opus 5.6] when none is out. Where the machine carries no work now, its keys say why.」
 void pass(ref const Machine m) {
     carrying = carries(m);
-    if (hostLen == 0 || dirLen == 0 || going || !carrying) return;
+    why_ = whyNot(m);
+    if (hostLen == 0 || dirLen == 0 || going || m.at == 0) return;
     carriedAt = m.at;
     if (userLen > 0 && passLen == 0) {
         going = signIn();
@@ -458,6 +578,8 @@ void pass(ref const Machine m) {
 }
 
 private void readKeys() {
+    unsettled = false;
+    again = carriedAt - againAt >= AGAIN_SECONDS;
     char[256] request = 0;
     auto n = keysBodyInto(through + 1, request[]);
     going = ask("/v3/kv/range", request[0 .. n], &gotKeys);
@@ -521,14 +643,17 @@ private void gotKeys(ref const Http r, void*) {
     next();
 }
 
-// 「[Fable 5.2] The next key of the read is asked for its value; with none left, or a machine」
-// 「[Fable 5.2] that carries work no more, the pickup is over. With none left every key was」
-// 「[Fable 5.2] gone through, and the next pickup asks for what changed since.」
+// 「[Fable 5.2] The next key of the read is asked for its value; with none left, the pickup is」
+// 「[Fable 5.2] over, and the next asks for what changed since, where nothing of this one is open.」
 private void next() {
     import etcd : unbase64Into;
     while (true) {
-        if (!carrying) { going = false; return; }
-        if (keysAt >= keysLen) { through = readAt; going = false; return; }
+        if (keysAt >= keysLen) {
+            if (!unsettled) through = readAt;
+            if (again) againAt = carriedAt;
+            going = false;
+            return;
+        }
         size_t eol = keysAt;
         while (eol < keysLen && keys[eol] != '\n') eol++;
         auto one = keys[keysAt .. eol];
@@ -550,30 +675,145 @@ private void next() {
 
 private void gotValue(ref const Http r, void*) {
     import etcd : valueInto;
+    import json : jsonString;
     if (!answered(r, "an item was not given")) return;
-    auto n = valueInto(answer[0 .. r.len], valueBuf[]);
+    valueLen = valueInto(answer[0 .. r.len], valueBuf[]);
     // 「[Fable 5.2] No value: the key went between the two asks.」
-    if (n == size_t.max) { next(); return; }
-    final switch (saysOf(valueBuf[0 .. n], item)) {
+    if (valueLen == size_t.max) { next(); return; }
+    valueAt = numberSaid(answer[0 .. r.len], "mod_revision");
+    if (valueAt <= 0) { next(); return; }
+    auto held = jsonString(answer[0 .. r.len], "lease");
+    itemLeaseLen = held.length <= itemLease_.length ? held.length : 0;
+    itemLease_[0 .. itemLeaseLen] = held[0 .. itemLeaseLen];
+    Line last;
+    auto me = machineNamed();
+    final switch (saysOf(valueBuf[0 .. valueLen], item, last)) {
         case Says.nothing:
-            sayOnce(left, "a key's first line is no item, and it is left there", keyText[0 .. PREFIX.length + kind.length + 1 + name.length]);
-            next();
-            return;
-        // 「[Fable 5.2] A machine tries it, or it is done.」
-        case Says.more:
+            sayOnce(left, "a key's first line is no item, and it is left there", keyNamed());
             next();
             return;
         case Says.waits:
-            break;
+            unsettled = true;
+            if (carrying) {
+                line(Line(Phase.Pending, me, carriedAt, SCHEDULED), null, Then.place, UNCHANGED_SECONDS);
+                return;
+            }
+            if (saidWhy(valueBuf[0 .. valueLen], me, why_)) { next(); return; }
+            // 「[Opus 5.6] It keeps the end it was given, or none.」
+            line(Line(Phase.Pending, me, carriedAt, why_), UNSCHEDULABLE, Then.nothing, 0);
+            return;
+        case Says.more:
+            if (last.phase == Phase.none || last.over || last.machine != me) { next(); return; }
+            unsettled = true;
+            follows(last);
+            return;
     }
-    valueAt = numberSaid(answer[0 .. r.len], "mod_revision");
-    if (valueAt <= 0) { next(); return; }
-    char[64] request = 0;
-    auto b = leaseBodyInto(UNCHANGED_SECONDS, request[]);
-    if (!ask("/v3/lease/grant", request[0 .. b], &gotLease)) going = false;
 }
 
-// 「[Fable 5.2] With the lease, the key is put as the item and this machine's line under it.」
+private const(char)[] keyNamed() { return keyText[0 .. PREFIX.length + kind.length + 1 + name.length]; }
+
+// "and i will update the key once the outcome is known ?"
+// 「[Opus 5.6] What ramen says of the item goes on its key. What it said before the key's own line is」
+// 「[Opus 5.6] of a time the item was here before.」
+private void follows(ref const Line last) {
+    size_t n;
+    if (ramenSays(n)) {
+        auto l = lineOf(ramens[0 .. n], true);
+        if (l.phase == Phase.none) sayOnce(left, "what ramen says of an item does not read", ramens[0 .. n]);
+        else if (l.since >= last.since && !(l.phase == last.phase && l.since == last.since && sameReason(l.reason, last.reason))) {
+            l.machine = machineNamed();
+            line(l, null, Then.nothing, l.over ? OVER_SECONDS : UNCHANGED_SECONDS);
+            return;
+        }
+    }
+    // 「[Opus 5.6] A ramen that does not say how an act ended, as l's of 2026-12-15, leaves the key its」
+    // 「[Opus 5.6] three hours once the item is gone from its backlog.」
+    if (!again || !stands()) { next(); return; }
+    nextBuf[0 .. valueLen] = valueBuf[0 .. valueLen];
+    nextLen = valueLen;
+    then = Then.nothing;
+    leaseFor(UNCHANGED_SECONDS);
+}
+
+private bool stands() {
+    import core.stdc.stdio : snprintf;
+    import core.sys.posix.unistd : access, F_OK;
+    char[1600] path = 0;
+    snprintf(path.ptr, path.length, "%.*s/%.*s/%.*s", cast(int) dirLen, dir_.ptr, cast(int) kind.length, kind.ptr,
+        cast(int) name.length, name.ptr);
+    return access(path.ptr, F_OK) == 0;
+}
+
+// 「[Opus 5.6] Whether a reason is the one a key holds, where the end of a line is written \\n.」
+private bool sameReason(const(char)[] said, const(char)[] onKey) {
+    size_t k = 0;
+    foreach (c; said) {
+        if (c == '\r') continue;
+        if (c == '\n') {
+            if (k + 2 > onKey.length || onKey[k .. k + 2] != "\\n") return false;
+            k += 2;
+            continue;
+        }
+        if (k >= onKey.length || onKey[k] != c) return false;
+        k++;
+    }
+    return k == onKey.length;
+}
+
+// 「[Opus 5.6] ramen says it in the file phase/<kind>/<name> beside its backlog, as `<phase> <when>」
+// 「[Opus 5.6] <reason>`. False where it said nothing yet.」
+private bool ramenSays(out size_t n) {
+    import core.stdc.errno : errno, ENOENT;
+    import core.stdc.stdio : fclose, fopen, fread, snprintf;
+    import core.stdc.string : strerror, strlen;
+    char[1600] path = 0;
+    size_t up = dirLen;
+    while (up > 0 && dir_[up - 1] == '/') up--;
+    while (up > 0 && dir_[up - 1] != '/') up--;
+    snprintf(path.ptr, path.length, "%.*sphase/%.*s/%.*s", cast(int) up, dir_.ptr, cast(int) kind.length, kind.ptr,
+        cast(int) name.length, name.ptr);
+    auto f = fopen(path.ptr, "rb");
+    if (f is null) {
+        if (errno != ENOENT) {
+            auto e = strerror(errno);
+            sayOnce(left, "what ramen says of an item was not read", e[0 .. strlen(e)]);
+        }
+        return false;
+    }
+    n = fread(ramens.ptr, 1, ramens.length, f);
+    fclose(f);
+    if (n == ramens.length) {
+        sayOnce(left, "ramen says more of an item than mycelia holds, and it is not put on its key", keyNamed());
+        return false;
+    }
+    while (n > 0 && (ramens[n - 1] == '\n' || ramens[n - 1] == '\r' || ramens[n - 1] == ' ')) n--;
+    return n > 0;
+}
+
+// 「[Opus 5.6] The key is put with l: for so many seconds, or with none said, with the end it has.」
+private void line(Line l, const(char)[] head, Then after, long seconds) {
+    nextLen = withLine(valueBuf[0 .. valueLen], l, head, nextBuf[]);
+    if (nextLen == 0) {
+        sayOnce(left, "a key would hold more than mycelia holds, and is left as it is", keyNamed());
+        next();
+        return;
+    }
+    then = after;
+    if (seconds > 0) { leaseFor(seconds); return; }
+    leaseLen = 0;
+    swap(nextBuf[0 .. nextLen], valueAt, asItWas(), &gotPut);
+}
+
+private Stays asItWas() {
+    return itemLeaseLen > 0 ? Stays.underLease(itemLease_[0 .. itemLeaseLen]) : Stays.untilTakenOut;
+}
+
+private void leaseFor(long seconds) {
+    char[64] body_ = 0;
+    auto b = leaseBodyInto(seconds, body_[]);
+    if (!ask("/v3/lease/grant", body_[0 .. b], &gotLease)) going = false;
+}
+
 private void gotLease(ref const Http r, void*) {
     import json : jsonString;
     if (!answered(r, "a lease was not given")) return;
@@ -585,25 +825,24 @@ private void gotLease(ref const Http r, void*) {
     }
     lease_[0 .. id.length] = id[];
     leaseLen = id.length;
-    char[ITEM_BYTES + 128] trying = 0;
-    auto t = tryingInto(item, machine_[0 .. machineLen], carriedAt, trying[]);
-    char[ITEM_BYTES * 2 + 1600] request = 0;
-    auto b = swapBodyInto(key64[0 .. key64Len], valueAt, trying[0 .. t], lease_[0 .. leaseLen], request[]);
-    if (t == 0 || !ask("/v3/kv/txn", request[0 .. b], &gotTried)) going = false;
+    swap(nextBuf[0 .. nextLen], valueAt, Stays.underLease(lease_[0 .. leaseLen]), &gotPut);
 }
 
-private void gotTried(ref const Http r, void*) {
+private bool swap(const(char)[] value, long at, Stays stays, void function(ref const Http, void*) done) {
+    auto b = swapBodyInto(key64[0 .. key64Len], at, value, stays, request[]);
+    if (b > 0 && ask("/v3/kv/txn", request[0 .. b], done)) return true;
+    going = false;
+    return false;
+}
+
+private void gotPut(ref const Http r, void*) {
     import said : said;
-    if (!answered(r, "an item was not said to be tried")) return;
+    if (!answered(r, "a key was not put")) return;
     // 「[Fable 5.2] Another's line got there first: it is that one's to place. The lease this」
     // 「[Fable 5.2] machine's line would have been under holds nothing, and is ended.」
-    if (!swapped(answer[0 .. r.len])) {
-        char[64] request = 0;
-        auto b = leaseEndBodyInto(lease_[0 .. leaseLen], request[]);
-        if (!ask("/v3/lease/revoke", request[0 .. b], &gotEnded)) going = false;
-        return;
-    }
-    auto triedAt = numberSaid(answer[0 .. r.len], "revision");
+    if (!swapped(answer[0 .. r.len])) { endLease(); return; }
+    if (then != Then.place) { next(); return; }
+    auto putAt = numberSaid(answer[0 .. r.len], "revision");
     const(char)[] why;
     final switch (place(why)) {
         case Placed.placed:
@@ -617,16 +856,24 @@ private void gotTried(ref const Http r, void*) {
         case Placed.failed:
             said("mycelia: %.*s/%.*s could not be placed in ramen's backlog, and is put back: %.*s\n",
                 cast(int) kind.length, kind.ptr, cast(int) name.length, name.ptr, cast(int) why.length, why.ptr);
-            // 「[Fable 5.2] Back to its item's line alone, while the key is still as this machine put it.」
-            char[ITEM_BYTES * 2 + 1600] request = 0;
-            auto b = swapBodyInto(key64[0 .. key64Len], triedAt, item, lease_[0 .. leaseLen], request[]);
-            if (!ask("/v3/kv/txn", request[0 .. b], &gotBack)) {
+            // 「[Opus 5.6] Back to an item that waits, and why: with the end it had, and with three hours」
+            // 「[Opus 5.6] where it had none.」
+            nextLen = withLine(valueBuf[0 .. valueLen], Line(Phase.Pending, machineNamed(), carriedAt, why), UNSCHEDULABLE, nextBuf[]);
+            auto stays = itemLeaseLen > 0 ? asItWas() : Stays.underLease(lease_[0 .. leaseLen]);
+            if (nextLen == 0 || !swap(nextBuf[0 .. nextLen], putAt, stays, &gotBack)) {
                 lost("etcd was not asked");
                 going = false;
             }
             return;
     }
     next();
+}
+
+private void endLease() {
+    if (leaseLen == 0) { next(); return; }
+    char[64] body_ = 0;
+    auto b = leaseEndBodyInto(lease_[0 .. leaseLen], body_[]);
+    if (!ask("/v3/lease/revoke", body_[0 .. b], &gotEnded)) going = false;
 }
 
 private void gotEnded(ref const Http r, void*) {
@@ -636,19 +883,21 @@ private void gotEnded(ref const Http r, void*) {
 
 private void gotBack(ref const Http r, void*) {
     if (r.code != 0 || r.status != 200) {
-        lost("etcd did not take it");
+        lost(r.code != 0 ? r.why() : answer[0 .. r.len]);
         going = false;
         return;
     }
-    // 「[Fable 5.2] Put back, and the pickup is over: the next key would fail to be placed as well.」
-    going = false;
+    if (!swapped(answer[0 .. r.len])) lost("the key changed meanwhile");
+    // 「[Opus 5.6] Put back with the end it had, the lease of this try holds nothing.」
+    if (itemLeaseLen > 0) { endLease(); return; }
+    next();
 }
 
-// 「[Fable 5.2] Said to be tried by this machine, not placed, and not put back: said whole, so」
+// 「[Fable 5.2] Said to be this machine's, not placed, and not put back: said whole, so」
 // 「[Fable 5.2] it is not left unseen. Its key goes when its three hours are over.」
 private void lost(const(char)[] why) {
     import said : said;
-    said("mycelia: %.*s/%.*s says this machine tries it and was not placed (%.*s): %.*s\n", cast(int) kind.length, kind.ptr,
+    said("mycelia: %.*s/%.*s says this machine has it and was not placed (%.*s): %.*s\n", cast(int) kind.length, kind.ptr,
         cast(int) name.length, name.ptr, cast(int) why.length, why.ptr, cast(int) item.length, item.ptr);
 }
 

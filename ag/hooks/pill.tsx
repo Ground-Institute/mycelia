@@ -18,7 +18,7 @@ import { surfaceLines } from './surface'
 
 // What a press asks of the node: the act, on whom, and what it carries.
 // `collection` is the one acted on: without it the node acts on every one it holds for `to`.
-export type Press = { act: string; to: string; collection?: string; id?: string; until?: string; says?: string }
+export type Press = { act: string; to: string; collection?: string; id?: string; until?: string; says?: string; into?: string }
 
 // What the pills are given: what to draw, and what a press does.
 export type Given = {
@@ -43,6 +43,16 @@ export type Given = {
   // 「[Opus 5.5] [merge], [cancel], or open: the pull request on GitHub.」
   pull: (what: 'ready' | 'merge' | 'force' | 'cancel', p: Pull) => unknown
   open: (p: Pull) => unknown
+  // 「[Opus 5.5] What sky is behind with, as its pill says it; empty for nothing (sky.ts).」
+  sky: string
+}
+
+// 「[Opus 5.5] Whether a press on an approval is not answered yet.」
+export const underWay = (d: { said: Decided['said'] }) => d.said === 'approving' || d.said === 'denying'
+// 「[Opus 5.5] A moment as this clock reads it: HH:MM.」
+export function hourOf(at: number): string {
+  const d = new Date(at)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 // How long an armed press waits for its second (elements ARMED_FOR_MS).
@@ -226,10 +236,15 @@ export function pills(given: Given): Drawn {
   // 「[Opus 5.5] search still listed a pull request merged from here.」
   const answered = given.decided
   const waiting = given.lines.filter(l => l.way === 'approve' && !answered.some(d => d.line.id === l.id))
-  const approvals = [...waiting.map(line => ({ line, said: undefined as Decided['said'] | undefined })), ...answered.map(d => ({ line: d.line, said: d.said }))]
-  for (const { line, said } of approvals.sort((a, b) => arrived(b.line) - arrived(a.line))) {
+  const approvals = [...waiting.map(line => ({ line, said: undefined as Decided['said'] | undefined, at: 0 })), ...answered.map(d => ({ line: d.line, said: d.said, at: d.at }))]
+  for (const { line, said, at } of approvals.sort((a, b) => arrived(b.line) - arrived(a.line))) {
     if (said) {
-      rows.push([{ text: said.padEnd(16), dim: true }, gap(2), { text: line.says, dim: true, rest: true }])
+      // 「[Opus 5.5] Under way, how long it has been; answered, when. laye answers a reach approved」
+      // 「[Opus 5.5] only once the node has it written, so approved says that it is.」
+      const going = underWay({ said })
+      const text = `${said} ${going ? `${Math.max(0, Math.round((now - at) / 1000))}s` : hourOf(at)}`
+      const worn: Partial<Piece> = going ? { bold: true } : { dim: true }
+      rows.push([{ text: text.padEnd(16), ...worn }, gap(2), { text: line.says, ...worn, rest: true }])
       continue
     }
     rows.push([
@@ -277,7 +292,7 @@ export function pills(given: Given): Drawn {
       ? [...over(3, 0), ...over(2, 1440), ...over(0, 60), ...over(1, 5)]
       : [...over(0, 60), ...over(1, 5)]
     const editing = view.editing === p.key
-    const nowPress: Now = twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key }))
+    const nowPress: Now = twice(`now:${p.key}`, '[now]', '[NOW]', YES, () => act({ act: 'release', to: p.to, collection: p.key, into: p.lines[0]?.into }))
     const presses: Piece[] = [
       gap(9),
       // "why do the highting ui hint for the pil but not for the edit"
@@ -331,7 +346,12 @@ export function pills(given: Given): Drawn {
           gap(2),
           // "the arrow you can also click on, one to see thebutton change into XXXX and again to cancel"
           twice(`arrow:${line.id}`, p.way === 'in' ? '<-- ' : '--> ', 'XXXX', NO, () => act({ act: 'cancel', to: p.to, collection: p.key, id: line.id }), false),
-          { text: line.who, bold: true },
+          // "so i can release each one, one by one, depending on how i feel about it"
+          // 「[Fable 5.2] What comes in is released by itself on who said it: pressed once it is green,」
+          // 「[Fable 5.2] pressed again it goes. Nothing moves for it.」
+          p.way === 'in' && !editing
+            ? { bold: true, ...twice(`one:${line.id}`, line.who, line.who, YES, () => act({ act: 'release', to: p.to, collection: p.key, id: line.id, into: line.into })) }
+            : { text: line.who, bold: true },
           { text: ': ' },
           // 「[Fable 5.2] On one line, cut at the band's edge; edited, they are in the field.」
           // "i cant click it"
@@ -422,18 +442,24 @@ export function pills(given: Given): Drawn {
   const pillRow = (list: PillOf[]): Pick<Band, 'row' | 'held'> => {
     if (list.length === 0) return { row: null, held: [] }
     const row = list.flatMap(pill => {
+      if (!pill.holds) return [{ text: pill.title, ...pill.worn }, gap()]
       const open = view.open === pill.key
       // "and [mycelia] if everything is merged, should not look bright"
       // 「[Opus 5.5] A quiet pill is dim, and open, dim and inverse rather than bold.」
       return [once(`pill:${pill.key}`, pill.title, () => set(open ? {} : { open: pill.key }), pill.quiet ? { dim: true, inverse: open } : { bold: open, inverse: open }), gap()]
     })
-    return { row: row as PillRow, held: list.find(pill => pill.key === view.open)?.holds() ?? [] }
+    return { row: row as PillRow, held: list.find(pill => pill.key === view.open)?.holds?.() ?? [] }
   }
   const band: Band = {
     above,
     ...pillRow([
       ...all.map(c => ({ key: c.key, title: titleOf(c, now), holds: () => heldRows(collectionHeld(c)) })),
       ...repos.map(r => ({ key: `repo:${r.repo}`, title: `[${r.repo.slice(r.repo.indexOf('/') + 1)}]`, holds: () => repoHeld(r), quiet: r.pulls.every(({ pull }) => pull.landed) })),
+      // "12-08.01:08<-[Window to Vision] [SBVH] [SKY]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+      // "on the right side, so rightmost"
+      // "in RED"
+      // 「[Opus 5.5] The engine's own 'red' is drawn pinkish (seen in a terminal, 2026-12-20).」
+      ...(given.sky ? [{ key: 'sky', title: given.sky, worn: { color: '#ff0000', bold: true } }] : []),
     ]),
   }
 
@@ -443,7 +469,8 @@ export function pills(given: Given): Drawn {
 }
 
 // 「[Fable 5.2] A pill: its key, what it says at rest, and the drawing of what it holds.」
-type PillOf = { key: string; title: string; holds: () => Piece[][]; quiet?: boolean }
+// 「[Opus 5.5] One that holds nothing is worn as it says, and is no press.」
+type PillOf = { key: string; title: string; holds?: () => Piece[][]; quiet?: boolean; worn?: Partial<Piece> }
 
 // 「[Fable 5.2] A time moved by months, RFC3339 in and out, the day of the month kept.」
 function monthed(at: string, months: number): string {

@@ -41,8 +41,14 @@ private enum {
     CURLOPT_NOPROGRESS     = 43,
     CURLOPT_XFERINFODATA   = 10_057,
     CURLOPT_XFERINFOFUNCTION = 20_219,
+    CURLOPT_FOLLOWLOCATION = 52,
+    CURLOPT_MAXREDIRS      = 68,
     CURLINFO_RESPONSE_CODE = 0x200000 + 2,
     CURLINFO_RETRY_AFTER   = 0x600000 + 57,
+    CURLOPT_FILETIME       = 69,
+    CURLOPT_PREREQFUNCTION = 20_312,
+    CURLOPT_PREREQDATA     = 10_313,
+    CURLINFO_FILETIME_T    = 0x600000 + 14,
     CURL_ERROR_SIZE        = 256,
 }
 
@@ -102,6 +108,9 @@ struct Http {
     // 「[Opus 5.5] The seconds the answer's Retry-After said to wait, as libcurl reads it; 0 when it」
     // 「[Opus 5.5] said none.」
     long retryAfter;
+    // 「[Opus 5.5] When the far end says the file was last changed, in seconds since 1970; -1 where」
+    // 「[Opus 5.5] it said nothing. Asked of getToFile only.」
+    long filetime = -1;
     size_t len;   // body bytes in the caller's buffer
     // The body was larger than the buffer it was read into. Not a failure of
     // the far end and not a failure to reach it, so it is neither of those.
@@ -338,11 +347,24 @@ private extern (C) size_t intoFile(char* ptr, size_t size, size_t nmemb, void* u
     return fwrite(ptr, 1, size * nmemb, cast(FILE*) user);
 }
 
+// "so we kind of have an idea where 100mb are going for example."
+// 「[Opus 5.6] Told the address of the far end of a download, and of each one it is sent on to, with the url」
+// 「[Opus 5.6] it was asked by (went.d). It is called in the thread that downloads.」
+__gshared void function(const(char)[] url, const(char)[] address) reached;
+
+private extern (C) int atAddress(void* url, const(char)* far, const(char)*, int, int) {
+    import core.stdc.string : strlen;
+    if (reached !is null && far !is null) reached(*cast(const(char)[]*) url, far[0 .. strlen(far)]);
+    return 0;
+}
+
 // GET a url, the body written to the file at path. A status that is not 200
 // leaves whatever the far end said in the file; the caller reads the status first.
+// 「[Fable 5.2] `follows`: a far end that sends the caller on is followed, five times at most.」
+// 「[Fable 5.2] GitHub answers for a release's file with where it is kept.」
 Http httpGetToFile(const(char)[] url, const(char)[] token, const(char)* path, int timeoutSec,
-                   const(char)[] protocols = WEB) {
-    return getToFile(url, token, false, path, timeoutSec, protocols);
+                   const(char)[] protocols = WEB, bool follows = false) {
+    return getToFile(url, token, false, path, timeoutSec, protocols, follows);
 }
 
 // The same, to a node.
@@ -352,7 +374,7 @@ Http httpGetToFile(const(char)[] url, ToNode node, const(char)* path, int timeou
 }
 
 private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const(char)* path, int timeoutSec,
-                       const(char)[] protocols) {
+                       const(char)[] protocols, bool follows = false) {
     import core.stdc.stdio : fopen, fclose;
     Http r;
     auto f = fopen(path, "wb");
@@ -386,19 +408,33 @@ private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const
 
     char[CURL_ERROR_SIZE] errBuf = 0;
     curl_easy_setopt(h, CURLOPT_URL, urlZ.ptr());
+    // 「[Fable 5.2] The machine's CA bundle, as every other request names it (dress): without it a」
+    // 「[Fable 5.2] build was fetched from GitHub on no machine laid out as NixOS (the proof」
+    // 「[Fable 5.2] release/fetched, 2026-12-12: "error setting certificate file: /etc/ssl/cert.pem").」
+    if (auto ca = caInfo()) curl_easy_setopt(h, CURLOPT_CAINFO, ca);
     curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, protoZ.ptr());
     curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(h, CURLOPT_TIMEOUT, cast(long) timeoutSec);
     curl_easy_setopt(h, CURLOPT_ERRORBUFFER, &errBuf[0]);
     curl_easy_setopt(h, CURLOPT_USERAGENT, "ground\0".ptr);
     curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &intoFile);
+    if (follows) {
+        curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(h, CURLOPT_MAXREDIRS, 5L);
+    }
     curl_easy_setopt(h, CURLOPT_WRITEDATA, f);
+    curl_easy_setopt(h, CURLOPT_FILETIME, 1L);
+    curl_easy_setopt(h, CURLOPT_PREREQFUNCTION, &atAddress);
+    curl_easy_setopt(h, CURLOPT_PREREQDATA, cast(void*) &url);
     if (headers !is null) curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
 
     r.code = curl_easy_perform(h);
     long status = 0;
     curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
     r.status = cast(int) status;
+    long filetime = -1;
+    curl_easy_getinfo(h, CURLINFO_FILETIME_T, &filetime);
+    r.filetime = filetime;
     if (r.code != 0) {
         size_t n = 0;
         while (n < errBuf.length && errBuf[n] != 0) n++;
@@ -416,7 +452,7 @@ Http httpPost(const(char)[] url, const(char)[] body_, const(char)[] token,
 // The same, to a node.
 Http httpPost(const(char)[] url, const(char)[] body_, ToNode node,
               int timeoutSec = 10, const(char)[] contentType = "application/json") {
-    return perform(url, body_, true, null, true, contentType, null, timeoutSec, WEB, Abort.init, node.key);
+    return perform(url, body_, true, null, true, contentType, null, timeoutSec, WEB, Abort.init, node.key, node.audience);
 }
 
 // The same, keeping the reply in dest. For a caller that owes somebody the
@@ -431,7 +467,7 @@ Http httpPostInto(const(char)[] url, const(char)[] body_, const(char)[] token, c
 // The same, to a node.
 Http httpPostInto(const(char)[] url, const(char)[] body_, ToNode node, char[] dest,
                   int timeoutSec = 10, const(char)[] contentType = "application/json", Abort abort = Abort.init) {
-    return perform(url, body_, true, null, true, contentType, dest, timeoutSec, WEB, abort, node.key);
+    return perform(url, body_, true, null, true, contentType, dest, timeoutSec, WEB, abort, node.key, node.audience);
 }
 
 // The HTTP status, or 0 when there was none. For a caller that reads only the

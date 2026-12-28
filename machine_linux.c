@@ -9,14 +9,19 @@
 
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <net/if.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+extern char **environ;
 
 // 「[Fable 5.2] The same fields in the same order as machine.d's MachineRead, each 64 bits.」
 struct machine_read {
@@ -36,10 +41,12 @@ struct machine_read {
     unsigned long long waited_memory_all;
     unsigned long long waited_disk;
     unsigned long long waited_disk_all;
+    unsigned long long mem_available;
+    unsigned long long cpu_stolen;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096, NO_AVAILABLE = 8192, NO_STEAL = 16384 };
 
 // 「[Fable 5.2] A file of the kernel's, whole, zero-terminated. Its length; -1 when it did not」
 // 「[Fable 5.2] open, did not read, or is longer than `into`: a part of it is no reading.」
@@ -186,7 +193,10 @@ static int interfaces(unsigned long long *in, unsigned long long *out) {
 // 「[Opus 5.5] whose numbers are user, nice, system, idle, iowait, irq, softirq and steal, then」
 // 「[Opus 5.5] guest and guest_nice, which the kernel already counts in user and nice. Idle and」
 // 「[Opus 5.5] iowait are not working; the other six are.」
-static int cpu(unsigned long long *busy, unsigned long long *idle) {
+// "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+// 「[Opus 5.5] Steal is the ticks the hypervisor gave the machine's cores to no one of the」
+// 「[Opus 5.5] machine: on q on 2026-12-14 at 11:13, out of its CPU credits, 56.3% of them.」
+static int cpu(unsigned long long *busy, unsigned long long *idle, unsigned long long *stolen) {
     static char text[65536];
     if (whole("/proc/stat", text, sizeof text) < 0 || strncmp(text, "cpu ", 4) != 0) return -1;
     char *at = text + 4;
@@ -199,6 +209,7 @@ static int cpu(unsigned long long *busy, unsigned long long *idle) {
     }
     *busy = n[0] + n[1] + n[2] + n[5] + n[6] + n[7];
     *idle = n[3] + n[4];
+    *stolen = n[7];
     return 0;
 }
 
@@ -241,14 +252,18 @@ int machine_read(struct machine_read *into) {
     else unread |= NO_LOAD;
 
     static char text[32768];
-    unsigned long long free_kib = 0, swap_kib = 0, swap_free_kib = 0;
+    unsigned long long free_kib = 0, available_kib = 0, swap_kib = 0, swap_free_kib = 0;
     if (whole("/proc/meminfo", text, sizeof text) >= 0) {
         if (named(text, "MemFree:", &free_kib) == 0) into->mem_free = free_kib * 1024;
         else unread |= NO_MEMORY;
+        // 「[Opus 5.5] What the kernel can give without swapping: free, and the cache it can take back.」
+        // 「[Opus 5.5] On q on 2026-12-13 04:30, MemFree said 105 MB and MemAvailable 521 MB.」
+        if (named(text, "MemAvailable:", &available_kib) == 0) into->mem_available = available_kib * 1024;
+        else unread |= NO_AVAILABLE;
         if (named(text, "SwapTotal:", &swap_kib) == 0 && named(text, "SwapFree:", &swap_free_kib) == 0 && swap_kib >= swap_free_kib)
             into->swap_used = (swap_kib - swap_free_kib) * 1024;
         else unread |= NO_SWAP;
-    } else unread |= NO_MEMORY | NO_SWAP;
+    } else unread |= NO_MEMORY | NO_SWAP | NO_AVAILABLE;
 
     // 「[Fable 5.2] Pages swapped out since boot. They are read with the memory on the Mac, so」
     // 「[Fable 5.2] without them the memory is said unread here too.」
@@ -260,7 +275,7 @@ int machine_read(struct machine_read *into) {
 
     if (disks(&into->disk_read, &into->disk_written) != 0) unread |= NO_DISK_RATE;
     if (interfaces(&into->net_in, &into->net_out) != 0) unread |= NO_NET;
-    if (cpu(&into->cpu_busy, &into->cpu_idle) != 0) unread |= NO_CPU;
+    if (cpu(&into->cpu_busy, &into->cpu_idle, &into->cpu_stolen) != 0) unread |= NO_CPU | NO_STEAL;
 
     // 「[Fable 5.2] Every task waiting for a core at once is no task running, which the kernel」
     // 「[Fable 5.2] counts for a group of tasks and not for the machine: that line is not kept.」
@@ -291,12 +306,57 @@ double machine_seconds(void) {
 }
 
 // "Why wouldn't we be able to use L ? When I am not using it myself."
-// 「[Opus 5.5] Whether the person is at the machine is the Mac's to say here: Linux's kernel」
-// 「[Opus 5.5] keeps no idle time of a person and no lock of their screen, so it is said unread.」
+// "That is a limitation that is blocking for K, R, Q, T"
+// 「[Fable 5.2] Whether the person's screen is locked, as logind says it of this user's display」
+// 「[Fable 5.2] session: its LockedHint, which what locks the screen sets (k's k-idle-lock). logind」
+// 「[Fable 5.2] says it over D-Bus alone, so busctl is started for it, once a reading, and waited」
+// 「[Fable 5.2] for 2 seconds at most. On k on 2026-12-12 it answered "b false" in 0.17 s, the」
+// 「[Fable 5.2] screen unlocked. Linux keeps no seconds since a person's last input: idle is -1,」
+// 「[Fable 5.2] not said. 0, or -1 when logind did not say: no busctl, no logind, or no display」
+// 「[Fable 5.2] session of this user, as on a machine with no screen.」
 int machine_away(long long *idle_seconds, int *locked) {
-    (void) idle_seconds;
-    (void) locked;
-    return -1;
+    *idle_seconds = -1;
+    int said[2];
+    if (pipe(said) != 0) return -1;
+    posix_spawn_file_actions_t to;
+    if (posix_spawn_file_actions_init(&to) != 0) {
+        close(said[0]);
+        close(said[1]);
+        return -1;
+    }
+    posix_spawn_file_actions_adddup2(&to, said[1], 1);
+    posix_spawn_file_actions_addopen(&to, 2, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addclose(&to, said[0]);
+    posix_spawn_file_actions_addclose(&to, said[1]);
+    char *const asked[] = {
+        "busctl", "--timeout=2", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+        "org.freedesktop.login1.Session", "LockedHint", NULL,
+    };
+    pid_t child;
+    int started = posix_spawnp(&child, "busctl", &to, NULL, asked, environ);
+    posix_spawn_file_actions_destroy(&to);
+    close(said[1]);
+    if (started != 0) {
+        close(said[0]);
+        return -1;
+    }
+    char text[64];
+    size_t held = 0;
+    for (;;) {
+        ssize_t n = read(said[0], text + held, sizeof text - 1 - held);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        held += (size_t) n;
+        if (held == sizeof text - 1) break;
+    }
+    close(said[0]);
+    text[held] = 0;
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    if (strncmp(text, "b true", 6) == 0) *locked = 1;
+    else if (strncmp(text, "b false", 7) == 0) *locked = 0;
+    else return -1;
+    return 0;
 }
 
 // "well, it depends, if there's no network connectivity it would not be usefull"
@@ -384,13 +444,53 @@ int machine_power(int *charger, int *battery) {
 // 「[Opus 5.5] no VmRSS holds no memory of its own (a kernel thread) and is not said; one that」
 // 「[Opus 5.5] went between the listing and its reading is not said. The same struct as」
 // 「[Opus 5.5] machine.d's Process.」
+// 「[Opus 5.5] Its cpu is the microseconds it and its threads worked since it started, user」
+// 「[Opus 5.5] and system (utime and stime of /proc/<pid>/stat), and started is when it」
+// 「[Opus 5.5] started, in ticks since boot (starttime): a pid used again starts later.」
+// 「[Opus 5.5] NO_PROCESS_CPU where that file did not read.」
 struct machine_process {
     long long pid;
     unsigned long long resident;
     unsigned long long swapped;
     char unit[96];
     char name[128];
+    unsigned long long cpu;
+    unsigned long long started;
 };
+
+#define NO_PROCESS_CPU (~0ULL)
+
+// 「[Opus 5.5] The cpu and start of /proc/<pid>/stat. Its second field is the name in」
+// 「[Opus 5.5] parentheses, which can hold spaces and parentheses itself, so the fields are」
+// 「[Opus 5.5] counted from the last ')': state is the 3rd, utime the 14th, stime the 15th,」
+// 「[Opus 5.5] starttime the 22nd.」
+static int process_cpu(long long pid, unsigned long long *usec, unsigned long long *started) {
+    static char text[4096];
+    char path[64];
+    snprintf(path, sizeof path, "/proc/%lld/stat", pid);
+    if (whole(path, text, sizeof text) < 0) return -1;
+    char *at = strrchr(text, ')');
+    if (at == NULL) return -1;
+    at++;
+    unsigned long long field[23] = { 0 };
+    for (int i = 3; i <= 22; i++) {
+        while (*at == ' ') at++;
+        if (i == 3) {
+            if (*at == 0) return -1;
+            at++;
+            continue;
+        }
+        char *end;
+        field[i] = strtoull(at, &end, 10);
+        if (end == at) return -1;
+        at = end;
+    }
+    long hz = sysconf(_SC_CLK_TCK);
+    if (hz <= 0) return -1;
+    *usec = (field[14] + field[15]) * (1000000ULL / (unsigned long long) hz);
+    *started = field[22];
+    return 0;
+}
 
 int machine_processes(struct machine_process *into, int room, int *count) {
     *count = 0;
@@ -435,10 +535,22 @@ int machine_processes(struct machine_process *into, int room, int *count) {
             for (long i = 0; i < n; i++) p->name[i] = text[i] == 0 ? ' ' : text[i];
             while (n > 0 && p->name[n - 1] == ' ') p->name[--n] = 0;
         }
+        if (process_cpu(pid, &p->cpu, &p->started) != 0) p->cpu = NO_PROCESS_CPU;
         (*count)++;
     }
     closedir(proc);
     return 0;
+}
+
+// 「[Opus 5.5] The microseconds every process of a unit worked since the unit's cgroup began,」
+// 「[Opus 5.5] the ones that ended included: usage_usec of /sys/fs/cgroup/<unit>/cpu.stat,」
+// 「[Opus 5.5] which cgroup v2 keeps with or without its cpu controller. On q the agents'」
+// 「[Opus 5.5] sessions all run in qntx-herdr-core.service's. 0, or -1 when it did not read.」
+int machine_unit_cpu(const char *unit, unsigned long long *usec) {
+    char path[160], text[1024];
+    if (snprintf(path, sizeof path, "/sys/fs/cgroup/%s/cpu.stat", unit) >= (int) sizeof path) return -1;
+    if (whole(path, text, sizeof text) < 0) return -1;
+    return named(text, "usage_usec ", usec);
 }
 
 // "a simple signal could be that the screen is unlocked"

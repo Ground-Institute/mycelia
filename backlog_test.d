@@ -3,8 +3,10 @@ module backlog_test;
 // 「[Fable 5.2] CTFE tests — failure shows as a compile error.」
 
 // "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog, and it cares about resource utilisation"
-import backlog : carries, placeOf, itemOf, kindNamed, itemNamed, keysBodyInto, keyBodyInto, leaseBodyInto, leaseEndBodyInto,
-    swapBodyInto, swapped, numberSaid, Says, saysOf, tryingInto, machineNameInto, UNCHANGED_SECONDS;
+import etcd : Stays;
+import backlog : carries, whyNot, placeOf, itemOf, kindNamed, itemNamed, keysBodyInto, keyBodyInto, leaseBodyInto, leaseEndBodyInto,
+    swapBodyInto, swapped, numberSaid, Line, lineOf, Phase, Says, saysOf, saidWhy, withLine, machineNameInto, OVER_SECONDS,
+    SCHEDULED, UNCHANGED_SECONDS, UNSCHEDULABLE;
 import machine : Machine, Unread;
 
 // "Why wouldn't we be able to use L ? When I am not using it myself."
@@ -19,6 +21,8 @@ bool carriesWith(long at, uint unread, bool locked, bool connected, bool charger
     m.connected = connected;
     m.charger = charger;
     m.battery = battery;
+    // 「[Opus 5.6] It carries work, or it says why not.」
+    assert(carries(m) == (whyNot(m) is null));
     return carries(m);
 }
 
@@ -29,6 +33,10 @@ static assert(!carriesWith(0, 0, true, true), "not read yet");
 static assert(!carriesWith(1_800_000_000, Unread.away, true, true), "what was not read is no yes");
 static assert(!carriesWith(1_800_000_000, Unread.connected, true, true));
 static assert(carriesWith(1_800_000_000, Unread.load | Unread.diskFree, true, true), "the parts it does not ask may be unread");
+// "That is a limitation that is blocking for K, R, Q, T"
+// 「[Fable 5.2] Linux says the lock and no seconds since the last input: it carries work by its lock.」
+static assert(carriesWith(1_800_000_000, Unread.idle | Unread.pressure, true, true), "a Linux machine, locked");
+static assert(!carriesWith(1_800_000_000, Unread.idle | Unread.pressure, false, true), "a Linux machine, its person at it");
 
 // "for example Mycelia wont put more into ramen's backlog if we have less than 19% battery and no charger"
 import backlog : LOW_BATTERY;
@@ -71,33 +79,50 @@ static assert(itemIn("") is null && itemIn("\n") is null);
 static assert(itemIn("one\ntwo") is null, "more than a line");
 
 // "but does Mycelia also say like, hey, I'm trying this, and i will update the key once the outcome is known ?"
-// 「[Fable 5.2] A key's value says an item waits while it is that item's one line. With a」
-// 「[Fable 5.2] line under it, a machine tries it or it is done, and it is another's.」
+// "So why not use exactly their words for it."
+// 「[Opus 5.6] An item waits while its key says nothing under it, or only why a machine does not take it.」
 string saidBy(string value) {
     const(char)[] item;
-    final switch (saysOf(value, item)) {
+    Line last;
+    final switch (saysOf(value, item, last)) {
         case Says.nothing: return "nothing";
         case Says.waits: return ("waits " ~ item).idup;
-        case Says.more: return ("more " ~ item).idup;
+        case Says.more: return ("more " ~ item ~ " by " ~ last.machine).idup;
     }
 }
 
 static assert(saidBy("{\"html_url\":\"x\"}") == "waits {\"html_url\":\"x\"}");
 static assert(saidBy("item\n") == "waits item");
-static assert(saidBy("item\ntrying k 1800000000") == "more item");
-static assert(saidBy("item\ntrying k 1800000000\ndone success\n") == "more item");
-static assert(saidBy("") == "nothing" && saidBy("\n") == "nothing" && saidBy("\ntrying k 1") == "nothing");
+static assert(saidBy("item\nPending k 1800000000 Unschedulable: its person is using it") == "waits item");
+static assert(saidBy("item\nPending k 1800000000 Scheduled") == "more item by k");
+static assert(saidBy("item\nPending l 1800000000 Unschedulable: it is disconnected\nRunning k 1800000009 act-1\n") == "more item by k");
+static assert(saidBy("item\nRunning k 1800000000 act-1\nPending l 1800000001 Unschedulable: x") == "more item by k", "what another says after takes it from nobody");
+static assert(saidBy("item\ntrying k 1800000000") == "more item by ", "a line that is not one of these is left alone");
+static assert(saidBy("") == "nothing" && saidBy("\n") == "nothing" && saidBy("\nRunning k 1 x") == "nothing");
 
-// 「[Fable 5.2] What this machine puts: the item's line, and under it who tries it since when.」
-string trying(string item, string machine, long since) {
+static assert(lineOf("Succeeded 1800000000 3 new", true) == Line(Phase.Succeeded, null, 1_800_000_000, "3 new"), "as ramen says it");
+static assert(lineOf("succeeded k 1800000000").phase == Phase.none && lineOf("Running k").phase == Phase.none && lineOf("Running k x1").phase == Phase.none);
+static assert(lineOf("Succeeded k 1").over && lineOf("Failed k 1").over && !lineOf("Running k 1").over);
+
+static assert(saidWhy("item\nPending k 1 Unschedulable: it is disconnected", "k", "it is disconnected"));
+static assert(!saidWhy("item\nPending k 1 Unschedulable: it is disconnected", "k", "its person is using it"));
+static assert(!saidWhy("item\nPending k 1 Unschedulable: it is disconnected", "l", "it is disconnected"));
+
+string with_(string value, Line l, string head = null) {
     char[256] buf = '.';
-    auto n = tryingInto(item, machine, since, buf[]);
+    auto n = withLine(value, l, head, buf[]);
     return buf[0 .. n].idup;
 }
 
-static assert(trying("item", "k", 1_800_000_000) == "item\ntrying k 1800000000");
-static assert(saidBy(trying("item", "k", 1_800_000_000)) == "more item", "what one machine put is left by the next");
-static assert(tryingInto("item", "k", 1, new char[8]) == 0, "what does not fit is not cut");
+static assert(with_("item\n", Line(Phase.Pending, "k", 5, SCHEDULED)) == "item\nPending k 5 Scheduled");
+static assert(with_("item\nPending k 1 Unschedulable: a", Line(Phase.Pending, "k", 5, "b"), UNSCHEDULABLE) == "item\nPending k 5 Unschedulable: b");
+static assert(with_("item\nPending k 1 Unschedulable: a", Line(Phase.Pending, "k", 5, SCHEDULED)) == "item\nPending k 1 Unschedulable: a\nPending k 5 Scheduled",
+    "why it waited stays under it");
+static assert(with_("item\nPending l 1 Unschedulable: a", Line(Phase.Pending, "k", 5, "a"), UNSCHEDULABLE) == "item\nPending l 1 Unschedulable: a\nPending k 5 Unschedulable: a",
+    "each machine says its own");
+static assert(with_("item\nRunning k 1 act-1", Line(Phase.Running, "k", 5, "CrashLoopBackOff: one\ntwo")) == "item\nRunning k 5 CrashLoopBackOff: one\\ntwo",
+    "an error of more lines is one line, and whole");
+static assert(withLine("item", Line(Phase.Running, "k", 1, "act-1"), null, new char[8]) == 0, "what does not fit is not cut");
 
 // 「[Fable 5.2] A machine is named on a key by its host name, up to the first dot.」
 string machineNamedBy(string host) {
@@ -113,6 +138,8 @@ static assert(machineNamedBy("") == "" && machineNamedBy(".local") == "");
 
 // "and/or also evict if it's key value hasn't been changed since like three hours?"
 static assert(UNCHANGED_SECONDS == 10_800);
+// "evict in like an hour after it's key is set to certain value"
+static assert(OVER_SECONDS == 3600);
 
 // 「[Fable 5.2] What etcd's JSON gateway is asked, every key and value base64.」
 string body_(alias into, Args...)(Args args) {
@@ -126,9 +153,12 @@ static assert(body_!keyBodyInto("L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==") == `{"key":"
 static assert(keyBodyInto("L2JhY2tsb2cv", new char[8]) == 0, "what does not fit is not cut");
 static assert(body_!leaseBodyInto(cast(long) UNCHANGED_SECONDS) == `{"TTL":"10800"}`);
 static assert(body_!leaseEndBodyInto("7587869113133473034") == `{"ID":"7587869113133473034"}`);
-static assert(body_!swapBodyInto("L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==", 7L, "abc", "7587869113133473034")
+static assert(body_!swapBodyInto("L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==", 7L, "abc", Stays.underLease("7587869113133473034"))
     == `{"compare":[{"key":"L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==","target":"MOD","result":"EQUAL","mod_revision":"7"}],`
     ~ `"success":[{"request_put":{"key":"L2JhY2tsb2cvbGlua2VkaW4vc2J2aA==","value":"YWJj","lease":"7587869113133473034"}}]}`);
+
+static assert(body_!swapBodyInto("L2I=", 7L, "abc", Stays.untilTakenOut)
+    == `{"compare":[{"key":"L2I=","target":"MOD","result":"EQUAL","mod_revision":"7"}],"success":[{"request_put":{"key":"L2I=","value":"YWJj"}}]}`);
 
 // 「[Fable 5.2] etcd says a txn put it, and nothing of it when the key had moved.」
 static assert(swapped(`{"header":{"cluster_id":"1","member_id":"2","revision":"8","raft_term":"2"},"succeeded":true,"responses":[{"response_put":{"header":{"revision":"8"}}}]}`));

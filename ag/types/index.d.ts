@@ -13,6 +13,9 @@ export type Line = {
   who: string
   says: string
   id: string
+  // "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+  // 「[Fable 5.2] This session's DID, where it waits for one this session came from: released, it is this one's.」
+  into?: string
   // 「[Opus 5.5] The A2UI messages said beside it, as laye keeps them: drawn under it open.」
   a2ui?: unknown[]
 }
@@ -33,11 +36,16 @@ export type View = { open?: string; armed?: { id: string; at: number }; moving?:
 
 // What `ground collected json` last said for this session: the lines it
 // holds, or, when it is no answer of the node's, what went wrong (ok false).
-export type Said = { ok: boolean; text: string; lines: Line[] }
+// 「[Opus 5.5] over: the person's session is over, as mycelia said it (refused.d SESSION_OVER).」
+// 「[Opus 5.6] missing: what did not answer of what laye asked, a line each, where what did is in lines.」
+export type Said = { ok: boolean; text: string; lines: Line[]; over?: boolean; missing?: string[] }
 
 // A session that branched from this one, as `ground forks json` says it: its
 // id, and the name it holds, empty for none.
 export type Fork = { session: string; name: string; title: string; holds: boolean; running?: boolean }
+
+// 「[Opus 5.5] How many days of transcripts the node was not sent, as `ground behind` says it, or why ground did not say (hooks/sky.ts).」
+export type Behind = { days: number; why?: string }
 
 // This session's own name, and the sessions that branched from it.
 export type Forks = { name: string; here: boolean; forks: Fork[] }
@@ -70,7 +78,11 @@ export type Pull = {
 
 // "you would think it would be more usefull if that approval also lingered, for like 30min"
 // 「[Opus 5.5] An approval pressed here, what it was answered with, and when.」
-export type Decided = { line: Line; said: 'approved' | 'denied'; at: number }
+// 「[Opus 5.5] approving and denying while the node has not answered the press, at being when it was made.」
+export type Decided = { line: Line; said: 'approving' | 'denying' | 'approved' | 'denied'; at: number }
+
+// 「[Opus 5.5] Why the pull requests were last not listed, and when; null once they are.」
+export type Unlisted = { why: string; at: number }
 
 // "it needs to show the provenance lines of said session."
 // 「[Opus 5.5] This session's line as Provenance's scene says it, a turn a symbol, or why it is not.」
@@ -80,6 +92,6 @@ export type Lined = { rows: LineRow[]; why?: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    ag: { said: Said | null; refused: string | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null }
+    ag: { said: Said | null; refused: string | null; unread: string | null; unlisted: Unlisted | null; sent: string[] | null; forks: Forks | null; view: View | null; pulls: Pull[] | null; mine: string[] | null; landed: Array<{ pull: Pull; at: number }> | null; decided: Decided[] | null; lined: Lined | null; behind: Behind | null }
   }
 }

@@ -50,6 +50,12 @@ export const DRAWINGS = {
   'a repository beside a collection, in the one row': `
 15:40<-[Shiitake] [laye]
 `,
+  'sky behind by nine days: the last pill of the one row': `
+15:40<-[Shiitake] [laye] [SKY]]]]]]]]]
+`,
+  'sky behind by two days, and nothing else': `
+[SKY]]
+`,
   'a repository open, under the one row': `
   [merge] [cancel]  [██] #48 A wake in the person's night rolls over to their 08:00
   [MERGE] [cancel]  [▒█] #47 What is done to a Live Activity is told to Provenance
@@ -105,7 +111,10 @@ export const DRAWINGS = {
 `,
   'an approval approved here stands on, saying so, on the line it had': `
 [approve] [deny]  admit the key of ramen
-approved          REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
+approved 15:00    REACH is 'lines:scene' of TOKEN on kapteyn, for ramen
+`,
+  'an approval pressed here, not answered yet, says for how long': `
+approving 12s     admit the key of ramen
 `,
 } as const
 
@@ -156,6 +165,12 @@ export const WORN = {
 `,
   'a repository beside a collection, in the one row': `
 
+`,
+  'sky behind by nine days: the last pill of the one row': `
+"[SKY]]]]]]]]]" #ff0000 - bold
+`,
+  'sky behind by two days, and nothing else': `
+"[SKY]]" #ff0000 - bold
 `,
   'a repository open, under the one row': `
 "█" green -
@@ -224,7 +239,11 @@ export const WORN = {
 `,
   'an approval approved here stands on, saying so, on the line it had': `
 "admit the key of ramen" - - bold
-"approved        " - - dim
+"approved 15:00  " - - dim
 "REACH is 'lines:scene' of TOKEN on kapteyn, for ramen" - - dim
+`,
+  'an approval pressed here, not answered yet, says for how long': `
+"approving 12s   " - - bold
+"admit the key of ramen" - - bold
 `,
 } as const

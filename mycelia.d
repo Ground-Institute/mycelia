@@ -161,7 +161,11 @@ bool passStart(const(char)[] home, long now) {
     passing.home = home;
     passing.focus = readFocus(home);
     __gshared char[160] rowPath = void;
-    auto rp = rowPathInto(passing.focus, "tmux", rowPath[]);
+    // "but C was modified for a reaoson, the callers were being bad"
+    // 「[Opus 5.5] The row is asked as JSON and drawn here: at laye's name C answers the row as JSON」
+    // 「[Opus 5.5] whatever was asked, so a drawn row asked there was C's JSON, `{"items":[]}`, on the」
+    // 「[Opus 5.5] bar since 2026-12-17. One ask a pass: the news is read off the same answer.」
+    auto rp = rowPathInto(passing.focus, "json", rowPath[]);
     askRow(rowPath[0 .. rp]);
     return true;
 }
@@ -177,7 +181,7 @@ private void rowAnswered(Answer answer) {
     import probe : fetchThen;
     import qntx : State, standing;
     import statusline : lastAnswer, keepAnswer, QUIET;
-    import tmux : clearFocus, oneLineInto, statusInto, stateInto, sinceInto;
+    import tmux : clearFocus, drawnInto, isJson, oneLineInto, statusInto, stateInto, sinceInto;
 
     heard(answer);
     auto home = passing.home;
@@ -187,7 +191,7 @@ private void rowAnswered(Answer answer) {
     if (passing.focus !is null && answer.status == 404) {
         clearFocus(home);
         passing.focus = null;
-        askRow("/am/statusline?format=tmux");
+        askRow("/am/statusline?format=json");
         return;
     }
 
@@ -196,14 +200,15 @@ private void rowAnswered(Answer answer) {
     if (answer.state == State.ok) {
         // What is kept stands in for the node's row through a short silence,
         // so a plugin's row is not what gets kept.
-        if (passing.focus is null) keepAnswer(home, now, answer.body_);
-        passing.n = oneLineInto(answer.body_, dest);
+        passing.n = isJson(answer.body_) ? drawnInto(answer.body_, dest) : oneLineInto(answer.body_, dest);
+        if (passing.focus is null) keepAnswer(home, now, dest[0 .. passing.n]);
         // The node answered, so it can be asked what it left for this token,
         // and each deploy is drawn on its plugin's name.
         //
         // 「[Fable 5.2] Asked for as the row's own token. The node files news under the person」
         // 「[Fable 5.2] a token speaks for, so what the ground token's push earned is found by」
         // 「[Fable 5.2] this one; the ground token itself cannot read the row.」
+        if (passing.focus is null) return newsAnswered(answer);
         Answer notAsked;
         if (!fetchThen(home, "/am/statusline?format=json", &newsAnswered, notAsked)) newsAnswered(notAsked);
         return;
@@ -263,6 +268,8 @@ private void newsAnswered(Answer answer) {
 private __gshared JSONValue[] rowItems;
 private __gshared size_t rowAt;
 private __gshared size_t rowAsked;
+// 「[Fable 5.2] The items that stay on the row, each with the session here it was said to.」
+private __gshared string[string] stays;
 
 // 「[Fable 5.2] What an object says under a key, when that is text; else nothing.」
 private const(char)[] textOf(ref JSONValue v, string key) {
@@ -270,6 +277,14 @@ private const(char)[] textOf(ref JSONValue v, string key) {
     if (auto said = key in v.objectNoRef)
         if (said.type == JSONType.string) return said.str;
     return null;
+}
+
+// "we need to move on to completely using NATS"
+// 「[Fable 5.2] laye says on the row of an item that NATS carries it (`over`). Where this mycelia takes」
+// 「[Fable 5.2] from NATS, that item is handed on from NATS alone: the row draws it and asks for none of」
+// 「[Fable 5.2] it. Handed on from both, whichever came first won, and laye heard of it from the row only.」
+bool overNatsAlone(const(char)[] over, bool takes) {
+    return takes && over == "nats";
 }
 
 // 「[Fable 5.2] The next item ground's store does not hold is asked for whole; with none」
@@ -285,9 +300,14 @@ private void nextItem() {
         auto index = rowAt++;
         auto id = textOf(rowItems[index], "id");
         if (id.length == 0) continue;
+        import carried : takes;
+        if (overNatsAlone(textOf(rowItems[index], "over"), takes())) continue;
+        // 「[Fable 5.2] Said to a session here that does not run: not asked for whole again until it does.」
+        import camefrom : runs;
+        if (auto session = id in stays) if (!runs(home, *session)) continue;
         const(char)[] unread;
         if (newsSeen(home, id, unread)) {
-            if (unread.length > 0) lose(unread);
+            if (unread.length > 0) lose(unread.idup);
             continue;
         }
 
@@ -379,10 +399,22 @@ private void leaveItem(const(char)[] whole) {
     auto to = textOf(said, "to");
     __gshared char[128] keeper = void;
     if (session.length == 0 && to.length > 0) {
+        import camefrom : runs, sessionOf;
         import named : sessionKeeping;
-        auto kept = sessionKeeping(home, to, keeper[]);
+        // 「[Fable 5.2] By its key first: a fork has one, and may have no name.」
+        auto kept = sessionOf(home, textOf(said, "did"), keeper[]);
+        if (kept == 0) kept = sessionKeeping(home, to, keeper[]);
         if (kept == 0) return;
         session = keeper[0 .. kept];
+        // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
+        // 「[Fable 5.2] In ground's store it would be handed over as the session starts, with nobody」
+        // 「[Fable 5.2] asked. It stays on the row while the session does not run, and laye has it」
+        // 「[Fable 5.2] wait again.」
+        if (!runs(home, session)) {
+            stays[id.idup] = session.idup;
+            return;
+        }
+        stays.remove(id.idup);
     }
 
     // 「[Fable 5.2] What sky speaks: the conclusion, where, and the run to open.」
@@ -409,7 +441,8 @@ private void leaveItem(const(char)[] whole) {
     }
 
     // 「[Fable 5.2] A null slice is empty: no session names the project, no repo is none.」
-    if (!leaveNews(home, id, session, repo, detail[0 .. d])) lose("ground's store did not take a message");
+    const(char)[] why;
+    if (!leaveNews(home, id, session, repo, detail[0 .. d], why)) lose(why.idup);
 }
 
 private void passKept() {
@@ -571,13 +604,22 @@ Kept readKept(const(char)[] home) {
 // "nothing about ground or mycelia or laye or QNTX demands it to be custom compiled for their standard users"
 // 「[Opus 5.5] version says which release this binary is, so a standard user, and the release」
 // 「[Opus 5.5] job proving its own asset, see it start.」
-enum Verb { ask, connect, serves, released, unknown }
+enum Verb { ask, connect, serves, released, runs, behind, activity, carry, incident, pull, room, sealKey, seal, unknown }
 
 Verb verbOf(const(char)[] verb) {
     if (verb.length == 0) return Verb.ask;
     if (verb == "connect") return Verb.connect;
     if (verb == "serves") return Verb.serves;
     if (verb == "version") return Verb.released;
+    if (verb == "runs") return Verb.runs;
+    if (verb == "behind") return Verb.behind;
+    if (verb == "activity") return Verb.activity;
+    if (verb == "carry") return Verb.carry;
+    if (verb == "incident") return Verb.incident;
+    if (verb == "pull") return Verb.pull;
+    if (verb == "room") return Verb.room;
+    if (verb == "seal-key") return Verb.sealKey;
+    if (verb == "seal") return Verb.seal;
     return Verb.unknown;
 }
 
@@ -669,6 +711,19 @@ enum MACHINE_PATH = "machine";
 // 「[Opus 5.5] The largest processes, as the socket answers `processes` (machine.d processesSaidInto).」
 enum PROCESSES_PATH = "processes";
 
+// "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+// 「[Opus 5.5] What worked most, units and processes, as the socket answers `cpu` (machine.d workedSaidInto).」
+enum CPU_PATH = "cpu";
+
+// "what does it mean for anything to run on this machine"
+// "while i say Mycelia owns it"
+// 「[Fable 5.2] What runs on this machine as mycelia put it, as the socket answers `runs` (puts.d runsOf).」
+enum RUNS_PATH = "runs";
+
+// "and Agents cannot go around Mycelia's production workload, unless they do it via it."
+// 「[Fable 5.2] A pull request asked of mycelia to run, by its number on the line after; or main (puts.d pullNow).」
+enum PULL_PATH = "pull";
+
 struct Press {
     const(char)[] path;
     const(char)[] body_;
@@ -681,7 +736,7 @@ Press pressOf(const(char)[] asked) {
 }
 
 bool pressAllowed(const(char)[] path) {
-    foreach (sigil; ["release", "hold", "later", "cancel", "edit"]) {
+    foreach (sigil; ["release", "into", "hold", "later", "cancel", "edit"]) {
         enum prefix = "/api/collected/";
         if (path.length == prefix.length + sigil.length && path[0 .. prefix.length] == prefix
             && path[prefix.length .. $] == sigil) return true;
@@ -811,6 +866,19 @@ private int listenAt(const(char)[] home) {
     if (path[o - 1] != '/') path[o++] = '/';
     foreach (c; SOCKET) path[o++] = c;
     path[o] = 0;
+    // 「[Fable 5.2] Every folder on the way, as keepAt makes them: on a home with no」
+    // 「[Fable 5.2] ~/.local/state/ug the socket was bound nowhere, and nothing said so (the」
+    // 「[Fable 5.2] release proof, 2026-12-12: "no mycelia runs for this user on this machine",」
+    // 「[Fable 5.2] of one that ran).」
+    {
+        import core.sys.posix.sys.stat : mkdir;
+        foreach (i; 1 .. o) {
+            if (path[i] != '/') continue;
+            path[i] = 0;
+            mkdir(&path[0], 493); // 0755
+            path[i] = '/';
+        }
+    }
     unlink(&path[0]);
     // How many askers wait while mycelia is asking the node: it answers them
     // between its passes, and with room for 4 the fifth was refused. Every
@@ -963,8 +1031,8 @@ bool aSession(const(char)[] id) {
     return true;
 }
 
-// The whole answer to ag: "200", the session's DID, and the kept file, a
-// line each; or "0" and why not.
+// 「[Fable 5.2] The whole answer to ag: "200", the session's DID, the sessions it came from」
+// 「[Fable 5.2] before the kept file's stamp, and the kept file, a line each; or "0" and why not.」
 private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] dest) {
     import core.sys.posix.fcntl : open, O_RDONLY;
     import core.sys.posix.unistd : read, close;
@@ -996,6 +1064,11 @@ private size_t agCollectedInto(const(char)[] home, const(char)[] body_, char[] d
     put("200\n");
     put(did.slice());
     put("\n");
+    // 「[Fable 5.2] Before the stamp of what is kept, on its line: the sessions this one came from.」
+    import camefrom : cameFromInto;
+    ZBuf before;
+    cameFromInto(before, home, session);
+    put(before.slice());
     if (cp == 0) return o;
     auto fd = open(kept.ptr, O_RDONLY);
     if (fd < 0) return o;
@@ -1014,6 +1087,7 @@ __gshared const(char)[] agHome;
 // press was made in the person's session.
 private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pairs pairs) {
     import asks : waitAsks, turn;
+    import held : nowAt;
     import core.sys.posix.sys.socket : accept;
     import core.sys.posix.unistd : read, write, close;
     import core.stdc.time : time;
@@ -1022,6 +1096,7 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         // 「[Fable 5.2] What mycelia has out at the node moves here, between the presses: an ask」
         // 「[Fable 5.2] that ended is handed to what asked it, and the wait is for either.」
         // 「[Fable 5.2] This is the one place mycelia waits.」
+        nowAt("took in what it had asked for");
         turn();
         if (alsoTurn !is null) alsoTurn();
         auto left = until - time(null);
@@ -1030,10 +1105,13 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             pressMade = false;
             return pressed;
         }
+        nowAt("waited for a call", left);
         auto called = waitAsks(fd, cast(int) left * 1000);
+        nowAt("took in what it had asked for");
         turn();
         if (alsoTurn !is null) alsoTurn();
         if (!called) continue;
+        nowAt("answered a call at its socket");
         auto c = accept(fd, null, null);
         if (c < 0) continue;
         import core.sys.posix.sys.socket : setsockopt, SOL_SOCKET, SO_RCVTIMEO, SO_SNDTIMEO;
@@ -1145,6 +1223,16 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
             import machine : processesNowInto;
             __gshared char[4096] processesSaid = void;
             reply.put(processesSaid[0 .. processesNowInto(processesSaid[])]);
+        } else if (press.path == CPU_PATH) {
+            import machine : workedNowInto;
+            __gshared char[8192] workedSaid = void;
+            reply.put(workedSaid[0 .. workedNowInto(workedSaid[])]);
+        } else if (press.path == RUNS_PATH) {
+            import puts : runsNow;
+            reply.put(runsNow());
+        } else if (press.path == PULL_PATH) {
+            import puts : pullNow;
+            reply.put(pullNow(press.body_));
         } else {
             // "BUT AG WOULD KNOW, RIGHT ?"
             reply.put("0\na press is a click in ag, and this was asked of mycelia's socket by something else");
@@ -1165,28 +1253,86 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         unbroken();
     }
     auto fd = listenAt(home);
+    if (fd < 0) {
+        import core.stdc.errno : errno;
+        import core.stdc.string : strerror;
+        import said : said;
+        said("mycelia: its socket (~/%.*s) could not be opened: %s; nothing asked of it is answered\n",
+            cast(int) SOCKET.length, SOCKET.ptr, strerror(errno));
+    }
+    {
+        import core.sys.posix.unistd : getuid;
+        import said : said;
+        import says : answers, doorOf, openAt;
+        auto path = doorOf(home, getuid());
+        string why;
+        auto door = openAt(path, why);
+        if (door >= 0 && !answers(door)) {
+            door = -1;
+            why = "no thread was made for it";
+        }
+        if (door < 0) said("mycelia: what this machine says is said to no caller: %.*s could not be opened: %.*s\n",
+            cast(int) path.length, path.ptr, cast(int) why.length, why.ptr);
+        else said("mycelia: what this machine says is said to whoever calls at %.*s\n", cast(int) path.length, path.ptr);
+    }
     agHome = home;
     long collectedAt = 0;
     long passAt = 0;
     bool pressed = false;
     // "it needs to move to laye anyways"
+    {
+        import puts : buryTheDead;
+        import said : said;
+        if (auto dead = buryTheDead()) said("mycelia: buried %d dead children of the mycelia this was before\n", dead);
+    }
     // Where a laye is named, what is collected is asked of it, in the
     // person's session, and neither the node nor the node's etcd is.
     bool atLaye = laye() !is null && collects !is null;
     // "our gap is kv"
     // Where an etcd is named, what is collected is watched there (etcd.d),
     // and a thread of its own keeps it; the passes ask the node for it no more.
+    // "regardless of policy, we are being terribly inefficient"
+    // 「[Opus 5.6] Neither is asked before a session ran here or ag pressed: ag and ground read what is」
+    // 「[Opus 5.6] collected in one. A machine names an etcd for more than this (deploys.d, running.d), and」
+    // 「[Opus 5.6] two that nobody reads on asked for it every five seconds. At laye it is asked as before.」
     bool watched = false;
-    {
-        import etcd : etcdAt = endpoint, watchFrom;
-        auto at = etcdAt();
-        __gshared char[512] collectedPath = void;
-        auto cp = collectedPathInto(home, collectedPath[]);
-        if (!atLaye && at !is null && cp > 0) watched = watchFrom(at, collectedPath[0 .. cp]);
+    bool readHere = atLaye;
+    if (!readHere) {
+        import camefrom : anyRuns;
+        import etcd : forget;
+        __gshared char[512] old = void;
+        if (!anyRuns(home)) forget(old[0 .. collectedPathInto(home, old[])]);
     }
     {
         import backlog : placesFrom;
         placesFrom();
+    }
+    // "dq {node} {project} {PR}"
+    // 「[Opus 5.5] A deploy asked of this machine in the cluster's etcd (deploys.d).」
+    {
+        import deploys : deploysFrom;
+        deploysFrom();
+    }
+    // "set our own limiter, and see where things would fail first."
+    {
+        import sent : sentFrom;
+        sentFrom(home);
+    }
+    // "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
+    {
+        import running : runningFrom;
+        runningFrom(home);
+    }
+    // "Just use NATS"
+    {
+        import carried : carriedFrom;
+        carriedFrom(home);
+    }
+    // "while i say Mycelia owns it"
+    // 「[Fable 5.2] What runs here as mycelia is mycelia's to put (puts.d): asked in a thread of its own.」
+    {
+        import puts : putsFrom;
+        putsFrom();
     }
     // "Tell Weft that it needs to make Mycelia agnostic, it should not contain default config like this, or contain knowledge of our machines"
     // 「[Opus 5.5] No node named, nothing is asked: said once, and ag is still answered what is kept.」
@@ -1196,13 +1342,40 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import said : said;
         said("%.*s\n", cast(int) NO_NODE.length, NO_NODE.ptr);
     }
+    import held : nowAt;
     while (true) {
         auto now = cast(long) time(null);
+        nowAt("started again as the build it had put");
+        // 「[Fable 5.2] A build of mycelia that was put: this process starts again as it.」
+        {
+            import puts : againNow, putAgain;
+            if (putAgain()) againNow();
+        }
         // "Sure we keep that beat"
         // 「[Fable 5.2] The machine is read once a pass, and what it has is held (machine.d).」
         {
-            import machine : beat;
+            import machine : beat, stealLately;
+            import puts : stealSaid;
+            nowAt("read the machine");
             beat(home, now);
+            stealSaid(stealLately());
+        }
+        {
+            import says : keep;
+            nowAt("kept what the machine says");
+            keep();
+        }
+        // "right, but. then you would say, why not make Mycelia mem pressure aware"
+        // 「[Opus 5.5] Where work stands still for memory, nothing is put, and what the machine names stands」
+        // 「[Opus 5.5] still (stills.d).」
+        {
+            import machine : machineNow;
+            import puts : memorySaid;
+            import stills : stillsPass = pass;
+            auto tight = machineNow().tight.overloaded;
+            nowAt("had systemd still or go on what the machine names");
+            memorySaid(tight);
+            stillsPass(tight, now);
         }
         // "Mycelia would be picking up eligible backlog items from etcd and putting it into ramen's backlog"
         // 「[Fable 5.2] Asked of what was just read: whether this machine carries work now (backlog.d).」
@@ -1210,22 +1383,66 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import backlog : pass;
             import machine : machineNow;
             auto has = machineNow();
+            nowAt("looked at the backlog");
             pass(has);
+        }
+        {
+            import deploys : deploysPass = pass;
+            nowAt("asked for deploys");
+            deploysPass(now);
+        }
+        {
+            import sent : sentPass = pass;
+            nowAt("held the machine to what it may send");
+            sentPass(now);
+        }
+        {
+            import running : runningPass = pass;
+            nowAt("read which sessions run");
+            runningPass(now);
+        }
+        {
+            import carried : carriedPass = pass;
+            nowAt("looked at what NATS carries");
+            carriedPass();
+        }
+        // "so Mycelia is the trigger"
+        // 「[Fable 5.2] How far behind sky is, asked of ground once a minute and kept (sky.d).」
+        {
+            import sky : skyPass = pass;
+            nowAt("asked how far behind sky is");
+            skyPass(home, now);
         }
         // "but only one user is allowed to be truly active at a time"
         // 「[Opus 5.5] Who holds the machine, read once a pass (inuse.d).」
         {
             import inuse : inUsePass = pass;
+            nowAt("read who holds the machine");
             inUsePass();
         }
+        nowAt("asked the node for its row and for what is collected");
         // "why isnt ag FAST"
         // 「[Fable 5.2] The node's row took 1.4 s of q's a pass, in the loop that answers ag. It is」
         // 「[Fable 5.2] started here and answered while the loop waits for presses.」
         if (named && rowDue(passAt, now, nodeHeldUntil) && passStart(home, now)) passAt = now;
+        // 「[Opus 5.6] laye refused the watch: what is collected is asked for now, as after a press.」
+        {
+            import pushed : notHeldLately;
+            if (notHeldLately()) pressed = true;
+        }
         // 「[Fable 5.2] A press asks for what is collected again. While the ask before it is」
         // 「[Fable 5.2] still out it is not asked, and stays owed: that answer may be from before」
         // 「[Fable 5.2] the press.」
-        if (named && !watched && collectedDue(collectedAt, now, pressed) && (atLaye || now >= nodeHeldUntil)) {
+        if (!readHere) {
+            import camefrom : anyRuns;
+            import etcd : etcdAt = endpoint, watchFrom;
+            readHere = pressed || anyRuns(home);
+            auto at = etcdAt();
+            __gshared char[512] collectedPath = void;
+            auto cp = collectedPathInto(home, collectedPath[]);
+            if (readHere && at !is null && cp > 0) watched = watchFrom(at, collectedPath[0 .. cp]);
+        }
+        if (named && readHere && !watched && collectedDue(collectedAt, now, pressed) && (atLaye || now >= nodeHeldUntil)) {
             if (atLaye ? collects(home, now) : collectedPass(home, now)) {
                 collectedAt = now;
                 pressed = false;

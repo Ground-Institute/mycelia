@@ -47,6 +47,9 @@ type Asked = [string, string, string]
 // This clock while the tests run: the day of what is kept, at 15:00.
 const NOW = new Date(2026, 10, 14, 15, 0).getTime()
 
+// 「[Opus 5.5] What a press meets in place of mycelia: why the fetch failed, or undefined where mycelia has it.」
+let meets: () => string | undefined = () => undefined
+
 // refuses: what mycelia answers a press with, in place of doing it.
 function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], kept = KEPT, clocked = false, refuses = '') {
   if (!clocked) on('clock.now', () => ({ value: NOW }))
@@ -55,10 +58,12 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
   on('fs.read', () => ({ value: '' }))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://mycelia', '')
+    const failed = path === '/api/collected/release' ? meets() : undefined
+    if (failed !== undefined) return { deny: failed }
     const headers = (e.init?.headers ?? {}) as Record<string, string>
     asked.push([path, headers['X-Ag-Secret'] ?? '', String(e.init?.body ?? '')])
     const text = path === '/pair' ? '200\n' + 'a'.repeat(64)
-      : path === '/collected' ? `200\n${ME}\n1000\n${kept}`
+      : path === '/collected' ? `200\n${ME}\n${kept.startsWith('did:key:') ? '' : '1000\n'}${kept}`
       : path === '/pulls' ? '200\n{"repositories":[]}'
       : path === '/lines' ? `200\n${LINES}`
       : refuses ? `409\n${refuses}` : '200\n{}'
@@ -67,7 +72,7 @@ function mycelia(on: Parameters<Parameters<typeof test>[1]>[1], asked: Asked[], 
 }
 
 // clocked: the test answers $.clock itself, with mock.clock.
-function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], answer = ANSWER, asked: Asked[] = [], clocked = false, refuses = '') {
+function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], answer = ANSWER, asked: Asked[] = [], clocked = false, refuses = '', starts: (argv: readonly string[], cwd?: string) => void = () => {}, behind: () => string = () => '{"days":0,"files":0,"bytes":0,"oldest":0}\n') {
   mycelia(on, asked, answer, clocked, refuses)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sid' }))
@@ -75,7 +80,8 @@ function engine(on: Parameters<Parameters<typeof test>[1]>[1], ran: string[][], 
   if (!clocked) on('clock.every', () => ({ value: {} }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const stdout = e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
+    starts(e.argv, e.init?.cwd)
+    const stdout = e.argv[1] === 'behind' ? behind() : e.argv[1] === 'forks' && e.argv[2] === 'json' ? '{}' : e.argv[1] === 'api' ? NO_PULLS : e.argv[1] === 'errored' ? 'left for Sentry\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
 }
@@ -124,8 +130,8 @@ test('what waits stands as a line of pills above the prompt: when, which way, wh
   expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
   // Asked of mycelia, by the session's own id; ground is asked only for the forks.
   expect(asked).toContainEqual(['/collected', SECRET, '{"session":"sid"}'])
-  // 「[Opus 5.5] ground is asked only for the forks, and gh only for the open pull requests.」
-  expect(ran.every(argv => argv[1] === 'forks' || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
+  // 「[Opus 5.5] ground is asked only for the forks, mycelia only for how far behind sky is, and gh only for the open pull requests.」
+  expect(ran.every(argv => (argv[0] === 'ground' && argv[1] === 'forks') || (argv[0] === 'mycelia' && argv[1] === 'behind') || (argv[0] === 'gh' && argv[1] === 'api'))).toBe(true)
   await ui.unmount()
 })
 
@@ -186,6 +192,96 @@ test('what a session says to itself is drawn once, as what comes in', async ($, 
   const said = (await pieces(ui)).map(t => t.text).filter(t => t === 'Which do I do first?' || t === 'the build on k is red')
   expect(said).toEqual(['Which do I do first?', 'the build on k is red'])
   expect(await rowOf(ui, '17:24', 'Which do I do first?')).toBe('17:24  <-- Mycelia: Which do I do first?')
+  await ui.unmount()
+})
+
+// "the point of ag was always that a message like that ends up as an approvable pill for me"
+// 「[Fable 5.2] What this session says through the person's connector is said under the connector's」
+// 「[Fable 5.2] key, not the session's. The answer names laye's task of it, as QNTX said it on」
+// 「[Fable 5.2] 2026-12-17 12:54Z: by that task it is this session's, drawn and released here.」
+const TASK = 'f00e62a6-5e52-bfa9-46d8-0555c169c726'
+const COLLECTED = `not allowed: collected for Lamplighter, not said to it now: what agents say to an agent is delivered together, here no sooner than 2026-12-17T18:54:03Z, or when a person releases it at laye (laye task ${TASK}: GetTask at Lamplighter with this id answers how it went)`
+const CONNECTOR = 'did:key:z6MkConnector'
+const THROUGH = JSON.stringify({ collected: [
+  { id: 'c-connector', from: CONNECTOR, from_did: CONNECTOR, to: 'Lamplighter', did: 'did:key:z6MkLamplighter', due: at(19, 54), waiting: [
+    { id: 'm1', from: CONNECTOR, says: 'are you there?', at: at(13, 54), from_did: CONNECTOR, task: TASK },
+    { id: 'm2', from: CONNECTOR, says: 'said by another session', at: at(13, 55), from_did: CONNECTOR, task: '11111111-5e52-bfa9-46d8-0555c169c726' },
+  ] },
+] })
+test('what this session said through a connector stands as its pill, and now releases it', async ($, on) => {
+  const asked: Asked[] = []
+  engine(on, [], THROUGH, asked)
+  on('tool.call', () => ({ result: COLLECTED, text: COLLECTED, isError: true }) as never)
+  const ui = await mounted($)
+  expect(await has(ui, 'Lamplighter')).toBe(false)
+
+  await $.tool.call({ tool: 'mcp__claude_ai_Q-QNTX__agent_say', harness: 'claude', says: 'are you there?' })
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('19:54->[Lamplighter] ')
+  await press(ui, 'pill:c-connector')
+  expect(await has(ui, 'are you there?')).toBe(true)
+  expect(await has(ui, 'said by another session')).toBe(false)
+  await ui.unmount()
+})
+
+// "so, if i pdk fork Cumulus, the new session would be eligible to receive Cumulus's messages, even though it's name may not be Cumulus."
+// "so i can release each one, one by one, depending on how i feel about it"
+const CUMULUS = 'did:key:z6MkCumulus'
+const FOR_CUMULUS = JSON.stringify({ collected: [
+  { id: 'c-cumulus', from: 'Weft', from_did: 'did:key:z6MkWeft', to: 'Cumulus', did: CUMULUS, due: '2026-11-12T16:25:00Z', waiting: [
+    { id: 'w1', from: 'Weft', says: 'the first', at: '2026-11-12T10:25:00Z', from_did: 'did:key:z6MkWeft' },
+    { id: 'w2', from: 'Weft', says: 'the second', at: '2026-11-12T10:26:00Z', from_did: 'did:key:z6MkWeft' },
+  ] },
+] })
+test('a fork sees what waits for the session it came from, and takes each by itself', async ($, on) => {
+  const asked: Asked[] = []
+  // 「[Fable 5.2] The sessions it came from stand before the stamp, as mycelia says them (camefrom.d).」
+  engine(on, [], `${CUMULUS}=Cumulus 1000\n${FOR_CUMULUS}`, asked)
+  const ui = await mounted($)
+
+  const row = (await pieces(ui)).map(t => t.text).join('')
+  expect(row).toContain('<-[Weft to Cumulus] ')
+  expect(row).toContain('11-12.')
+  await press(ui, 'pill:c-cumulus')
+  expect(await has(ui, 'the first')).toBe(true)
+  expect(await has(ui, 'the second')).toBe(true)
+
+  await press(ui, 'one:w1')
+  expect(asked.filter(([path]) => path.startsWith('/api/'))).toEqual([])
+  await press(ui, 'one:w1')
+  const pressed = asked.filter(([path]) => path.startsWith('/api/')).map(([path, , body]) => [path, JSON.parse(body)])
+  expect(pressed).toEqual([['/api/collected/into', { to: CUMULUS, collection: 'c-cumulus', id: 'w1', into: ME }]])
+  await ui.unmount()
+})
+
+test('what waits for a session nobody here came from is not drawn', async ($, on) => {
+  engine(on, [], FOR_CUMULUS)
+  const ui = await mounted($)
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('')
+  await ui.unmount()
+})
+
+// 「[Fable 5.2] 2026-12-17 12:36Z: the session stood in a worktree that was removed. Every program」
+// 「[Fable 5.2] ag starts there failed to start, and what it said of that stood for two hours after.」
+test('a session standing in a folder that is gone takes nothing from ag', async ($, on) => {
+  const stood: unknown[] = []
+  engine(on, [], ANSWER, [], false, '', (_, cwd) => stood.push(cwd))
+  const ui = await mounted($)
+  expect(stood.length).toBeGreaterThan(0)
+  expect(stood.every(cwd => cwd === '/')).toBe(true)
+  await ui.unmount()
+})
+
+test('why the branches were not read is drawn until they are', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let gone = true
+  engine(on, [], ANSWER, [], true, '', argv => {
+    if (gone && argv[1] === 'forks') throw new Error('ground failed to start: ENOENT')
+  })
+  const ui = await mounted($)
+  expect(await ui.find({ type: 'Text', text: 'ground was not asked which sessions were forked from this one' })).toBeDefined()
+  gone = false
+  await clock.advance(5000)
+  expect(await ui.find({ type: 'Text', text: 'ground was not asked which sessions were forked from this one' })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -601,10 +697,48 @@ test('an approval is the thing itself: approve twice approves it, deny twice den
   expect(asked).toContainEqual(['/api/collected/release', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"r1"}'])
   // "you would think it would be more usefull if that approval also lingered, for like 30min"
   // 「[Opus 5.5] Approved here, it stands on, saying so, though the node no longer holds it.」
-  expect(await has(ui, 'approved        ')).toBe(true)
+  expect(await has(ui, 'approved 15:00  ')).toBe(true)
   await press(ui, 'deny:k1')
   await press(ui, 'deny:k1')
   expect(asked).toContainEqual(['/api/collected/cancel', SECRET, '{"to":"did:key:z6MkRamen","collection":"c-ramen","id":"k1"}'])
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] One approval waiting, as mycelia keeps it.」
+const ONE_TO_APPROVE = JSON.stringify({ collected: [{ id: 'c-ramen', from: 'ramen', from_did: 'did:key:z6MkRamen', to: 'ramen', did: 'did:key:z6MkRamen', due: '', waiting: [
+  { id: 'r1', from: 'ramen', says: 'admit the key of ramen', at: at(9, 40), from_did: 'did:key:z6MkRamen', admit: {} },
+] }] })
+
+test('a refused approval has its presses back', async ($, on) => {
+  engine(on, [], ONE_TO_APPROVE, [], false, refusal('it was not done on kapteyn', ''))
+  const ui = await mounted($)
+  await press(ui, 'approve:r1')
+  await press(ui, 'approve:r1')
+  expect(await ui.find({ type: 'Text', text: 'it was not done on kapteyn' })).toBeTruthy()
+  expect((await pieces(ui)).some(t => t.text.startsWith('approv'))).toBe(false)
+  expect(await has(ui, '[deny]')).toBe(true)
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] mycelia putting its own new version in its place refuses for a moment: the press is made all the same.」
+test('a press while nobody listens at the socket is asked again, and made', async ($, on) => {
+  const asked: Asked[] = []
+  let refusals = 0
+  on('clock.sleep', () => ({ value: undefined }))
+  meets = () => {
+    if (refusals === 2) return undefined
+    refusals++
+    return 'ECONNREFUSED: Was there a typo in the url or port?'
+  }
+  engine(on, [], ANSWER, asked)
+  const ui = await mounted($)
+  await press(ui, `pill:${IN}`)
+  await press(ui, `now:${IN}`)
+  await press(ui, `now:${IN}`)
+  meets = () => undefined
+  expect(refusals).toBe(2)
+  expect(asked.filter(a => a[0] === '/api/collected/release').length).toBe(1)
+  expect(await ui.find({ type: 'Text', text: 'was not reached' })).toBeFalsy()
   await ui.unmount()
 })
 
@@ -675,6 +809,54 @@ test('nothing waiting draws ⏚ alone, dim', async ($, on) => {
   const ui = await mounted($)
   expect((await groundOf(ui))?.props.dimColor).toBe(true)
   expect((await groundOf(ui))?.props.plain).toBe(true)
+  await ui.unmount()
+})
+
+// "on the right side, so rightmost, a pill that when we have issues its like this:"
+// "[SKY]]]]]]]]]"
+// "in RED"
+// "and less ] as it becomes less"
+// "think of one ] as a day"
+const skyOf = async (ui: Ui) => (await pieces(ui)).filter(t => t.text.includes('[SKY'))
+const behindBy = (days: number) => `{"days":${days},"files":86,"bytes":2312983655,"oldest":1795115852}\n`
+test('sky behind by nine days is [SKY and nine ], red and bold', async ($, on) => {
+  engine(on, [], '{"collected":[]}', [], false, '', undefined, () => behindBy(9))
+  const ui = await mounted($)
+  const [sky, ...more] = await skyOf(ui)
+  expect(more).toEqual([])
+  expect(sky?.text.trim()).toBe('[SKY]]]]]]]]]')
+  expect(sky?.props.color).toBe('#ff0000')
+  expect(sky?.props.bold).toBe(true)
+  await ui.unmount()
+})
+test('it is as many ] as days, fewer as it becomes less, and gone when sky is not behind', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let days = 30
+  engine(on, [], '{"collected":[]}', [], true, '', undefined, () => behindBy(days))
+  const ui = await mounted($)
+  expect((await skyOf(ui))[0]?.text.trim()).toBe(`[SKY${']'.repeat(30)}`)
+  days = 1
+  await clock.advance(60_000)
+  expect((await skyOf(ui))[0]?.text.trim()).toBe('[SKY]')
+  days = 0
+  await clock.advance(60_000)
+  expect(await skyOf(ui)).toEqual([])
+  await ui.unmount()
+})
+// 「[Opus 5.5] A ground from before it knew the word answers with its version: that is shown, the」
+// 「[Opus 5.5] days it last said stand, and nothing of it is told to Sentry.」
+test('mycelia not saying how far behind sky is, is said, and the days it last said stand', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const ran: string[][] = []
+  let answer = behindBy(3)
+  engine(on, ran, '{"collected":[]}', [], true, '', undefined, () => answer)
+  const ui = await mounted($)
+  answer = 'ground 0bd87ca built 2026-12-20T12:08:53Z — Ground Control for Agentic AI\n'
+  await clock.advance(60_000)
+  expect((await skyOf(ui))[0]?.text.trim()).toBe('[SKY]]]')
+  const why = (await ui.findAll({ type: 'Text' })).find(t => t.text.startsWith('mycelia did not say how far behind sky is'))
+  expect(why?.text).toContain('ground 0bd87ca built')
+  expect(ran.some(argv => argv[1] === 'errored')).toBe(false)
   await ui.unmount()
 })
 
@@ -875,6 +1057,56 @@ test('a collect mycelia kept as laye\'s Error is drawn as that Error', async ($,
   const why = await ui.find({ type: 'Text', text: 'no person is signed in at this laye' })
   expect(why?.props.color).toBe('red')
   expect(await ui.find({ type: 'Text', text: 'JSON Parse error' })).toBeUndefined()
+  await ui.unmount()
+})
+
+// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+// "it lands in front of the user, contextually at the exact point of interaction as it happens."
+// 「[Opus 5.6] In the words `ground collected` says it in (Ground-Institute/Ground-Code#421).」
+test('what did not answer is said in red over the pills, as it came, and the pills stand', async ($, on) => {
+  const half = JSON.stringify({ ...JSON.parse(KEPT), not_answered: [{ at: 'the laye behind it', status: 502 }] })
+  engine(on, [], half)
+  const ui = await mounted($)
+  const said = await ui.find({ type: 'Text', text: 'did not answer' })
+  expect(said?.text).toBe('did not answer, so what waits there is not shown: {"at":"the laye behind it","status":502}')
+  expect(said?.props.color).toBe('red')
+  expect((await pieces(ui)).map(t => t.text).join('')).toBe('15:40<-[Shiitake] 16:00->[Shiitake] ')
+  await ui.unmount()
+})
+
+test('where all of it answered, nothing is said of it', async ($, on) => {
+  engine(on, [], JSON.stringify({ ...JSON.parse(KEPT), not_answered: [] }))
+  const ui = await mounted($)
+  expect(await ui.find({ type: 'Text', text: 'did not answer' })).toBeFalsy()
+  await ui.unmount()
+})
+
+// "how do we make it a lot more like red screaming obvious, and giving us the user the command as well?"
+// 「[Opus 5.5] laye's 401 for a session past its end was drawn as laye not answering with an」
+// 「[Opus 5.5] Error, and its words never were (2026-12-12). mycelia now says it is over itself,」
+// 「[Opus 5.5] as refused_test.d asserts it, and ag draws it white on red, the run in it.」
+test('the person\'s session being over is drawn white on red, bold, with what to run', async ($, on) => {
+  const over = from('mycelia').make({ severity: 'error', context: { surface: 'https://laye.ground.institute/laye/collected' }, title: 'the session mycelia holds for you is over', why: 'it lasted until 2026-11-28T19:07:11Z; run mycelia connect to sign in again', code: { domain: 'mycelia', reason: 'session-over' } })
+  engine(on, [], JSON.stringify(over))
+  const ui = await mounted($)
+
+  const loud = await ui.find({ type: 'Text', text: 'the session mycelia holds for you is over' })
+  expect(loud?.text).toBe(' the session mycelia holds for you is over: it lasted until 2026-11-28T19:07:11Z; run mycelia connect to sign in again ')
+  expect([loud?.props.backgroundColor, loud?.props.color, loud?.props.bold]).toEqual(['red', 'white', true])
+  const hop = await ui.find({ type: 'Text', text: 'ag read what mycelia kept' })
+  expect(hop?.props.color).toBe('red')
+  expect(hop?.props.backgroundColor).toBeUndefined()
+  await ui.unmount()
+})
+
+// 「[Opus 5.5] Only mycelia's own says the session is over: the same code from laye is drawn as any Error is.」
+test('a collect not done for any other reason is not drawn white on red', async ($, on) => {
+  const laye = from('laye').make({ severity: 'error', context: { surface: 'laye' }, title: 'no person is signed in at this laye', why: 'the session mycelia carried has ended', code: { domain: 'mycelia', reason: 'session-over' } })
+  engine(on, [], JSON.stringify(laye))
+  const ui = await mounted($)
+
+  const why = await ui.find({ type: 'Text', text: 'no person is signed in at this laye' })
+  expect([why?.props.backgroundColor, why?.props.color]).toEqual([undefined, 'red'])
   await ui.unmount()
 })
 

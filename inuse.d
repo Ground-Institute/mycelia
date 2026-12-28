@@ -91,19 +91,13 @@ private string userName() {
 }
 
 // "you know, K should get the same treatment with regards to locked screen"
-// 「[Opus 5.5] logind's lock hint is said over D-Bus alone: on k on 2026-12-07 SetLockedHint」
-// 「[Opus 5.5] made LockedHint yes, and /run/systemd/sessions/132 had no line of it. From the」
-// 「[Opus 5.5] user's systemd, session/auto is the user's display session (k: 132).」
+// 「[Fable 5.2] logind's lock hint, as the machine was read to have it this pass (machine.d,」
+// 「[Fable 5.2] machine_linux.c): read once, for this and for whether the machine carries work.」
+// 「[Fable 5.2] Not said, it is no lock.」
 private bool lockedHint() {
-    import std.process : execute;
-    import std.string : strip;
-    try {
-        auto r = execute(["busctl", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
-                          "org.freedesktop.login1.Session", "LockedHint"]);
-        return r.status == 0 && r.output.strip == "b true";
-    } catch (Exception) {
-        return false;
-    }
+    import machine : machineNow, Unread;
+    auto has = machineNow();
+    return has.at != 0 && !(has.unread & Unread.away) && has.locked;
 }
 
 private void control(bool start, string[] services) {

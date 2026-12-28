@@ -38,10 +38,12 @@ struct machine_read {
     unsigned long long waited_memory_all;
     unsigned long long waited_disk;
     unsigned long long waited_disk_all;
+    unsigned long long mem_available;
+    unsigned long long cpu_stolen;
 };
 
 // 「[Fable 5.2] Which part the kernel did not give, a bit each, as machine.d names them.」
-enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096 };
+enum { NO_LOAD = 1, NO_MEMORY = 2, NO_PRESSURE = 4, NO_SWAP = 8, NO_DISK_RATE = 16, NO_NET = 32, NO_CPU = 128, NO_WAITED = 4096, NO_AVAILABLE = 8192, NO_STEAL = 16384 };
 
 // 「[Fable 5.2] The bytes every disk read and wrote since boot (IOBlockStorageDriver's Statistics).」
 static int disks(unsigned long long *read, unsigned long long *written) {
@@ -130,7 +132,10 @@ int machine_read(struct machine_read *into) {
     // 「[Fable 5.2] ri_runnable_time) for the processes this user may read, 390 of the 600 on l」
     // 「[Fable 5.2] on 2026-12-12, and loses it with each process that ends; for the machine it」
     // 「[Fable 5.2] gives none, so that part is said unread, not made up.」
-    int unread = NO_WAITED;
+    // 「[Opus 5.5] What memory the kernel could give without swapping is Linux's MemAvailable;」
+    // 「[Opus 5.5] the Mac's kernel says no such number, so that part is said unread, not made up.」
+    // 「[Opus 5.5] Steal is a hypervisor's; the Mac's kernel counts none, so it is said unread.」
+    int unread = NO_WAITED | NO_AVAILABLE | NO_STEAL;
     *into = (struct machine_read) { 0 };
 
     double loads[3];
@@ -293,15 +298,21 @@ int machine_power(int *charger, int *battery) {
 // 「[Opus 5.5] Mac's kernel gives no swap a process holds and no systemd unit, so swapped is said」
 // 「[Opus 5.5] unread and the unit left empty. The same struct as machine.d's Process.」
 #include <libproc.h>
+#include <mach/mach_time.h>
 #include <string.h>
 #include <sys/resource.h>
 
+// 「[Opus 5.5] cpu is the microseconds a process worked since it started, user and system」
+// 「[Opus 5.5] (ri_user_time and ri_system_time, in the units of mach_absolute_time), and」
+// 「[Opus 5.5] started is when it started, in those units: a pid used again starts later.」
 struct machine_process {
     long long pid;
     unsigned long long resident;
     unsigned long long swapped;
     char unit[96];
     char name[128];
+    unsigned long long cpu;
+    unsigned long long started;
 };
 
 int machine_processes(struct machine_process *into, int room, int *count) {
@@ -317,11 +328,22 @@ int machine_processes(struct machine_process *into, int room, int *count) {
         memset(p, 0, sizeof *p);
         p->pid = pids[i];
         p->resident = ri.ri_resident_size;
+        static mach_timebase_info_data_t base;
+        if (base.denom == 0) mach_timebase_info(&base);
+        p->cpu = (ri.ri_user_time + ri.ri_system_time) * base.numer / base.denom / 1000;
+        p->started = ri.ri_proc_start_abstime;
         char path[PROC_PIDPATHINFO_MAXSIZE];
         if (proc_pidpath(pids[i], path, sizeof path) > 0) strncpy(p->name, path, sizeof p->name - 1);
         (*count)++;
     }
     return 8;
+}
+
+// 「[Opus 5.5] A Mac keeps no cgroup a unit runs in: no unit's cpu is read.」
+int machine_unit_cpu(const char *unit, unsigned long long *usec) {
+    (void) unit;
+    *usec = 0;
+    return -1;
 }
 
 // "a simple signal could be that the screen is unlocked"

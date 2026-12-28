@@ -7,7 +7,8 @@ module backlog_run_test;
 // 「[Fable 5.2] reading is handed to it, as mycelia's loop hands the one it just took, and the」
 // 「[Fable 5.2] asks are moved along as that loop moves them (asks.d).」
 
-import backlog : placesFrom, pass, picking;
+import backlog : machineNamed, placesFrom, pass, picking;
+import etcd : Stays;
 import machine : Machine;
 import core.stdc.stdio : printf;
 
@@ -130,11 +131,43 @@ const(char)[] goesAfter(const(char)[] key) {
     return leaseSays(lease[0 .. id.length], "grantedTTL");
 }
 
-// 「[Fable 5.2] What a key holds once this machine tries its item, at the reading passWith hands.」
-const(char)[] tried(const(char)[] item) {
-    import backlog : machineNamed, tryingInto;
-    __gshared char[4096] value = void;
-    return value[0 .. tryingInto(item, machineNamed(), 1_800_000_000, value[])];
+// 「[Opus 5.6] The lease the key is held under, or nothing: it has no end.」
+const(char)[] leaseOf(const(char)[] key) {
+    import json : jsonString;
+    __gshared char[64] id = void;
+    char[4096] body_ = 0;
+    size_t len;
+    if (!asked("/v3/kv/range", body_[0 .. keyBody(key, null, false, body_[])], len)) return "etcd did not answer";
+    auto l = jsonString(answer[0 .. len], "lease");
+    if (l.length > id.length) return "longer than a lease's id";
+    id[0 .. l.length] = l[];
+    return id[0 .. l.length];
+}
+
+// 「[Opus 5.6] What a key holds: under's lines, and l by this machine at the reading passWith hands.」
+const(char)[] saying(const(char)[] under, const(char)[] line) {
+    return (under ~ "\n" ~ replaced(line, machineNamed())).idup;
+}
+
+// 「[Opus 5.6] `Phase reason` as this machine says it at that reading.」
+const(char)[] replaced(const(char)[] line, const(char)[] machine, long since = 1_800_000_000) {
+    import std.conv : to;
+    foreach (i, c; line)
+        if (c == ' ') return line[0 .. i] ~ " " ~ machine ~ " " ~ since.to!string ~ line[i .. $];
+    return line;
+}
+
+// 「[Opus 5.6] What a key holds once this machine has its item, and ramen said nothing of it yet.」
+const(char)[] scheduled(const(char)[] under) { return saying(under, "Pending Scheduled"); }
+
+// 「[Opus 5.6] ramen says this of linkedin/<name>, beside its backlog.」
+void ramenSays(const(char)[] name, const(char)[] line) {
+    import std.file : mkdirRecurse, write;
+    import std.path : buildPath, dirName;
+    import std.string : fromStringz;
+    auto folder = buildPath(dir.ptr.fromStringz.idup.dirName, "phase", "linkedin");
+    mkdirRecurse(folder);
+    write(buildPath(folder, name.idup), line ~ "\n");
 }
 
 __gshared char[1024] dir = 0;
@@ -154,10 +187,10 @@ const(char)[] placed(const(char)* under) {
 
 // 「[Fable 5.2] One pass of mycelia's with this reading, and its asks moved along until the」
 // 「[Fable 5.2] pickup is through, for ten seconds at most.」
-void passWith(bool locked, bool connected, bool charger = true, long battery = 100) {
+void passWith(bool locked, bool connected, bool charger = true, long battery = 100, long at = 1_800_000_000) {
     import asks : turn, waitAsks;
     Machine m;
-    m.at = 1_800_000_000;
+    m.at = at;
     m.unread = 0;
     m.locked = locked;
     m.connected = connected;
@@ -191,19 +224,26 @@ int main() {
     check(put("/backlog/odd", "x"), "and a key that names no kind and item");
 
     // "Why wouldn't we be able to use L ? When I am not using it myself."
+    // 「[Opus 5.6] And its key says why: "it can wait if the machine is too busy".」
     passWith(false, true);
-    check(placed("linkedin/first") is null && held(FIRST) == ITEM ~ "\n", "its person uses the machine: the item stays in etcd");
+    enum USED = "Pending Unschedulable: its person is using it";
+    check(placed("linkedin/first") is null && held(FIRST) == saying(ITEM, USED), "its person uses the machine: the item stays in etcd, and says so");
+    check(goesAfter(FIRST).length == 0, "and it was given no end, and has none now");
+    auto once = putAt(FIRST);
+    passWith(false, true);
+    check(putAt(FIRST) == once, "the same reason is not put again");
     // "well, it depends, if there's no network connectivity it would not be usefull"
     passWith(true, false);
-    check(placed("linkedin/first") is null && held(FIRST) == ITEM ~ "\n", "no way out: the item stays in etcd");
+    check(placed("linkedin/first") is null && held(FIRST) == saying(ITEM, "Pending Unschedulable: it is disconnected"), "no way out: the item stays in etcd");
     // "for example Mycelia wont put more into ramen's backlog if we have less than 19% battery and no charger"
     passWith(true, true, false, 18);
-    check(placed("linkedin/first") is null && held(FIRST) == ITEM ~ "\n", "18% and no charger: the item stays in etcd");
+    enum LOW = "Pending Unschedulable: it is low on battery";
+    check(placed("linkedin/first") is null && held(FIRST) == saying(ITEM, LOW), "18% and no charger: the item stays in etcd");
 
     passWith(true, true);
     check(placed("linkedin/first") == ITEM ~ "\n", "the machine carries work: the item stands in ramen's backlog");
     // "but does Mycelia also say like, hey, I'm trying this, and i will update the key once the outcome is known ?"
-    check(held(FIRST) == tried(ITEM), "and its key stays in etcd, and says under the item that this machine tries it");
+    check(held(FIRST) == scheduled(saying(ITEM, LOW)), "and its key stays in etcd, and says under the item that it is Scheduled here");
     // "and/or also evict if it's key value hasn't been changed since like three hours?"
     check(goesAfter(FIRST) == "10800", "under a lease of three hours: etcd deletes it that long after it last changed");
     check(placed("linkedin/.first.placing") is null, "nothing is left beside it");
@@ -211,19 +251,56 @@ int main() {
 
     // 「[Fable 5.2] A key with a line under its item is another machine's, or is done.」
     enum OTHERS = "/backlog/linkedin/others";
-    enum OTHERS_SAYS = "https://www.linkedin.com/in/others/\ntrying another-machine 1700000000";
+    enum OTHERS_SAYS = "https://www.linkedin.com/in/others/\nRunning another-machine 1700000000 act-1";
     enum DONE = "/backlog/github-job/7";
-    enum DONE_SAYS = "{\"html_url\":\"x\"}\ntrying another-machine 1700000000\ndone success";
+    enum DONE_SAYS = "{\"html_url\":\"x\"}\nRunning another-machine 1700000000 act-1\nSucceeded another-machine 1700000009";
     check(put(OTHERS, OTHERS_SAYS) && put(DONE, DONE_SAYS), "an item another machine tries, and one that is done, were put into etcd");
     passWith(true, true);
     check(placed("linkedin/others") is null && held(OTHERS) == OTHERS_SAYS, "what another machine tries is not placed, and its key is left as it is");
     check(placed("github-job/7") is null && held(DONE) == DONE_SAYS, "and neither is what is done");
 
+    // "and i will update the key once the outcome is known ?"
+    {
+        auto had = scheduled(saying(ITEM, LOW));
+        ramenSays("first", "Succeeded 1700000000 9 new");
+        passWith(false, true);
+        check(held(FIRST) == had, "what ramen said of the item before it was Scheduled is of another time");
+        ramenSays("first", "Running 1800000005 act-1");
+        passWith(false, true);
+        check(held(FIRST) == had ~ "\n" ~ replaced("Running act-1", machineNamed(), 1_800_000_005), "ramen runs it: its key says so, while its person uses the machine");
+        ramenSays("first", "Running 1800000060 CrashLoopBackOff: BROWSER: no session was made:\nit timed out");
+        passWith(true, true);
+        auto crashed = held(FIRST).idup;
+        check(crashed == had ~ "\n" ~ replaced("Running CrashLoopBackOff: BROWSER: no session was made:\\nit timed out", machineNamed(), 1_800_000_060),
+            "it failed and is tried again: still Running, with the error whole");
+        auto put_ = putAt(FIRST);
+        passWith(true, true);
+        check(putAt(FIRST) == put_, "what is on the key is not put again");
+        passWith(true, true, true, 100, 1_800_000_000 + 3601);
+        check(putAt(FIRST) > put_ && held(FIRST) == crashed && goesAfter(FIRST) == "10800", "while ramen has it, its three hours start over every hour");
+        {
+            import core.sys.posix.unistd : link, unlink;
+            import std.path : buildPath;
+            import std.string : fromStringz, toStringz;
+            auto at = buildPath(dir.ptr.fromStringz.idup, "linkedin", "first").toStringz;
+            auto away = buildPath(dir.ptr.fromStringz.idup, "away").toStringz;
+            check(link(at, away) == 0 && unlink(at) == 0, "the item left ramen's backlog, and ramen did not say how it ended");
+            auto last = putAt(FIRST);
+            passWith(true, true, true, 100, 1_800_000_000 + 2 * 3601);
+            check(putAt(FIRST) == last, "its three hours do not start over: its key goes");
+            check(link(away, at) == 0, "the item stands again");
+        }
+        ramenSays("first", "Succeeded 1800000700 3 new");
+        passWith(true, true);
+        check(held(FIRST) == crashed ~ "\n" ~ replaced("Succeeded 3 new", machineNamed(), 1_800_000_700), "it is over, and its key says what came of it");
+        check(goesAfter(FIRST) == "3600", "and goes an hour after");
+    }
+
     enum ANOTHER = "https://www.linkedin.com/in/another/";
     check(put(FIRST, ANOTHER ~ "\n"), "the same name was put into etcd again");
     passWith(true, true);
     check(placed("linkedin/first") == ITEM ~ "\n", "the item that stands is not written over");
-    check(held(FIRST) == tried(ANOTHER), "and the key of the second says this machine tried it");
+    check(held(FIRST) == scheduled(ANOTHER), "and the key of the second says it is Scheduled here");
 
     // 「[Fable 5.2] What mycelia asks when another machine's line got there first, asked by the」
     // 「[Fable 5.2] test as mycelia's own user: its put, at the revision it read the key at, is」
@@ -235,7 +312,7 @@ int main() {
         enum RACED = "/backlog/linkedin/raced";
         check(put(RACED, "https://www.linkedin.com/in/raced/"), "an item was put into etcd");
         auto readAt = putAt(RACED);
-        check(put(RACED, "https://www.linkedin.com/in/raced/\ntrying another-machine 1700000000"), "another machine said it tries it");
+        check(put(RACED, "https://www.linkedin.com/in/raced/\nPending another-machine 1700000000 Scheduled"), "another machine said it has it");
         char[64] grant = 0;
         size_t len;
         check(askedAsPicks("/v3/lease/grant", grant[0 .. leaseBodyInto(UNCHANGED_SECONDS, grant[])], len), "mycelia's user is given a lease");
@@ -245,9 +322,9 @@ int main() {
         char[128] key64 = 0;
         auto kn = base64Into(RACED, key64[]);
         char[4096] swap = 0;
-        auto sn = swapBodyInto(key64[0 .. kn], readAt, "https://www.linkedin.com/in/raced/\ntrying late 1800000000", lease[0 .. id.length], swap[]);
+        auto sn = swapBodyInto(key64[0 .. kn], readAt, "https://www.linkedin.com/in/raced/\nPending late 1800000000 Scheduled", Stays.underLease(lease[0 .. id.length]), swap[]);
         check(askedAsPicks("/v3/kv/txn", swap[0 .. sn], len) && !swapped(answer[0 .. len]), "its put at the revision it read is not taken");
-        check(held(RACED) == "https://www.linkedin.com/in/raced/\ntrying another-machine 1700000000", "the key holds what the first said");
+        check(held(RACED) == "https://www.linkedin.com/in/raced/\nPending another-machine 1700000000 Scheduled", "the key holds what the first said");
         char[64] end = 0;
         check(askedAsPicks("/v3/lease/revoke", end[0 .. leaseEndBodyInto(lease[0 .. id.length], end[])], len), "mycelia's user ends the lease nothing is under");
         check(leaseSays(lease[0 .. id.length], "TTL") == "-1", "and etcd holds that lease no more");
@@ -264,7 +341,7 @@ int main() {
         passWith(true, true);
         check(placed("linkedin/second") is null && held(SECOND) == SECOND_ITEM ~ "\n", "etcd let mycelia's user in a while ago: this pass places nothing");
         passWith(true, true);
-        check(placed("linkedin/second") == SECOND_ITEM ~ "\n" && held(SECOND) == tried(SECOND_ITEM),
+        check(placed("linkedin/second") == SECOND_ITEM ~ "\n" && held(SECOND) == scheduled(SECOND_ITEM),
             "the next pass is let in again, and places it");
     }
 
@@ -283,10 +360,17 @@ int main() {
     }
     check(put("/backlog/blocked/item", "y\n"), "an item of that kind was put into etcd");
     passWith(true, true);
-    check(held("/backlog/blocked/item") == "y", "an item that could not be placed is put back as it waited");
-    check(goesAfter("/backlog/blocked/item") == "10800", "under a lease of three hours");
-    passWith(true, true);
-    check(held("/backlog/blocked/item") == "y", "and the next pass tries it again");
+    {
+        import std.algorithm : endsWith, startsWith;
+        auto says = held("/backlog/blocked/item").idup;
+        check(says.startsWith("y\n" ~ replaced("Pending Unschedulable: /", machineNamed())) && says.endsWith("/blocked/.item.placing: Not a directory"),
+            "an item that could not be placed waits again, and its key says why");
+        check(goesAfter("/backlog/blocked/item") == "10800", "it was given no end, and has three hours now");
+        auto first = leaseOf("/backlog/blocked/item").idup;
+        passWith(true, true);
+        check(held("/backlog/blocked/item") == says, "and the next pass tries it again");
+        check(leaseOf("/backlog/blocked/item") == first, "put back once more it keeps the end it had, and does not start over");
+    }
 
     printf("backlog: %d failed\n", failed);
     return failed == 0 ? 0 : 1;
