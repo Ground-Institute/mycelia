@@ -44,9 +44,9 @@ extern (C) int main() {
     __gshared Reply reply;
     int passed;
 
-    // 「[Opus 5.5] A secret mycelia does not hold: 401, and an Error ag knows by its code.」
+    // 「[Opus 5.5] No finger put on yet: 401, and an Error ag knows by its code.」
     reply.reset();
-    notPaired(reply, "/api/collected/release", 64, 16);
+    notPaired(reply, "/api/collected/release");
     {
         auto e = errorIn(reply, "401");
         assert(e.source == "mycelia");

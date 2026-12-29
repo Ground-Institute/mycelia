@@ -10,6 +10,8 @@
 // Apple's errSecUnimplemented, which is what this is: no Keychain here.
 #define NO_KEYCHAIN (-4)
 
+int touch_ask(const char *reason, char *why, int cap);
+
 int touch_keep(const unsigned char *held, int n) {
     (void) held;
     (void) n;
@@ -24,17 +26,29 @@ int touch_take(unsigned char *out, int cap, const char *prompt, int *n) {
     return NO_KEYCHAIN;
 }
 
-int touch_keep_paired(const unsigned char *held, int n) {
-    (void) held;
+int touch_keep_finger(const char *boot, int n) {
+    (void) boot;
     (void) n;
     return NO_KEYCHAIN;
 }
 
-int touch_take_paired(unsigned char *out, int cap, int *n) {
+int touch_take_finger(char *out, int cap, int *n) {
     (void) out;
     (void) cap;
     *n = 0;
     return NO_KEYCHAIN;
+}
+
+int this_boot(char *out, int cap) {
+    (void) out;
+    (void) cap;
+    return 0;
+}
+
+// 「[Opus 5.6] Nobody is let in here: there is no Touch ID to put a finger on.」
+int caller_is_claude(int fd, char *why, int cap) {
+    (void) fd;
+    return touch_ask("", why, cap) == 0;
 }
 
 // There was never a seed kept here: nothing to remove, said as nothing found.

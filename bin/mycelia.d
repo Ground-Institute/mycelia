@@ -14,13 +14,13 @@ extern (C) int touch_keep(const(ubyte)* held, int n);
 extern (C) int touch_take(ubyte* out_, int cap, const(char)* prompt, int* n);
 extern (C) void touch_said(int st, char* out_, int cap);
 extern (C) int touch_forget_seed();
-extern (C) int touch_keep_paired(const(ubyte)* held, int n);
-extern (C) int touch_take_paired(ubyte* out_, int cap, int* n);
+extern (C) int touch_keep_finger(const(char)* boot, int n);
+extern (C) int touch_take_finger(char* out_, int cap, int* n);
+extern (C) int this_boot(char* out_, int cap);
+extern (C) int caller_is_claude(int client, char* why, int cap);
 // The url the system opened Mycelia.app with (door.m).
 extern (C) int door_url(char* out_, int cap, double seconds);
 // The person's own confirmation, by Touch ID or the Mac's password (door.m).
-// 「[Opus 5.5] libsodium's random bytes, for a pairing's secret: musl has no arc4random_buf.」
-extern (C) void randombytes_buf(void* buf, size_t size);
 extern (C) int touch_ask(const(char)* reason, char* why, int cap);
 
 // The person's session, once a touch has taken it out of the Keychain or the
@@ -620,9 +620,9 @@ private void linesAnswered(ref const Http r, void* who) {
 
 __gshared const(char)[] homeHeld;
 
-// ag asks to press for the person: the person confirms it here, once, with
-// a finger, and ag is given a secret it keeps in memory alone (mycelia.d
-// keepSecret). What asks and is not confirmed is given nothing.
+// "After a reboot, you put your finger on once."
+// 「[Opus 5.6] The person confirms it here with a finger, and mycelia keeps which start of this Mac that」
+// 「[Opus 5.6] was in. Until the next one, every session of Claude Code is let in with no asking.」
 //
 // "its loop can stall ?"
 // 「[Fable 5.2] The asking waits for the person, and waited in mycelia's loop: until the」
@@ -638,16 +638,24 @@ private extern (C) void* pairMain(void*) {
     import asks : wake;
     import core.atomic : atomicStore;
     pairWhy[] = 0;
-    pairStatus = touch_ask("let ag in Claude Code press for you, until mycelia restarts\0".ptr, pairWhy.ptr, pairWhy.length);
+    pairStatus = touch_ask("let ag in Claude Code press for you, until this Mac restarts\0".ptr, pairWhy.ptr, pairWhy.length);
     atomicStore(pairEnded, true);
     wake();
     return null;
 }
 
+// 「[Opus 5.6] An ag of before keeps the second line as its secret and pairs again where it is empty.」
+private enum LET_IN = "200\npaired";
+
 bool pair(int client, ref Reply reply) {
     import core.atomic : atomicStore;
     import core.sys.posix.pthread : pthread_t, pthread_create, pthread_detach;
+    import mycelia : fingerPut;
     import refused : refusedHere;
+    if (fingerPut) {
+        reply.put(LET_IN);
+        return false;
+    }
     if (pairClient >= 0) {
         refusedHere(reply, "/pair", "ag was not paired",
             "the person is being asked for a finger for the pairing before this one");
@@ -664,10 +672,10 @@ bool pair(int client, ref Reply reply) {
     return true;
 }
 
-// 「[Fable 5.2] The person answered: ag is given its secret, or why not.」
+// 「[Opus 5.6] The person answered: ag is let in, or told why not.」
 void pairTurn() {
     import core.atomic : atomicLoad, atomicStore;
-    import mycelia : keepSecret;
+    import mycelia : fingerPut;
     import refused : refusedHere;
     if (pairClient < 0 || !atomicLoad(pairEnded)) return;
     later.reset();
@@ -676,22 +684,15 @@ void pairTurn() {
         while (w < pairWhy.length && pairWhy[w] != 0) w++;
         refusedHere(later, "/pair", "the person did not confirm pairing ag", pairWhy[0 .. w]);
     } else {
-        ubyte[32] raw;
-        // 「[Opus 5.5] libsodium's, linked already: musl has no arc4random_buf (the release's build, 2026-12-05).」
-        randombytes_buf(raw.ptr, raw.length);
-        char[64] secret;
-        enum hex = "0123456789abcdef";
-        foreach (i, b; raw) { secret[i * 2] = hex[b >> 4]; secret[i * 2 + 1] = hex[b & 15]; }
-        keepSecret(secret[]);
-        {
-            import mycelia : pairedBytes, pairedCount;
-            import said : said;
-            auto kept = touch_keep_paired(cast(const(ubyte)*) pairedBytes().ptr, cast(int) pairedBytes().length);
-            said("mycelia: ag was paired with the person's finger; %d paired, kept in the Keychain: OSStatus %d %.*s\n",
-                cast(int) pairedCount, kept, cast(int) saidOf(kept).length, saidOf(kept).ptr);
-        }
-        later.put("200\n");
-        later.put(secret[]);
+        import said : said;
+        char[64] boot = 0;
+        auto n = this_boot(boot.ptr, boot.length);
+        auto kept = n > 0 ? touch_keep_finger(boot.ptr, n) : 0;
+        fingerPut = true;
+        if (n == 0) said("mycelia: the person put a finger on; which start of this Mac this is was not said, so it is held until mycelia stops\n");
+        else said("mycelia: the person put a finger on, for as long as this Mac runs; kept in the Keychain: OSStatus %d %.*s\n",
+            kept, cast(int) saidOf(kept).length, saidOf(kept).ptr);
+        later.put(LET_IN);
     }
     say(pairClient, later.slice());
     pairClient = -1;
@@ -1374,15 +1375,18 @@ extern (C) int main(int argc, char** argv) {
                 }
             }
             {
-                // What ag was paired with before this mycelia started, held again.
-                import mycelia : restoreSecrets, pairedCount;
+                // "From then on Mycelia lets every real Claude session in, without asking."
+                import mycelia : claudeCalled, fingerPut;
                 import said : said;
-                __gshared ubyte[64 * 16] kept = void;
+                claudeCalled = &caller_is_claude;
+                char[1024] kept = 0;
+                char[64] boot = 0;
                 int n = 0;
-                auto took = touch_take_paired(kept.ptr, cast(int) kept.length, &n);
-                if (took == 0) restoreSecrets((cast(const(char)*) kept.ptr)[0 .. n]);
-                said("mycelia: %d pairings held again from the Keychain: OSStatus %d %.*s\n",
-                    cast(int) pairedCount, took, cast(int) saidOf(took).length, saidOf(took).ptr);
+                auto took = touch_take_finger(kept.ptr, kept.length, &n);
+                auto now = this_boot(boot.ptr, boot.length);
+                fingerPut = took == 0 && now > 0 && kept[0 .. n] == boot[0 .. now];
+                said("mycelia: a finger was %s since this Mac started: OSStatus %d %.*s\n",
+                    fingerPut ? "put on".ptr : "not put on".ptr, took, cast(int) saidOf(took).length, saidOf(took).ptr);
             }
             {
                 import mycelia : pullsAsked, alsoTurn;
