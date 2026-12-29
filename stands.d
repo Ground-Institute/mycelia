@@ -69,6 +69,19 @@ string standing(string path) {
     }
 }
 
+// 「[Opus 5.6] The link at a path names the tree of `commit` from here on, moved in one rename.」
+void linkTo(string path, const(char)[] commit) {
+    import std.file : exists, isSymlink, remove, rename, symlink;
+    import std.path : buildPath;
+    auto link = buildPath(path, ".current");
+    // 「[Opus 5.6] One left by a put that did not end may name a tree that is gone, which exists() says is not there.」
+    bool left = exists(link);
+    if (!left) try left = isSymlink(link); catch (Exception) {}
+    if (left) remove(link);
+    symlink(commit, link);
+    rename(link, buildPath(path, CURRENT));
+}
+
 // 「[Fable 5.2] The commit a path under `root` runs from: the folder of root it is in, where」
 // 「[Fable 5.2] that is a commit. `root` ends in a slash.」
 const(char)[] commitUnder(const(char)[] root, const(char)[] exe) {
@@ -87,7 +100,7 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
                 string stolen = null) {
     import http : httpGetToFile;
     import std.conv : to;
-    import std.file : dirEntries, exists, isDir, mkdirRecurse, read, remove, rename, rmdirRecurse, SpanMode, symlink;
+    import std.file : dirEntries, exists, isDir, mkdirRecurse, read, remove, rename, rmdirRecurse, SpanMode;
     import std.path : baseName, buildPath;
     import std.string : strip, toStringz;
     import tree : unpack;
@@ -269,10 +282,7 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         // 「[Fable 5.2] A tree of this commit that no link names was left by a put that did not end.」
         if (exists(tree)) rmdirRecurse(tree);
         rename(next, tree);
-        auto link = buildPath(path, ".current");
-        if (exists(link)) remove(link);
-        symlink(o.head, link);
-        rename(link, buildPath(path, CURRENT));
+        linkTo(path, o.head);
         remove(archive);
     } catch (Exception e) {
         drop();
@@ -512,15 +522,12 @@ string putBack(string path, const(char)[] before, const(char)[] refused, const(c
 string putBack(string path, const(char)[] before, const(char)[] refused, const(char)[] why, out int[] asked) {
     import core.stdc.time : time;
     import std.conv : to;
-    import std.file : append, exists, isDir, remove, rename, rmdirRecurse, symlink;
+    import std.file : append, exists, isDir;
     import std.path : buildPath;
     try {
         auto tree = buildPath(path, before);
         if (!isCommit(before) || !exists(tree) || !isDir(tree)) return "the tree of " ~ before.idup ~ " is not kept";
-        auto link = buildPath(path, ".current");
-        if (exists(link)) remove(link);
-        symlink(before, link);
-        rename(link, buildPath(path, CURRENT));
+        linkTo(path, before);
         append(buildPath(path, UNSTAYED), refused ~ " did not stay when it was put at " ~ (cast(long) time(null)).to!string ~ ": " ~ why ~ "\n");
         asked = endBefore(path, before).asked;
         return null;
