@@ -884,6 +884,14 @@ private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
                 return ran(by, commit).length ? null : e.ranBy ~ " has not run it as " ~ e.name ~ " requires";
             };
         }
+        import claude : channelOf, CLAUDE_CODE, claudeLine, putClaude;
+        if (origin == CLAUDE_CODE) {
+            auto channel = channelOf(e.follows);
+            s.follows = channel;
+            s.line = (e.name.length ? e.name ~ " of " : "")
+                ~ claudeLine(path, putClaude(where, path, channel, asked ? null : heldNow(maxSteal)), channel);
+            return saidOnce(s);
+        }
         string passed;
         auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", passed);
         auto healthyFor = asked ? 0 : e.healthyFor;
@@ -948,11 +956,18 @@ private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
     } catch (Exception e) {
         s.line = origin ~ ": asking what stands failed: " ~ e.msg;
     }
+    return saidOnce(s);
+}
+
+// 「[Fable 5.2] The same, asked now, and said in the log where it is not what was said last.」
+private Stood saidOnce(Stood s) {
+    import core.stdc.time : time;
+    import said : said;
     s.askedAt = cast(long) time(null);
     string last;
     synchronized (held_) {
         foreach (ref was; others_)
-            if (was.path == path) last = was.line;
+            if (was.path == s.path) last = was.line;
     }
     if (s.line != last) said("mycelia: %.*s\n", cast(int) s.line.length, s.line.ptr);
     return s;
@@ -1118,6 +1133,8 @@ private string pullOther(const(char)[] asked, Stood o) {
     auto n = pullSaid(asked);
     auto toMain = asked == "main";
     if (n == 0 && !toMain) return "0\na pull request is asked by its number, and main by its name";
+    import claude : CLAUDE_CODE;
+    if (n > 0 && o.origin == CLAUDE_CODE) return "0\nAnthropic offers no builds of a pull request of Claude Code; main asks for what its pbt follows now";
     try {
         mkdirRecurse(o.path);
         keepAsked(pullFileAt(o.path), n);
