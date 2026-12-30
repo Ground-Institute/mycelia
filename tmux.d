@@ -267,7 +267,9 @@ bool isPluginName(const(char)[] name) {
 }
 
 // What the row asks the node for: its own row, or one plugin's.
-size_t rowPathInto(const(char)[] focus, const(char)[] format, char[] dest) {
+// 「[Opus 5.6] `at` is when laye said that something changed: C answers the same ask within five seconds」
+// 「[Opus 5.6] as it did before (laye front.ts KEPT_FOR), which is the row from before the change. 0 names none.」
+size_t rowPathInto(const(char)[] focus, const(char)[] format, char[] dest, long at = 0) {
     size_t o = 0;
     void put(const(char)[] t) { foreach (c; t) if (o < dest.length) dest[o++] = c; }
     put("/am/statusline?format=");
@@ -275,6 +277,13 @@ size_t rowPathInto(const(char)[] focus, const(char)[] format, char[] dest) {
     if (isPluginName(focus)) {
         put("&plugin=");
         put(focus);
+    }
+    if (at > 0) {
+        put("&at=");
+        char[20] digits = 0;
+        size_t first = digits.length;
+        for (auto left = at; left > 0; left /= 10) digits[--first] = cast(char) ('0' + left % 10);
+        put(digits[first .. $]);
     }
     return o;
 }

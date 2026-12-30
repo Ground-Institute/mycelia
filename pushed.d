@@ -26,6 +26,14 @@ private shared bool notHeld_;
 // 「[Opus 5.6] Whether the watch was refused since this was last asked: said once.」
 bool notHeldLately() { return atomicExchange(&notHeld_, false); }
 
+// "right now it seems like the way collected messages and release work quite well, like realtime."
+// 「[Opus 5.6] Set when what the watch says is not what it said before: a release stands on the row by」
+// 「[Opus 5.6] then, and the loop is woken to look there now, and not at its next look (mycelia.d ROW_EVERY).」
+private shared bool changed_;
+
+// 「[Opus 5.6] Whether what is collected changed since this was last asked: said once.」
+bool changedLately() { return atomicExchange(&changed_, false); }
+
 // The data of the first whole event in said, and how much of said it took.
 // null, and 0 taken, while no event is whole; a whole event that carries no
 // data (a comment, laye saying it is still there) is taken with null.
@@ -126,6 +134,8 @@ private extern (C) size_t intoSaid(char* ptr, size_t size, size_t nmemb, void* u
         auto data = nextEvent(said_[0 .. saidLen], taken);
         if (taken == 0) break;
         if (data !is null) {
+            // 「[Opus 5.6] A watch opened again says what it said before: nothing changed.」
+            const same = data == last_[0 .. lastLen];
             // The last whole laye said, kept to be stamped again.
             if (data.length <= last_.length) {
                 foreach (i, c; data) last_[i] = c;
@@ -133,6 +143,11 @@ private extern (C) size_t intoSaid(char* ptr, size_t size, size_t nmemb, void* u
             }
             keep(data);
             atomicStore(live_, true);
+            if (!same) {
+                import asks : wake;
+                atomicStore(changed_, true);
+                wake();
+            }
         } else if (lastLen > 0) {
             // "mycelia last asked the node 1140s ago: what it kept is not current"
             // laye saying it is still there, with nothing changed, is what was
