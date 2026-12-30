@@ -788,13 +788,11 @@ size_t layePressUrlInto(const(char)[] laye, const(char)[] path, char[] dest) {
 enum LAYE_COLLECTED = "/laye/collected";
 
 // "yes, build that"
-// A press is a click in ag, asked over the socket as HTTP with the secret ag
-// was given when the person paired it, once, with a finger. What the request
-// carries, read without the GC: method and path, the secret, the body.
+// 「[Opus 5.6] A press is a click in ag, asked over the socket as HTTP. What the request carries, read」
+// 「[Opus 5.6] without the GC: the path and the body.」
 struct Request {
     bool http;
     const(char)[] path;
-    const(char)[] secret;
     const(char)[] body_;
 }
 
@@ -830,13 +828,6 @@ Request requestOf(const(char)[] asked) {
             r.http = true;
             r.body_ = at <= asked.length ? asked[at .. $] : asked[$ .. $];
             return r;
-        }
-        size_t colon = 0;
-        while (colon < line.length && line[colon] != ':') colon++;
-        if (colon < line.length && sameFolded(line[0 .. colon], "x-ag-secret")) {
-            auto v = line[colon + 1 .. $];
-            while (v.length > 0 && v[0] == ' ') v = v[1 .. $];
-            r.secret = v;
         }
     }
     return r;
@@ -923,59 +914,34 @@ private int listenAt(const(char)[] home) {
     return fd;
 }
 
-// The secrets ag was given when the person paired it, each with a finger:
-// held while mycelia runs, and kept in mycelia's Keychain group alone (touch.c
-// touch_keep_paired), which only this signed binary reads, so a restart asks
-// no finger again (laye PLAN.md P2P2A2A_A_004_06).
-__gshared char[64][16] paired;
-__gshared size_t pairedCount;
-// "keeps asking me for my finger over n over again"
-// When each was last presented, counted in presentations. With all sixteen
-// held, a new one took the first one's place every time, so each session
-// paired put out the one paired before it, which asked for a finger again
-// (2026-11-26: 24 pairings and "none of the 16 paired" six times in one log).
-__gshared ulong[16] pairedUsed;
-__gshared ulong pairedClock;
+// "but i already put my fucking finger"
+// "After a reboot, you put your finger on once."
+// 「[Opus 5.6] Whether the person put a finger on since this Mac started (bin/mycelia.d holds it from」
+// 「[Opus 5.6] the Keychain). It was kept for each session apart, so each new one asked for it again.」
+__gshared bool fingerPut;
 
-// Where a new secret is kept: the next free place, or, with every place
-// held, the place of the one longest unpresented: a session that ended
-// presents nothing, and a live one presents itself every few seconds.
-size_t placeFor(size_t held, const(ulong)[] used) {
-    if (held < used.length) return held;
-    size_t at = 0;
-    foreach (i; 1 .. used.length) if (used[i] < used[at]) at = i;
-    return at;
-}
+// "From then on Mycelia lets every real Claude session in, without asking."
+// "Anything else is refused, and doesn't get to ask for your finger."
+// 「[Opus 5.6] Whether what called is Claude Code, by what the system says of it and not by what it says」
+// 「[Opus 5.6] of itself; false with who it is in why. Given by the binary (touch.c caller_is_claude).」
+alias Callers = extern (C) int function(int client, char* why, int cap);
+__gshared Callers claudeCalled;
 
-void keepSecret(const(char)[] secret) {
-    if (secret.length != 64) return;
-    auto at = placeFor(pairedCount, pairedUsed[]);
-    if (at == pairedCount) pairedCount++;
-    foreach (i, c; secret) paired[at][i] = c;
-    pairedUsed[at] = ++pairedClock;
-}
-
-// Every secret held, one after another, as they are kept.
-const(char)[] pairedBytes() {
-    return (cast(char*) paired.ptr)[0 .. pairedCount * 64];
-}
-
-// The secrets kept before, held again: each 64 bytes of what was kept.
-void restoreSecrets(const(char)[] kept) {
-    for (size_t at = 0; at + 64 <= kept.length; at += 64) keepSecret(kept[at .. at + 64]);
-}
-
-bool heldSecret(const(char)[] secret) {
-    if (secret.length != 64) return false;
-    foreach (i; 0 .. pairedCount) if (paired[i][] == secret) {
-        pairedUsed[i] = ++pairedClock;
-        return true;
-    }
+private bool letIn(int client, const(char)[] path, ref Reply reply) {
+    import said : said;
+    __gshared char[1024] why = 0;
+    why[] = 0;
+    if (claudeCalled !is null && claudeCalled(client, why.ptr, cast(int) why.length)) return true;
+    size_t n = 0;
+    while (n < why.length && why[n] != 0) n++;
+    auto who = claudeCalled is null ? "this mycelia lets nobody press" : why[0 .. n];
+    said("mycelia: %.*s was refused: %.*s\n", cast(int) path.length, path.ptr, cast(int) who.length, who.ptr);
+    refusedHere(reply, path, "only Claude Code presses for the person", who);
     return false;
 }
 
-// Asks the person, with a finger, to pair ag; answers "200" and the secret,
-// or "0" and why.
+// 「[Opus 5.6] Lets ag in: at once when the finger was put on since this Mac started, else once the」
+// 「[Opus 5.6] person puts it on. Answers "200", or "0" and why.」
 alias Pairs = bool function(int client, ref Reply reply);
 
 // "repo pills with pr per repo in it"
@@ -1173,7 +1139,9 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
         reply.reset();
         auto req = requestOf(asked[0 .. n]);
         if (req.http) {
-            if (req.path == "/pair") {
+            if (req.path != HOME_PATH && !letIn(c, req.path, reply)) {
+                // 「[Opus 5.6] Said in reply.」
+            } else if (req.path == "/pair") {
                 if (pairs is null) refusedHere(reply, req.path, "ag was not paired", "this mycelia pairs nothing");
                 else if (pairs(c, reply)) continue;
             } else if (req.path == HOME_PATH) {
@@ -1190,12 +1158,8 @@ private bool waitPresses(int fd, int seconds, Presses presses, Doors doors, Pair
                     reply.put("200\n");
                     reply.put(at[0 .. homeLen]);
                 }
-            } else if (!heldSecret(req.secret)) {
-                // Said in mycelia's log, so a finger asked again has its cause on record.
-                import said : said;
-                said("mycelia: a press on %.*s was refused: its secret (%d bytes) is none of the %d paired\n",
-                    cast(int) req.path.length, req.path.ptr, cast(int) req.secret.length, cast(int) pairedCount);
-                notPaired(reply, req.path, req.secret.length, pairedCount);
+            } else if (!fingerPut) {
+                notPaired(reply, req.path);
             } else if (req.path == PULLS_PATH) {
                 import json : jsonString;
                 auto session = jsonString(req.body_, "session");

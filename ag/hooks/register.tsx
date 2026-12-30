@@ -178,9 +178,8 @@ async function ask($: EngineInterface, sessionId: string) {
 
 // "BUT AG WOULD KNOW, RIGHT ?"
 // A press on what is collected is the person's click, and only ag sees it:
-// ag asks mycelia directly over its socket, carrying the secret it was given
-// when the person paired it with a finger. That secret lives here, in memory,
-// and nowhere an agent reads.
+// 「[Opus 5.6] ag asks mycelia directly over its socket, and mycelia sees that it is Claude Code that」
+// 「[Opus 5.6] asks. What it is given when it is let in says only that it was; it opens nothing.」
 const SOCKET = '/Users/s.b.vanhouten/.local/state/ug/mycelia.sock'
 let secret = ''
 
