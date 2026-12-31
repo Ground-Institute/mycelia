@@ -77,6 +77,11 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Opus 5.6] follows `latest` or `stable`, and its binary stands at `<path>/current/bin/claude` once its sha256 is the」
 「[Opus 5.6] one Anthropic's manifest says. No session is ended for a newer version (`claude.d`).」
 
+"but Mycelia could own this"
+
+「[Opus 5.6] A tree that holds a file `runs-on` is of programs a person, a session or a hook starts, as ground's:」
+「[Opus 5.6] it is put whatever runs from the one before, and what runs is not ended.」
+
 "you dont kill a node within letting it be for at least 10 minutes, so a session has at least that 10m window to do what it needs to do with its live version with their code."
 "MAKE SURE THE CRASH CANT HAPPEN AGAIN"
 
