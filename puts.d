@@ -892,6 +892,13 @@ private Stood putOther(E)(const E e, const(E)[] all, int maxSteal) {
                 ~ claudeLine(path, putClaude(where, path, channel, asked ? null : heldNow(maxSteal)), channel);
             return saidOnce(s);
         }
+        import herdr : HERDR_CORE, herdrLine, putHerdr;
+        if (origin == HERDR_CORE) {
+            s.follows = "latest";
+            s.line = (e.name.length ? e.name ~ " of " : "")
+                ~ herdrLine(path, putHerdr(where, path, asked ? null : heldNow(maxSteal)));
+            return saidOnce(s);
+        }
         string passed;
         auto branch = s.pull > 0 ? "main" : newestOf(where, origin, e.follows, path ~ "/", passed);
         auto healthyFor = asked ? 0 : e.healthyFor;
@@ -1135,6 +1142,8 @@ private string pullOther(const(char)[] asked, Stood o) {
     if (n == 0 && !toMain) return "0\na pull request is asked by its number, and main by its name";
     import claude : CLAUDE_CODE;
     if (n > 0 && o.origin == CLAUDE_CODE) return "0\nAnthropic offers no builds of a pull request of Claude Code; main asks for what its pbt follows now";
+    import herdr : HERDR_CORE;
+    if (n > 0 && o.origin == HERDR_CORE) return "0\nherdr offers no builds of a pull request of herdr-core; main asks for its newest now";
     try {
         mkdirRecurse(o.path);
         keepAsked(pullFileAt(o.path), n);

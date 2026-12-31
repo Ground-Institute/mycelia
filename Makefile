@@ -26,7 +26,7 @@ else
 LIBPBT ?= $(error LIBPBT names no libpbt: the dev shells name it, and release/linux fetches it at the commit flake.lock pins)
 PBT = $(LIBPBT)/pbt/read.d $(LIBPBT)/pbt/common.d $(LIBPBT)/pbt/said.d
 SOURCES = bin/mycelia.d mycelia.d camefrom.d homes.d running.d carried.d hands.d refused.d sacred_error.d etcd.d backlog.d deploys.d pushed.d tmux.d qntx.d statusline.d sql.d named.d probe.d json.d lasts.d \
-          http.d asks.d said.d held.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d says.d sent.d went.d inuse.d serves.d puts.d app.d stands.d claude.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d carries.d incident.d $(PBT)
+          http.d asks.d said.d held.d zbuf.d token.d signed.d dq/sign.d unbroken.d machine.d ready.d says.d sent.d went.d inuse.d leaves.d serves.d puts.d app.d stands.d claude.d herdr.d seal.d tree.d room.d released.d stills.d sky.d asked.d activity.d carries.d incident.d $(PBT)
 LIBS = -L-lsqlite3 -L-lcurl -L-lsodium -L-lz
 
 # "Just use NATS"
@@ -171,6 +171,8 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) inuse.d inuse_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) ready.d ready_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) stills.d stills_test.d
+	ldc2 -of=$(TEST_OUT)/leaves-run-test -I=. -I=$(LIBPBT) leaves.d stills.d said.d leaves_run_test.d
+	$(TEST_OUT)/leaves-run-test
 	ldc2 -of=$(TEST_OUT)/held-test -I=. -I=$(LIBPBT) held.d said.d held_test.d
 	$(TEST_OUT)/held-test
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) sky.d sky_test.d
@@ -180,9 +182,9 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/machine-read-test
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) puts.d room.d app.d puts_test.d
 	ldc2 -c -od=$(TEST_OUT) -I=. -I=$(LIBPBT) app.d app_test.d
-	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. -I=$(LIBPBT) puts.d room.d app.d stands.d claude.d seal.d tree.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -of=$(TEST_OUT)/puts-run-test -I=. -I=$(LIBPBT) puts.d room.d app.d stands.d claude.d herdr.d seal.d tree.d puts_run_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-run-test
-	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. -I=$(LIBPBT) puts.d room.d app.d stands.d claude.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -d-version=PutsHeld -of=$(TEST_OUT)/puts-deploy-test -I=. -I=$(LIBPBT) puts.d room.d app.d stands.d claude.d herdr.d seal.d tree.d puts_deploy_test.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/puts-deploy-test
 	ldc2 -of=$(TEST_OUT)/sky-run-test -I=. -I=$(LIBPBT) sky.d hands.d asked.d said.d stills.d sky_run_test.d
 	$(TEST_OUT)/sky-run-test
@@ -196,10 +198,12 @@ test: $(MACHINE) machine_weight.o carry.o carry_watched.o carry_test.o libnats.a
 	$(TEST_OUT)/tree-run-test
 	ldc2 -of=$(TEST_OUT)/seal-run-test -I=. -I=$(LIBPBT) seal.d tree.d seal_run_test.d -L-lsodium -L-lz
 	$(TEST_OUT)/seal-run-test
-	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. -I=$(LIBPBT) stands_run_test.d puts.d room.d app.d stands.d claude.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -of=$(TEST_OUT)/stands-run-test -I=. -I=$(LIBPBT) stands_run_test.d puts.d room.d app.d stands.d claude.d herdr.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/stands-run-test
-	ldc2 -of=$(TEST_OUT)/claude-run-test -I=. -I=$(LIBPBT) claude_run_test.d claude.d puts.d room.d app.d stands.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	ldc2 -of=$(TEST_OUT)/claude-run-test -I=. -I=$(LIBPBT) claude_run_test.d claude.d herdr.d puts.d room.d app.d stands.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
 	$(TEST_OUT)/claude-run-test
+	ldc2 -of=$(TEST_OUT)/herdr-run-test -I=. -I=$(LIBPBT) herdr_run_test.d claude.d herdr.d puts.d room.d app.d stands.d seal.d tree.d http.d zbuf.d token.d signed.d dq/sign.d sacred_error.d serves.d $(PBT) refused.d said.d released.d -L-lcurl -L-lsodium -L-lz
+	$(TEST_OUT)/herdr-run-test
 	ldc2 -of=$(TEST_OUT)/backlog-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) backlog_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)
 	sh backlog_run_test.sh $(TEST_OUT)/backlog-run-test
 	ldc2 -of=$(TEST_OUT)/collected-run-test -I=. -I=$(LIBPBT) $(filter-out bin/mycelia.d,$(SOURCES)) collected_run_test.d carry.o libnats.a $(MACHINE) $(LIBS) $(MACHINE_LIBS)

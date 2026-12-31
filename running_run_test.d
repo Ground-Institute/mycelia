@@ -4,7 +4,7 @@ module running_run_test;
 // 「[Fable 5.2] whose first member answers nobody, with a home of its own.」
 
 import core.stdc.stdio : printf;
-import running : asking, changes, leaseOf, pass, PREFIX, READINGS, runningFrom, stands;
+import running : asking, AWAY, changes, keyOf, leaseOf, pass, personAway, PREFIX, READINGS, runningFrom, stands;
 import says : readingJson;
 import std.conv : text, to;
 
@@ -154,6 +154,30 @@ int main() {
     rounds();
     check(held().length == 0, "one that ended is taken out");
     check(readings().length == 2, "and no reading was put by any of it");
+
+    // "so it should own it"
+    // 「[Opus 5.6] The machine whose person is away is L here: its key is put as root, as L's mycelia would.」
+    check(keyOf("did:key:z") == PREFIX ~ "did:key:z" && keyOf(AWAY ~ "L") == "/away/L", "a session stands under its prefix, a whole key as it is");
+    bool known;
+    check(!personAway(clock, known) && !known, "nobody is asked for, so nothing is known");
+    {
+        import std.process : environment;
+        environment["MYCELIA_LEAVES_WHILE_AWAY"] = "L";
+    }
+    runningFrom(home);
+    rounds();
+    check(!personAway(clock, known) && known, "with no key of L its person is there");
+    puts(AWAY ~ "L", "L");
+    puts(AWAY ~ "L2", "L2");
+    rounds();
+    check(personAway(clock, known) && known, "with one its person is away");
+    check(!personAway(clock + 600, known) && !known, "what was said ten minutes ago is not known now");
+    {
+        import deploys : b64;
+        asked("/v3/kv/deleterange", `{"key":"` ~ b64(AWAY ~ "L") ~ `"}`);
+    }
+    rounds();
+    check(!personAway(clock, known) && known, "and back once it is gone, whoever else is away");
     printf("running: %d failed\n", failed);
     return failed ? 1 : 0;
 }

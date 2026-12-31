@@ -196,7 +196,7 @@ string claudeLine(string path, const ClaudeOutcome c, const(char)[] channel) {
 }
 
 // 「[Opus 5.6] The sha256 of a file, as a manifest writes one, read in parts: the binary is over 300 MB.」
-private string sha256Of(string file) {
+string sha256Of(string file) {
     import std.digest : LetterCase, toHexString;
     import std.digest.sha : SHA256;
     import std.stdio : File;

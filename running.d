@@ -18,6 +18,17 @@ enum EVERY = 15;
 // 「[Opus 5.6] Where a mycelia from before kept what its machine said, /machine/<machine> and a history」
 // 「[Opus 5.6] under it with no end: each takes its own out, once in its life.」
 enum READINGS = "/machine/";
+// "Mycelia already reads whether you're away from L, and could have owned that."
+// 「[Opus 5.6] A machine that MYCELIA_SAYS_AWAY gives a number of seconds says /away/<machine> under the same」
+// 「[Opus 5.6] lease while its person is away from it. One that MYCELIA_LEAVES_WHILE_AWAY gives a machine asks」
+// 「[Opus 5.6] for that key once a minute (leaves.d).」
+enum AWAY = "/away/";
+enum AWAY_EVERY = 60;
+
+// 「[Opus 5.6] A session stands under PREFIX; a key said whole stands as it is.」
+string keyOf(const(char)[] one) {
+    return (one.length && one[0] == '/' ? one : PREFIX ~ one).idup;
+}
 
 // 「[Fable 5.2] --- What etcd is asked, and what it answered ---」
 
@@ -30,12 +41,12 @@ string keepBody(const(char)[] lease) { return (`{"ID":"` ~ lease ~ `"}`).idup; }
 
 string putBody(const(char)[] did, const(char)[] machine, const(char)[] lease) {
     import deploys : b64;
-    return (`{"key":"` ~ b64(PREFIX ~ did) ~ `","value":"` ~ b64(machine) ~ `","lease":"` ~ lease ~ `"}`).idup;
+    return (`{"key":"` ~ b64(keyOf(did)) ~ `","value":"` ~ b64(machine) ~ `","lease":"` ~ lease ~ `"}`).idup;
 }
 
 string dropBody(const(char)[] did) {
     import deploys : b64;
-    return (`{"key":"` ~ b64(PREFIX ~ did) ~ `"}`).idup;
+    return (`{"key":"` ~ b64(keyOf(did)) ~ `"}`).idup;
 }
 
 // 「[Opus 5.6] What /v3/kv/deleterange is asked: the history of this machine alone, from / to the」
@@ -43,6 +54,12 @@ string dropBody(const(char)[] did) {
 string readingsBody(const(char)[] machine) {
     import deploys : b64;
     return (`{"key":"` ~ b64(READINGS ~ machine ~ `/`) ~ `","range_end":"` ~ b64(READINGS ~ machine ~ `0`) ~ `"}`).idup;
+}
+
+// 「[Opus 5.6] What /v3/kv/range is asked for whether one key is there.」
+string thereBody(const(char)[] key) {
+    import deploys : b64;
+    return (`{"key":"` ~ b64(key) ~ `","count_only":true}`).idup;
 }
 
 // 「[Fable 5.2] The lease etcd granted, by its id. Null when it says none.」
@@ -88,6 +105,25 @@ private __gshared {
     string refusal;
     bool saidOverloaded; // what the last pass said of it
     bool readingsGone;   // whether etcd holds none of this machine's readings
+    long awayAfter_;     // how long nobody is at this machine before its person is away, 0 where not said
+    string awayFrom_;    // the machine whose person is asked for
+    long awayAskedAt_, awaySaidAt_;
+    bool away_;
+}
+
+// 「[Opus 5.6] Whether the person of the machine asked for is away, and whether etcd said it lately.」
+bool personAway(long now, out bool known) {
+    known = awayFrom_.length && awaySaidAt_ && now - awaySaidAt_ < 3 * AWAY_EVERY;
+    return known && away_;
+}
+
+private bool personAwayHere() {
+    import leaves : awayBy;
+    import machine : machineNow, Unread;
+    if (awayAfter_ <= 0) return false;
+    auto has = machineNow();
+    if (has.at == 0 || (has.unread & Unread.away)) return false;
+    return awayBy(has.locked, has.idle, !(has.unread & Unread.idle), awayAfter_);
 }
 
 // 「[Fable 5.2] Names the etcd, this machine and its home once, as deploys.d does, and says what it does.」
@@ -119,6 +155,13 @@ void runningFrom(const(char)[] home) {
     home_ = home.idup;
     user_ = user;
     passwordFile_ = file;
+    awayFrom_ = environment.get("MYCELIA_LEAVES_WHILE_AWAY", "");
+    auto after = environment.get("MYCELIA_SAYS_AWAY", "");
+    if (after.length) {
+        import std.conv : to;
+        try awayAfter_ = after.to!long;
+        catch (Exception) said("mycelia: MYCELIA_SAYS_AWAY names no number of seconds: %.*s\n", cast(int) after.length, after.ptr);
+    }
     said("mycelia: the sessions that run here are said in etcd under %.*s\n", cast(int) PREFIX.length, PREFIX.ptr);
 }
 
@@ -170,15 +213,19 @@ void pass(long now) {
     last = now;
     // 「[Opus 5.6] What did not read of them is said where they are carried to (carried.d, pass).」
     string unread;
-    changes(runHere(served(home_), unread), said_, come_, gone_);
+    auto run = runHere(served(home_), unread);
+    if (personAwayHere()) run ~= AWAY ~ machine_;
+    changes(run, said_, come_, gone_);
     // 「[Opus 5.6] Where nobody runs and nobody is said, etcd is asked nothing, and no lease is kept: on」
     // 「[Opus 5.6] G, which may send 1 GB a month, a round every 15 seconds had Tailscale ping q without end.」
-    if (readingsGone && come_.length + gone_.length + said_.length == 0) {
+    if (readingsGone && !awayDue(now) && come_.length + gone_.length + said_.length == 0) {
         lease_ = null;
         return;
     }
     going = user_.length && pass_.length == 0 ? signIn() : kept();
 }
+
+private bool awayDue(long now) { return awayFrom_.length && now - awayAskedAt_ >= AWAY_EVERY; }
 
 private bool ask(string path, const(char)[] body_, void function(ref const Http, void*) done) {
     return askAs(endpoints_[at_] ~ path, true, body_, pass_.length ? pass_ : null, false, ToNode(), answer[], 10, done);
@@ -247,8 +294,23 @@ private bool kept() {
 // 「[Opus 5.6] Asked last in a round: where it is refused, the sessions stand as they were said.」
 private bool readingsOut() {
     if (!readingsGone) return ask("/v3/kv/deleterange", readingsBody(machine_), &gotReadingsOut);
+    if (awayDue(last)) {
+        awayAskedAt_ = last;
+        return ask("/v3/kv/range", thereBody(AWAY ~ awayFrom_), &gotAway);
+    }
     sayOnce(null);
     return false;
+}
+
+private void gotAway(ref const Http r, void*) {
+    import json : jsonString;
+    if (!answered(r, "whether its person is away was not said")) return;
+    // 「[Opus 5.6] etcd says no count where the key is not there.」
+    auto n = jsonString(answer[0 .. r.len], "count");
+    away_ = n.length && n != "0";
+    awaySaidAt_ = awayAskedAt_;
+    going = false;
+    sayOnce(null);
 }
 
 private void gotReadingsOut(ref const Http r, void*) {
