@@ -31,6 +31,16 @@ enum WAITS = 180;
 // 「[Fable 5.2] Beside the trees: each commit whose tree did not stay, when, and why.」
 enum UNSTAYED = ".unstayed";
 
+// "but Mycelia could own this"
+// 「[Opus 5.6] A file of the tree. Its programs are started by a person, a session or a hook, and nothing on the」
+// 「[Opus 5.6] machine starts them again: a put waits for none of them, and ends none.」
+enum RUNS_ON = "runs-on";
+
+bool runsOn(const(char)[] path, const(char)[] commit) {
+    import std.file : exists;
+    return commit.length && exists(path ~ "/" ~ commit ~ "/" ~ RUNS_ON);
+}
+
 // 「[Fable 5.2] The file a commit's tree is, for this machine: QNTX-x86_64-linux-<commit>.tar.gz.」
 string treeOf(const(char)[] origin, const(char)[] commit) {
     return (nameOf(origin) ~ "-" ~ ARCH ~ "-" ~ OS ~ "-" ~ commit ~ ".tar.gz").idup;
@@ -174,7 +184,7 @@ Outcome putTree(const Where where, const(char)[] origin, string path, long pull 
         o.why = before;
         return o;
     }
-    if (letBe > 0 && stood.length) {
+    if (letBe > 0 && stood.length && !runsOn(path, stood)) {
         auto young = youngest(path, stood);
         if (young >= 0 && young < letBe) {
             o.came = Came.held;
@@ -624,6 +634,7 @@ Ended endBefore(string path, const(char)[] commit) {
     import core.sys.posix.unistd : getpid;
     import std.string : fromStringz;
     Ended e;
+    if (runsOn(path, commit)) return e;
     auto root = rootOf(path);
     foreach (r; runningUnder(path)) {
         auto from = commitUnder(root, r.exe);

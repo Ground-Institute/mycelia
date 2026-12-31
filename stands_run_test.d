@@ -318,6 +318,45 @@ int main(string[] args) {
         check(st.stayed && st.forced == 0 && asked.asked.length == 1, "one that ends as asked is ended by nobody");
     }
 
+    // "but Mycelia could own this"
+    // 「[Opus 5.6] A tree whose programs a person starts says so with a file runs-on, as ground's: on l a hook runs」
+    // 「[Opus 5.6] from it every few seconds, and a session's ground_sky for as long as the session. The next is put」
+    // 「[Opus 5.6] whatever runs from it, and nothing that runs is ended.」
+    {
+        import core.thread : Thread;
+        import core.time : msecs;
+        auto tools = root ~ "/srv/tools";
+        void runsOnTree(string commit) {
+            treeFor(commit, commit);
+            write(root ~ "/from-" ~ commit ~ "/runs-on", "");
+            auto r = execute(["tar", "-czf", builds ~ "/" ~ treeOf(ORIGIN, commit), "-C", root ~ "/from-" ~ commit, "."]);
+            check(r.status == 0, "a tree with runs-on is made: " ~ r.output);
+        }
+        headIs(OLD);
+        runsOnTree(OLD);
+        o = putTree(where, ORIGIN, tools);
+        check(o.came == Came.put && runsOn(tools, OLD) && !runsOn(path, standing(path)), "a tree says that what runs from it runs on, or does not");
+        auto sky = spawnProcess([tools ~ "/current/bin/other", "wait"]);
+        scope (exit) {
+            if (!tryWait(sky).terminated) kill(sky);
+            wait(sky);
+        }
+        Thread.sleep(300.msecs);
+        headIs(HEAD);
+        runsOnTree(HEAD);
+        o = putTree(where, ORIGIN, tools, 0, 600);
+        check(o.came == Came.put && standing(tools) == HEAD, "the next is put while it runs for less than ten minutes: " ~ treeLine(ORIGIN, tools, o));
+        auto left = endBefore(tools, HEAD);
+        Thread.sleep(300.msecs);
+        check(left.ended == 0 && left.kept == 0 && !tryWait(sky).terminated, "and it is not ended");
+        // 「[Opus 5.6] The tree put is the one that says it: l's first, seeded before ground said it, does not.」
+        treeFor(NEXT, NEXT);
+        headIs(NEXT);
+        o = putTree(where, ORIGIN, tools);
+        left = endBefore(tools, NEXT);
+        check(o.came == Came.put && left.ended == 1, "a tree that does not say it has what ran before ended");
+    }
+
     // "and for Mycelia to be able to target a secondary branch for following besides main"
     // 「[Opus 5.5] A branch is asked on its own release; of two, the head written last wins.」
     {
