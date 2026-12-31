@@ -180,6 +180,8 @@ bool leave(int minutes, long now) {
     }
     until_ = until;
     if (!did(false)) {
+        // 「[Opus 5.6] Some of them may have left: they are brought back, now or as soon as they can be.」
+        until_ = 1;
         back("it did not leave");
         return false;
     }

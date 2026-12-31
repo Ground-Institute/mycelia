@@ -105,7 +105,7 @@ int main(string[] args) {
         check(!leave(20, 5_000_000), "one that did not leave is not said to have left");
         remove(refuses);
         pass(true, true, 5_000_010);
-        check(back() == 4 || !exists(kept), "and is started for sure");
+        check(back() == 4 && !exists(kept), "and is started as soon as it can be");
 
         write(kept, "not a number\n");
         leavesFrom(root);
