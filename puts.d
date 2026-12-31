@@ -1143,7 +1143,7 @@ private string pullOther(const(char)[] asked, Stood o) {
     import claude : CLAUDE_CODE;
     if (n > 0 && o.origin == CLAUDE_CODE) return "0\nAnthropic offers no builds of a pull request of Claude Code; main asks for what its pbt follows now";
     import herdr : HERDR_CORE;
-    if (n > 0 && o.origin == HERDR_CORE) return "0\nherdr offers no builds of a pull request of herdr-core; main asks for its newest now";
+    if (n > 0 && o.origin == HERDR_CORE) return "0\nherdr-core is put by its releases, and a pull request has none; main asks for its newest now";
     try {
         mkdirRecurse(o.path);
         keepAsked(pullFileAt(o.path), n);

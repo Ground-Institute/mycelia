@@ -79,7 +79,9 @@ five minutes, is read again whole. What etcd did not answer is kept in
 
 "herdr-core is something that has been getting worked on and is something i want Mycelia to deploy on every machine as well"
 
-「[Opus 5.6] herdr-core as well, from herdr's: the project `herdrdev/herdr-core` stands at」
+"fork it, we will be maintaining our own"
+
+「[Opus 5.6] herdr-core as well, from the releases of our own: the project `teranos/herdr-core` stands at」
 「[Opus 5.6] `<path>/current/herdr-core` by its version. No core is ended for a newer one (`herdr.d`).」
 
 "so it should own it"
