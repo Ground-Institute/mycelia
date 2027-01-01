@@ -62,6 +62,15 @@ string sealedTreeUrl(const Where where, const(char)[] origin, const(char)[] comm
         ~ ".sealed").idup;
 }
 
+// 「[Opus 5.6] What a tree stands by: its commit, or its version where its makers name no commit (herdr.d).」
+bool isNamed(const(char)[] name) {
+    import claude : isVersion;
+    if (isCommit(name)) return true;
+    bool dotted;
+    foreach (c; name) if (c == '.') dotted = true;
+    return dotted && isVersion(name);
+}
+
 // 「[Fable 5.2] The commit that stands at a path: what its link names, where that is a commit」
 // 「[Fable 5.2] whose tree is there. Empty where nothing stands.」
 string standing(string path) {
@@ -71,7 +80,7 @@ string standing(string path) {
         auto link = buildPath(path, CURRENT);
         if (!exists(link) || !isSymlink(link)) return null;
         auto named = readLink(link);
-        if (!isCommit(named)) return null;
+        if (!isNamed(named)) return null;
         auto tree = buildPath(path, named);
         return exists(tree) && isDir(tree) ? named : null;
     } catch (Exception) {
@@ -99,7 +108,7 @@ const(char)[] commitUnder(const(char)[] root, const(char)[] exe) {
     auto rest = exe[root.length .. $];
     size_t n = 0;
     while (n < rest.length && rest[n] != '/') n++;
-    return n < rest.length && isCommit(rest[0 .. n]) ? rest[0 .. n] : null;
+    return n < rest.length && isNamed(rest[0 .. n]) ? rest[0 .. n] : null;
 }
 
 // 「[Fable 5.2] One asking for `origin`, which stands at `path`. `o.why` of a put is the commit」

@@ -1313,6 +1313,11 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
         import running : runningFrom;
         runningFrom(home);
     }
+    // "so it should own it"
+    {
+        import leaves : leavesFrom;
+        leavesFrom(home);
+    }
     // "Just use NATS"
     {
         import carried : carriedFrom;
@@ -1390,6 +1395,15 @@ int myceliaMain(const(char)[] home, Presses presses = null, Doors doors = null, 
             import running : runningPass = pass;
             nowAt("read which sessions run");
             runningPass(now);
+        }
+        // 「[Opus 5.6] What leaves while the person is away, and is back (leaves.d).」
+        {
+            import leaves : leavesPass = pass;
+            import running : personAway;
+            nowAt("looked whether its person is away");
+            bool known;
+            auto away = personAway(now, known);
+            leavesPass(known, away, now);
         }
         {
             import carried : carriedPass = pass;

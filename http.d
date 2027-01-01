@@ -41,9 +41,11 @@ private enum {
     CURLOPT_NOPROGRESS     = 43,
     CURLOPT_XFERINFODATA   = 10_057,
     CURLOPT_XFERINFOFUNCTION = 20_219,
+    CURLOPT_NOBODY         = 44,
     CURLOPT_FOLLOWLOCATION = 52,
     CURLOPT_MAXREDIRS      = 68,
     CURLINFO_RESPONSE_CODE = 0x200000 + 2,
+    CURLINFO_EFFECTIVE_URL = 0x100000 + 1,
     CURLINFO_RETRY_AFTER   = 0x600000 + 57,
     CURLOPT_FILETIME       = 69,
     CURLOPT_PREREQFUNCTION = 20_312,
@@ -371,6 +373,43 @@ Http httpGetToFile(const(char)[] url, const(char)[] token, const(char)* path, in
 Http httpGetToFile(const(char)[] url, ToNode node, const(char)* path, int timeoutSec,
                    const(char)[] protocols = WEB) {
     return getToFile(url, null, true, path, timeoutSec, protocols);
+}
+
+// 「[Opus 5.6] Where a url sends its caller on to, asked without the page there: GitHub names a project's newest」
+// 「[Opus 5.6] release so.」
+Http httpLandsAt(const(char)[] url, int timeoutSec, const(char)[] protocols, out string at) {
+    import std.string : fromStringz, toStringz;
+    Http r;
+    auto h = curl_easy_init();
+    if (h is null) {
+        r.code = -1;
+        foreach (c; "libcurl could not start a handle") r.whyBuf[r.whyLen++] = c;
+        return r;
+    }
+    scope (exit) curl_easy_cleanup(h);
+    char[CURL_ERROR_SIZE] errBuf = 0;
+    curl_easy_setopt(h, CURLOPT_URL, url.toStringz);
+    if (auto ca = caInfo()) curl_easy_setopt(h, CURLOPT_CAINFO, ca);
+    curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, protocols.toStringz);
+    curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(h, CURLOPT_TIMEOUT, cast(long) timeoutSec);
+    curl_easy_setopt(h, CURLOPT_ERRORBUFFER, &errBuf[0]);
+    curl_easy_setopt(h, CURLOPT_USERAGENT, "ground\0".ptr);
+    curl_easy_setopt(h, CURLOPT_NOBODY, 1L);
+    curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(h, CURLOPT_MAXREDIRS, 5L);
+    r.code = curl_easy_perform(h);
+    long status = 0;
+    curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+    r.status = cast(int) status;
+    const(char)* landed = null;
+    curl_easy_getinfo(h, CURLINFO_EFFECTIVE_URL, &landed);
+    if (landed !is null) at = landed.fromStringz.idup;
+    foreach (c; errBuf[]) {
+        if (r.code == 0 || c == 0 || r.whyLen == r.whyBuf.length) break;
+        r.whyBuf[r.whyLen++] = c;
+    }
+    return r;
 }
 
 private Http getToFile(const(char)[] url, const(char)[] token, bool signs, const(char)* path, int timeoutSec,

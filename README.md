@@ -77,6 +77,19 @@ five minutes, is read again whole. What etcd did not answer is kept in
 「[Opus 5.6] follows `latest` or `stable`, and its binary stands at `<path>/current/bin/claude` once its sha256 is the」
 「[Opus 5.6] one Anthropic's manifest says. No session is ended for a newer version (`claude.d`).」
 
+"herdr-core is something that has been getting worked on and is something i want Mycelia to deploy on every machine as well"
+
+"fork it, we will be maintaining our own"
+
+「[Opus 5.6] herdr-core as well, from the releases of our own: the project `teranos/herdr-core` stands at」
+「[Opus 5.6] `<path>/current/herdr-core` by its version. No core is ended for a newer one (`herdr.d`).」
+
+"so it should own it"
+
+「[Opus 5.6] What `MYCELIA_LEAVES` names, units of the user's systemd, leaves now and then while the person is away」
+「[Opus 5.6] from the machine `MYCELIA_LEAVES_WHILE_AWAY` names, whose mycelia says so by `MYCELIA_SAYS_AWAY`」
+「[Opus 5.6] (`leaves.d`).」
+
 "but Mycelia could own this"
 
 「[Opus 5.6] A tree that holds a file `runs-on` is of programs a person, a session or a hook starts, as ground's:」
